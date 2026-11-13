@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Stokd PRD</title>
+<style>
+@page{size:A4;margin:16mm 15mm}
+body{font-family:"Liberation Serif","Times New Roman",serif;font-size:10pt;line-height:1.45;color:#1a1a1a;margin:0}
+.bar{width:28px;height:3px;background:#8a7a3a;margin-bottom:10px}
+h1{font-size:26pt;margin:0 0 6px}
+.tag{font-size:11pt;color:#333;margin:0 0 8px}
+.meta{font-size:7.5pt;letter-spacing:.08em;color:#666;text-transform:uppercase;padding-bottom:10px;border-bottom:1px solid #d8d2c0;margin-bottom:6px}
+.meta b{color:#8a7a3a}
+h2{font-size:13pt;margin:20px 0 8px;padding-bottom:3px;border-bottom:1.5px solid #111;break-after:avoid}
+h3{font-size:10.5pt;margin:12px 0 4px;break-after:avoid}
+p{margin:0 0 7px}
+ul,ol{margin:4px 0 8px;padding-left:20px}
+li{margin-bottom:3px}
+table{width:100%;border-collapse:collapse;margin:6px 0 10px;font-size:8.5pt}
+th{text-align:left;font-size:7pt;letter-spacing:.08em;color:#666;text-transform:uppercase;border-bottom:1px solid #111;padding:4px 6px}
+td{vertical-align:top;padding:5px 6px;border-bottom:1px solid #e6e1d2}
+td:first-child{font-weight:bold}
+tr{break-inside:avoid}
+.note{background:#f8f6ef;border-left:3px solid #8a7a3a;padding:8px 12px;margin:10px 0;break-inside:avoid}
+.note p:last-child{margin-bottom:0}
+.new{border-left-color:#2f6b4f}
+mono,code{font-family:"DejaVu Sans Mono",monospace;font-size:8pt}
+</style></head><body>
+
+<div class="bar"></div>
+<h1>Stokd</h1>
+<p class="tag">Buy tokenized stocks with your people. Fill a squad, split one buy on Base, and the tokens land in everyone's own wallet.</p>
+<div class="meta">Product requirements · 13 November 2026 · Oladipo Adesiyan · <b>Base Stocks Maxxing</b> · Meme and Community Economies</div>
+
+<h2>Summary</h2>
+<p>Stokd turns buying a tokenized stock into something you do with your friends. Five people fill a squad at $10 a seat, one transaction buys a tokenized stock on Base, and the tokens land in each person's own wallet.</p>
+<p>The hook is the boost pool. Memestock communities and token projects fund a pool that pays bonus stock on top of every seat, vesting over seven days. Sell before the vest ends and your bonus goes to the squadmates who held.</p>
+<p>It is built for the Meme and Community Economies track because the community is the distribution. A squad only exists when a group chat agrees on something, and a boost only pays out when a community puts real money behind a real buy.</p>
+
+<h2>Why Stokd exists</h2>
+<p>Nobody else is building this. Tokenized US stocks on Base exist, and the tools to buy them are all built for one person alone with a wallet. Nobody has made buying a share into something a group does together, and nobody has pointed the buying habit of memecoin communities at tokenized stock. That gap is the reason Stokd is being built.</p>
+<div class="note new"><p><b>Stated as the founder's position.</b> This is a market observation by the product owner, not the result of a formal competitor survey. Before launch, a short competitor sweep should confirm it so the claim on the marketing site and in the submission can be defended.</p></div>
+
+<h2>The problem</h2>
+<p>Tokenized US stocks now exist on Base, but buying one is a solitary, technical act. You open a wallet, bridge or buy USDC, find the right contract, approve a swap, and end up alone with 0.004 of a token.</p>
+<p>Outside the US the alternative is worse. A broker that lists US equities is hard to open, slow to fund, and usually closed to small amounts, so a person in Lagos who wants ten dollars of Nvidia has no clean path.</p>
+<p>Meanwhile the energy sits with memecoins. Those communities have treasuries, group chats and a habit of buying together, and nothing to point that habit at except more of their own token.</p>
+<ul>
+<li><b>Funding.</b> Getting naira, cedis or rand into USDC on the right chain is the hardest step, and most people quit there.</li>
+<li><b>Gas and wallets.</b> Seed phrases and gas tokens stop first timers before they buy anything.</li>
+<li><b>Size.</b> People want five or ten dollars of exposure, which brokers discourage and gas makes uneconomic one wallet at a time.</li>
+<li><b>Loneliness.</b> Holding a tokenized stock alone produces nothing to post, so nobody brings a friend.</li>
+</ul>
+
+<h2>Why buy with a squad, not solo</h2>
+<p>Anyone can buy Nvidia alone, and for some people that is the better choice. A squad has to earn its place. These are the reasons it does, and the places it does not.</p>
+<h3>What a squad gives you</h3>
+<ol>
+<li><b>Gas and slippage are split.</b> One swap for five people means each pays a fifth. This is real but modest, because gas on Base is already small. It is a supporting point, never the headline.</li>
+<li><b>Access.</b> A person in Lagos with $10 has no clean route to Nvidia. The squad wraps the on ramp, the wallet and the swap into one friendly action.</li>
+<li><b>The boost pool.</b> Sponsors pay bonus stock per seat. A solo buy gets no bonus. This is the main financial reason to join.</li>
+<li><b>Commitment.</b> Friends in the pot make people buy and hold instead of dithering or panic selling. The seven day vest, with forfeited bonus going to squadmates who held, makes the group watch each other.</li>
+<li><b>Distribution.</b> The squad is how the product spreads. A solo buyer never invites anyone.</li>
+</ol>
+<h3>Why the usual group-buying problems do not apply</h3>
+<ul>
+<li><b>Who holds the money.</b> Nobody. Seat payments sit in the Squad contract only until the buy, then every member's tokens go to their own wallet pro rata. Stokd never custodies the stock.</li>
+<li><b>Getting out.</b> Each member sells their own position with one tap. No vote and no permission from the group.</li>
+</ul>
+<h3>Where solo is better, and what we do about it</h3>
+<table>
+<tr><th>Weakness</th><th>Why it matters</th><th>What we do</th></tr>
+<tr><td>Cheaper together is a thin claim</td><td>Base gas is a fraction of a cent and a paymaster sponsors it, so solo gas is near zero</td><td>Never lead with cost. Lead with the group and the boost</td></tr>
+<tr><td>Squads have to fill</td><td>A solo buyer owns the stock immediately. A squad waits for other people or is refunded at the deadline</td><td>Quick join into the closest squad to fill, and the auto refund so waiting is never risky</td></tr>
+<tr><td>No boost, no reason</td><td>With no funded pool for a stock, a solo buy is strictly better than a squad</td><td>Solo fallback, below</td></tr>
+</table>
+<div class="note new"><p><b>Solo fallback.</b> When no boost pool is live for a stock, the app offers a one seat buy alongside the squad option, using the same contract path, instead of forcing a squad. The squad is shown as the way to get bonus stock and company, never as the only way in. A solo buy still runs through the Squad contract as a squad of one, so escrow, refund and price guard behave identically and no second code path is needed.</p></div>
+<p><b>The positioning in one line.</b> You can buy it alone. With a squad you get the bonus stock, your friends in it, and something worth posting.</p>
+
+<h2>Who this is for</h2>
+<table>
+<tr><th>User</th><th>Who they are</th><th>What they want</th></tr>
+<tr><td>The group chat</td><td>Friends aged 18 to 30, mostly outside the US, already trading memecoins or talking about stocks</td><td>To own Nvidia together for ten dollars each, and have something worth posting afterwards</td></tr>
+<tr><td>The community</td><td>A token project, DAO or creator with a treasury and an audience to keep</td><td>To give holders something useful instead of more of their own token, and to prove what each new buyer cost</td></tr>
+<tr><td>The first timer</td><td>Has never owned a share, finds wallets frightening, funds in local currency</td><td>To buy without a seed phrase, a broker account or a minimum, and to be able to get out again</td></tr>
+</table>
+<p>The squad creator is the one who matters most. One person with a group chat brings four others, so every feature that makes creating and sharing a squad faster compounds.</p>
+
+<h2>How it works</h2>
+<ol>
+<li><b>Create.</b> Someone picks a stock, a number of seats and a price per seat, and sets a deadline. A squad of five at $10 buys $50 of NVDAc.</li>
+<li><b>Fill.</b> They share a link, add people by handle, or tap phones with someone nearby. Each person who takes a seat sends their USDC into the Squad contract, which holds it in escrow.</li>
+<li><b>Buy.</b> The last seat triggers one swap on Aerodrome. The squad buys the tokenized stock in a single transaction, so everyone pays one share of the gas and the slippage.</li>
+<li><b>Split.</b> The contract sends each member their tokens to their own wallet, pro rata to what they paid. Stokd never custodies the stock.</li>
+<li><b>Boost.</b> If a community funded a pool for that stock, bonus tokens are minted into the Boost vault for each buyer, and vest over seven days.</li>
+<li><b>Hold or sell.</b> Selling is one tap at any time. Selling inside the seven days forfeits the unvested boost to the squadmates who held.</li>
+<li><b>Refund.</b> If the squad does not fill before the deadline, every seat is refunded automatically and no one pays gas.</li>
+</ol>
+
+<h2>Boost pools</h2>
+<p>A boost pool is a community paying for real buyers instead of impressions. A sponsor deposits USDC, sets the rules, and the contract pays bonus stock to anyone who takes a seat in a qualifying squad.</p>
+<h3>Who funds one</h3>
+<ul>
+<li>A memestock or token community that wants its holders to hold a tokenized version of the underlying name</li>
+<li>A token project rewarding holders with something that is not more of its own token</li>
+<li>A creator or exchange buying measurable first buys rather than impressions</li>
+</ul>
+<h3>What the sponsor sets</h3>
+<table>
+<tr><th>Rule</th><th>Example</th></tr>
+<tr><td>Stock</td><td>NVDAc only</td></tr>
+<tr><td>Bonus rate</td><td>2% of each seat</td></tr>
+<tr><td>Cap per buyer</td><td>$5 of bonus stock</td></tr>
+<tr><td>Total pool</td><td>$420</td></tr>
+<tr><td>Gate</td><td>Open, or holders of the community token only</td></tr>
+<tr><td>Window</td><td>Until the pool empties or Friday</td></tr>
+</table>
+<div class="note"><p><b>The seven day vest.</b> Bonus stock goes into the Boost vault, not the member's wallet. It unlocks after seven days. Sell the underlying position before then and the unvested bonus is forfeited and split among the squadmates still holding.</p>
+<p>That rule is the whole design. It turns a giveaway into a reason to hold, it makes the squad watch each other, and it gives the sponsor something no ad buy gives them: a cost per real buyer who stayed.</p></div>
+
+<h2>Scope for the hackathon</h2>
+<p>Base Stocks Maxxing runs 5 November to 5 December 2026. The entry is in the Meme and Community Economies track, not the agent track.</p>
+<h3>Shipping</h3>
+<ul>
+<li>Mobile app, React Native and Expo, iOS first</li>
+<li>Web app at feature parity with mobile</li>
+<li>Marketing site with the demo video</li>
+<li>Passkey login through Base Account, no seed phrase anywhere</li>
+<li>Squads, boosts, portfolio, sharing, local currency on ramp</li>
+</ul>
+<h3>Two environments</h3>
+<p>Base Sepolia carries the demo. The Squad and Boost contracts, a mock USDC and a mock stock token all deploy there, so the full flow can be filmed without real money. Base mainnet carries the traction numbers, using real tokenized stocks (contracts taken from the Base Tokenized Stocks API) and real USDC.</p>
+<p>The pieces with no testnet are the tokenized stocks themselves and the Paycrest on ramp. Both are stubbed on Sepolia and live on mainnet.</p>
+<p>Deliberately out of the build: a Telegram bot, an agent, and anything that needs Stokd to hold user funds.</p>
+
+<h2>Hackathon rules we must meet</h2>
+<p>From the Base Stocks Maxxing Official Rules, read 13 November 2026. The sponsor is Coinbase Technologies, Inc.</p>
+<table>
+<tr><th>Rule</th><th>What it means for us</th></tr>
+<tr><td>Period</td><td>5 November to 5 December 2026, UTC. Everything must be submitted inside it</td></tr>
+<tr><td>How to enter</td><td>A public X post with a video demo tagging @buildonbase, and the Submission Form with the post link and the track. The entry is incomplete without the form</td></tr>
+<tr><td>Team and eligibility</td><td>Up to 5 people, all 18 or older, none in an OFAC-sanctioned region, none a Base employee or family. One submission per track, one identity throughout</td></tr>
+<tr><td>Testnet and cost</td><td>Testnet is allowed and not judged less favorably. Nothing may be required to enter that needs a purchase or a funded wallet</td></tr>
+<tr><td>Original work</td><td>Pre-existing code is allowed if we own it, but the form must say clearly what was built during the period. The mobile app and backend start on 13 November, so we keep a dated record</td></tr>
+<tr><td>Base</td><td>The build must be on, or meaningfully integrate with, Base</td></tr>
+<tr><td>Prizes</td><td>Paid in USDC on Base to the team representative's wallet. Winners have 7 days to answer and must pass identity and sanctions checks</td></tr>
+<tr><td>Disqualification</td><td>Plagiarism, tampering, manipulated engagement, or breaking any rule above</td></tr>
+</table>
+
+<h2>Rules and compliance: what we do not claim</h2>
+<p>The rules make each team responsible for its own legal compliance and bar several kinds of claim. Stokd follows these everywhere, in the app, the marketing site, the demo video and the X post.</p>
+<ul>
+<li><b>Say tokenized stock, never share.</b> A tokenized stock tracks a company's price. It does not give voting or other ownership rights in the company, and we never imply that it does.</li>
+<li><b>No endorsement.</b> We do not imply any relationship with, or backing by, Base, Coinbase, a partner, a token issuer or a listed company. We use no company logos or trademarks, and no Base or Coinbase branding except to say accurately that we took part.</li>
+<li><b>Not advice.</b> The app and site say plainly that nothing in them is investment advice or an offer of securities.</li>
+<li><b>Region.</b> Geogate the US and sanctioned regions at sign up, and keep the check on the server, not only on the device.</li>
+<li><b>Legal review before mainnet.</b> Three mechanisms need a lawyer's view: the boost pool with its forfeit-to-holders rule, which could be read as a game of chance or a reward scheme; the fiat on ramp, which is a partner's regulated service and must stay the partner's; and the squad escrow, which is a smart contract that holds user funds for a short time even though Stokd never has custody.</li>
+<li><b>Privacy.</b> We collect only a handle, an avatar, a country and the wallet address. No more personal data than that.</li>
+</ul>
+
+<h2>Features</h2>
+<p>P0 ships or there is no demo. P1 ships if the week allows. P2 is after the hackathon.</p>
+<table>
+<tr><th>Feature</th><th>What it does</th><th>Pri</th></tr>
+<tr><td>Passkey account</td><td>Face ID creates a Base Account smart wallet on device, no seed phrase</td><td>P0</td></tr>
+<tr><td>Create a squad</td><td>Pick stock, seats, price, deadline, repeat weekly</td><td>P0</td></tr>
+<tr><td>Take a seat</td><td>Fund from balance, confirm with Face ID, escrowed until fill</td><td>P0</td></tr>
+<tr><td>One buy, split shares</td><td>Single swap on fill, pro rata split to member wallets</td><td>P0</td></tr>
+<tr><td>Auto refund</td><td>Deadline passes unfilled, everyone is paid back, no gas</td><td>P0</td></tr>
+<tr><td>Boost pool</td><td>Sponsor funds bonus stock, seven day vest, forfeit to holders</td><td>P0</td></tr>
+<tr><td>Boost vault</td><td>Shows locked bonus, countdown, what you lose by selling early</td><td>P0</td></tr>
+<tr><td>Local currency on ramp</td><td>Naira and other African currencies to USDC on Base via Paycrest</td><td>P0</td></tr>
+<tr><td>Portfolio</td><td>Holdings, balance, chart, squads, boosts, sell</td><td>P0</td></tr>
+<tr><td>Share card</td><td>Shareable proof card with changeable background</td><td>P0</td></tr>
+<tr><td>Sponsor console</td><td>Set pool rules, watch spend, see cost per real buyer</td><td>P0</td></tr>
+<tr><td>Solo buy fallback</td><td>When no boost pool is live, offer a one seat buy through the same Squad contract</td><td>P1</td></tr>
+<tr><td>Search and add people</td><td>Find squads, stocks and people by handle, add them to a squad</td><td>P1</td></tr>
+<tr><td>Nearby squads</td><td>See squads near you, tap phones to pass a seat</td><td>P1</td></tr>
+<tr><td>Weekly squads, streaks</td><td>Same squad every week, boost grows 0.5% a week to 5%</td><td>P1</td></tr>
+<tr><td>Ranks</td><td>Leaderboard on boost earned, not money spent</td><td>P1</td></tr>
+<tr><td>Cover a seat</td><td>Pay for a friend who claims it with a new wallet</td><td>P1</td></tr>
+<tr><td>Quick join</td><td>One tap into the closest squad to fill</td><td>P1</td></tr>
+<tr><td>Price guard</td><td>Cancel the buy if the price moves more than 1%</td><td>P1</td></tr>
+<tr><td>Baskets</td><td>One seat buys several stocks</td><td>P2</td></tr>
+<tr><td>Earnings squads</td><td>Squads that buy before a company reports</td><td>P2</td></tr>
+<tr><td>Holder only squads</td><td>Gate a squad on holding a community token</td><td>P2</td></tr>
+<tr><td>Squad clash</td><td>Two communities compete on volume for a week</td><td>P2</td></tr>
+</table>
+
+<h2>Key flows</h2>
+<h3>First run, empty wallet to holding a tokenized stock</h3>
+<ol>
+<li>Open the app, tap Create my account</li>
+<li>Face ID creates the passkey wallet, no seed phrase shown</li>
+<li>Land on Home with an empty balance and squads already filling</li>
+<li>Tap Add money, pick bank transfer, send naira, USDC arrives in about two minutes</li>
+<li>Open a squad with one seat left, tap Take a seat, confirm with Face ID</li>
+<li>Squad fills, the buy executes, the celebration screen shows the proof card</li>
+<li>Share the card to the group chat</li>
+</ol>
+<h3>Creating a squad</h3>
+<ol>
+<li>Tap the plus in the tab bar</li>
+<li>Pick the stock, set seats and price per seat, toggle repeat weekly</li>
+<li>Add people by handle, from contacts, or from nearby</li>
+<li>Create, then share the invite card and link</li>
+<li>Watch seats fill, nudge anyone who has not paid</li>
+</ol>
+<h3>Sponsoring a boost</h3>
+<ol>
+<li>Open the sponsor console on the web app</li>
+<li>Deposit USDC, pick the stock, the bonus rate and the cap per buyer</li>
+<li>Choose open or gated to token holders</li>
+<li>Watch spend, buyers and cost per real buyer update live</li>
+<li>Withdraw what is unspent when the window closes</li>
+</ol>
+<h3>Selling inside the vest</h3>
+<ol>
+<li>Open the holding in Portfolio and tap Sell</li>
+<li>The screen names the boost still locked and what it is worth</li>
+<li>Confirm, and the unvested bonus goes to the squadmates still holding</li>
+<li>USDC lands in the cash balance, ready to withdraw or spend on another seat</li>
+</ol>
+
+<h2>Screens</h2>
+<p>The mobile app is 36 screens, all designed and clickable in the prototype. The web app matches it, laid out for a wider canvas.</p>
+<table>
+<tr><th>Group</th><th>Screens</th></tr>
+<tr><td>Onboarding</td><td>Splash, Welcome, Passkey</td></tr>
+<tr><td>Home and money</td><td>Home, Add money, Bank transfer, Receive USDC, Debit card</td></tr>
+<tr><td>Squads</td><td>Squads, My squads, Nearby, Tap phones, Squad detail, Who is in, Their portfolio</td></tr>
+<tr><td>Joining</td><td>Take a seat, Face ID, Squad filled, Share card, Background picker</td></tr>
+<tr><td>Creating</td><td>Create squad, Add people, Invite</td></tr>
+<tr><td>Portfolio</td><td>Portfolio, Stats, Boost vault, Sell</td></tr>
+<tr><td>More ways in</td><td>Weekly squad, Baskets, Earnings squads</td></tr>
+<tr><td>Everything else</td><td>Activity, Refunded, Ranks, Search, Search for a new user, Settings</td></tr>
+</table>
+<p><b>Web app.</b> Same features, three column layout: squads list, squad detail, portfolio rail. It is also where the sponsor console lives, because setting pool rules is desk work.</p>
+<p><b>Marketing site.</b> One page: the hook, a live counter of squads filled and stock bought, how the boost works, the demo video, and a waitlist that becomes a download link.</p>
+
+<h2>Architecture</h2>
+<p><b>Client.</b> React Native with Expo for mobile, Next.js for web, sharing one TypeScript package of contract bindings and formatting. Base Account SDK handles the passkey wallet; on mobile that runs over the Mobile Wallet Protocol.</p>
+<p><b>Keys.</b> There is no private key in the app and none in an environment variable. The passkey lives in the device secure enclave and signs through Base Account, so the core flow needs no server key at all.</p>
+<p><b>Backend.</b> A small Node service that does four jobs and holds no user funds:</p>
+<ul>
+<li>Sponsors gas through a paymaster, so a first timer never needs ETH</li>
+<li>Indexes squad and boost events into Postgres for feeds, ranks and the sponsor console</li>
+<li>Sends push when a squad is one seat away or a boost unlocks</li>
+<li>Signs only sponsor side operations, using a Coinbase CDP server wallet</li>
+</ul>
+<p><b>Chain.</b> Base. Aerodrome for the swap into the tokenized stock. Chainlink NAV feeds for price, which freeze when the US market is closed, so the app shows the last NAV and the next open rather than pretending.</p>
+<p><b>Attribution.</b> Every transaction the app sends carries our Base Builder Code, so onchain activity is credited to Stokd.</p>
+<p><b>Data.</b> Postgres for indexed events and user profiles. No custody, no balances of record. The chain is the source of truth and the app can be rebuilt from it.</p>
+
+<h2>Smart contracts</h2>
+<p>Two contracts in Solidity, built and tested with Foundry.</p>
+<h3>Squad</h3>
+<p>Holds seat payments in escrow and executes the buy. One deployment, many squads keyed by id.</p>
+<table>
+<tr><th>Function</th><th>What it does</th></tr>
+<tr><td>createSquad</td><td>Records stock, seats, price per seat, deadline, optional gate. A solo buy is a squad with one seat</td></tr>
+<tr><td>takeSeat</td><td>Pulls USDC from the member, records the seat, reverts if full or expired</td></tr>
+<tr><td>fill</td><td>On the last seat, swaps the pooled USDC on Aerodrome and splits the stock pro rata to member wallets</td></tr>
+<tr><td>refund</td><td>After the deadline, returns every seat payment, callable by anyone</td></tr>
+<tr><td>coverSeat</td><td>Pays for a seat another address can claim</td></tr>
+</table>
+<h3>Boost</h3>
+<p>Holds the sponsor's USDC, buys bonus stock on fill, and vests it.</p>
+<table>
+<tr><th>Function</th><th>What it does</th></tr>
+<tr><td>fundPool</td><td>Sponsor deposits USDC and sets stock, rate, cap per buyer, gate and window</td></tr>
+<tr><td>claimFor</td><td>Called by Squad on fill, buys the bonus stock and locks it per member</td></tr>
+<tr><td>vest</td><td>After seven days, releases the bonus to the member's wallet</td></tr>
+<tr><td>forfeit</td><td>On an early sell, redistributes the unvested bonus to members still holding</td></tr>
+<tr><td>withdrawUnspent</td><td>Returns the unspent pool to the sponsor after the window</td></tr>
+</table>
+<div class="note"><p><b>What this buys us.</b> The member's funds are only ever in escrow or in their own wallet. Stokd cannot move anyone's stock, and the refund path is callable by anybody, so a squad that does not fill cannot trap money even if our backend is down.</p></div>
+
+<h2>Risks</h2>
+<table>
+<tr><th>Risk</th><th>Why it bites</th><th>What we do</th></tr>
+<tr><td>Cold start on sponsors</td><td>No community has funded a pool yet, and squads look empty without boosts</td><td>Fund the first pools ourselves at a few hundred dollars, treat it as the cost of the demo, and recruit two communities during the build-in-public weeks</td></tr>
+<tr><td>Squad is worse than solo</td><td>With no pool for a stock, or a squad slow to fill, a solo buy is the better deal</td><td>Solo buy fallback and quick join, so the product never forces the worse option</td></tr>
+<tr><td>Weekend price freeze</td><td>Chainlink NAV feeds stop when the US market closes, so a weekend demo shows a stale price</td><td>Show the last NAV with the next market open, queue weekend squads to execute at the open, and never fake a live price</td></tr>
+<tr><td>On ramp delivery</td><td>Paycrest must deliver USDC on Base, not another chain</td><td>Confirm the Base payout path before the build week, keep Honeycoin as the backup, and let anyone fund from an existing wallet</td></tr>
+<tr><td>Thin liquidity</td><td>A small squad can still move the price on a thin Aerodrome pool</td><td>Price guard cancels the buy if the price moves more than 1%, and the refund path returns everything</td></tr>
+<tr><td>Regulatory shape</td><td>The tokenized stocks are assumed to be sold under Reg S, so non-US only. This is unconfirmed; the issuer's terms decide it</td><td>Confirm the restriction in the issuer's terms. Geogate at sign up, say it plainly in the app, keep the US out of launch markets, and get legal review before mainnet (see Rules and compliance)</td></tr>
+<tr><td>Judges cannot see traction</td><td>Half the score is onchain traction and a month is short</td><td>Launch on mainnet in week two, not week four, and run a real squad with real friends every week after</td></tr>
+<tr><td>Scope</td><td>The feature list is longer than four weeks</td><td>P0 list is fixed and small; everything marked P1 or P2 is cut without discussion if week three is behind</td></tr>
+<tr><td>The "nobody else" claim</td><td>It is the founder's view, not a surveyed fact</td><td>Run a short competitor sweep before launch and adjust the pitch if someone has shipped something close</td></tr>
+</table>
+
+<h2>How we are judged</h2>
+<div class="note new"><p><b>Unverified.</b> These weights and the $6,000 build-in-public award are from our own notes. The public rules page defers judging criteria and prizes to the Quest Page, and says the criteria may change, so check them there before relying on them. Testnet deployments are judged no less favorably than mainnet.</p></div>
+<p>Working assumption: 50% onchain traction, 25% product, 25% building in public, plus a separate build-in-public award.</p>
+<table>
+<tr><th>Weight</th><th>Criterion</th><th>What we show</th><th>Target by 5 December</th></tr>
+<tr><td>50%</td><td>Onchain traction</td><td>Squads filled, unique wallets that took a seat, volume of tokenized stock bought, boost paid out</td><td>100 squads filled, 250 unique buyer wallets, $5,000 of stock bought, 2 funded sponsor pools</td></tr>
+<tr><td>25%</td><td>Product</td><td>The live app, the demo video, the fact that a first timer with naira and no wallet can hold a tokenized stock in under three minutes</td><td>A judge can complete the flow themselves, on Sepolia or mainnet, without help and without spending real money</td></tr>
+<tr><td>25%</td><td>Build in public</td><td>A daily thread from day one: screens, contract diffs, numbers good and bad</td><td>30 posts, the dashboard public, every weekly number posted whether or not it is flattering</td></tr>
+</table>
+<p>If the weights hold, the traction number decides this, so the build order puts a working mainnet buy ahead of every nice-to-have feature.</p>
+
+<h2>Timeline</h2>
+<table>
+<tr><th>Week</th><th>Dates</th><th>Shipped by the end of it</th></tr>
+<tr><td>1</td><td>5 to 12 Nov</td><td>Idea locked, form submitted, design system and the full mobile screen set, Squad contract written and tested on Sepolia</td></tr>
+<tr><td>2</td><td>13 to 19 Nov</td><td>Passkey login working, Squad contract on mainnet, first real squad filled with real money, build-in-public thread running daily</td></tr>
+<tr><td>3</td><td>20 to 26 Nov</td><td>Boost contract and vault live, Paycrest on ramp working end to end, web app at parity, first sponsor pool funded</td></tr>
+<tr><td>4</td><td>27 Nov to 3 Dec</td><td>Sponsor console, share cards, ranks and weekly squads, landing page live, daily squads running with real users</td></tr>
+<tr><td>5</td><td>4 to 5 Dec</td><td>Demo video, public X post tagging @buildonbase, Submission Form sent, final traction numbers posted</td></tr>
+</table>
+<div class="note"><p>The hard gate is the end of week two. If a real stranger has not bought real tokenized stock through a squad by 19 November, features stop and that gets fixed.</p></div>
+
+<h2>Out of scope and open questions</h2>
+<h3>Not in this build</h3>
+<ul>
+<li>A Telegram bot or any agent, which belongs to a different track</li>
+<li>Custody of user funds or stock at any point</li>
+<li>US users, because the tokenized stocks are assumed to be non-US only (to be confirmed)</li>
+<li>Options, leverage, lending against the position</li>
+<li>Fiat withdrawal, which is one ramp partner away but not needed to prove the loop</li>
+</ul>
+<h3>Still to confirm</h3>
+<ul>
+<li>Paycrest delivers USDC on Base, and what the real settlement time is in Lagos</li>
+<li>The tokenized stock token can be held by a contract, not just an EOA, which the Squad escrow depends on</li>
+<li>The token contracts, supply and any multiplier from the Base Tokenized Stocks API. A multiplier changes how many tokens one dollar buys, so the pro rata split must use it</li>
+<li>Which exact scoring weights and prizes the Quest Page sets. The scoring below comes from our own notes and is not yet checked against it</li>
+<li>Aerodrome pool depth for each stock we list, and the slippage on a $50 buy</li>
+<li>Whether spend permissions work inside Base App yet, which weekly squads want</li>
+<li>The handle on X and the domain for Stokd</li>
+<li>Which two communities fund the first boost pools</li>
+<li>Whether anyone else has shipped a group buying product for tokenized stocks (the "nobody else" claim)</li>
+</ul>
+<p style="margin-top:18px;font-size:8pt;color:#666">Stokd · Product requirements · 13 November 2026 · Oladipo Adesiyan</p>
+</body></html>

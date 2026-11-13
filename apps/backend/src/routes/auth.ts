@@ -1,0 +1,106 @@
+/**
+ * Sign-In With Ethereum against the user's Base Account (passkey smart wallet).
+ *
+ * 1. App connects the Base Account (eth_requestAccounts) to learn the address.
+ * 2. GET  /v1/auth/nonce?address=0x… -> { nonce, chainId, message }
+ *    With an address, the server also writes the SIWE message so the app only signs it.
+ * 3. App asks Base Account to personal_sign that message.
+ * 4. POST /v1/auth/verify { message, signature } -> { token, address, user }
+ *
+ * Signatures from undeployed smart wallets are ERC-6492 wrapped; viem's
+ * verifySiweMessage handles those as well as ERC-1271 and plain EOAs.
+ */
+import { randomBytes } from 'node:crypto';
+
+import { and, eq, gt, lt } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
+import { getAddress, type Address, type Hex } from 'viem';
+import { createSiweMessage, generateSiweNonce, parseSiweMessage } from 'viem/siwe';
+import { z } from 'zod';
+
+import { issueSession } from '../auth/session.js';
+import { publicClient } from '../chain/client.js';
+import { db, schema } from '../db/client.js';
+import { env } from '../env.js';
+import { addressParam, HttpError, parse } from '../http.js';
+import { toUser } from './users.js';
+
+const NONCE_TTL_MS = 10 * 60 * 1000;
+
+const verifyBody = z.object({
+  message: z.string().min(1).max(4096),
+  signature: z.string().regex(/^0x[0-9a-fA-F]*$/),
+});
+
+export async function authRoutes(app: FastifyInstance) {
+  app.get('/v1/auth/nonce', async (req) => {
+    const { address } = parse(z.object({ address: addressParam.optional() }), req.query);
+    const nonce = generateSiweNonce();
+    const expiresAt = new Date(Date.now() + NONCE_TTL_MS);
+    await db.insert(schema.authNonces).values({ nonce, expiresAt });
+    // Opportunistic sweep so the table stays small without a cron.
+    await db.delete(schema.authNonces).where(lt(schema.authNonces.expiresAt, new Date()));
+
+    const message = address
+      ? createSiweMessage({
+          domain: env.SIWE_DOMAIN,
+          uri: `https://${env.SIWE_DOMAIN}`,
+          address: getAddress(address),
+          chainId: env.CHAIN_ID,
+          nonce,
+          version: '1',
+          statement: 'Sign in to Stokd.',
+          issuedAt: new Date(),
+          expirationTime: expiresAt,
+        })
+      : undefined;
+    return { nonce, chainId: env.CHAIN_ID, message };
+  });
+
+  app.post('/v1/auth/verify', async (req) => {
+    const { message, signature } = parse(verifyBody, req.body);
+
+    const fields = parseSiweMessage(message);
+    if (!fields.address || !fields.nonce) throw new HttpError(400, 'invalid_message', 'Not a SIWE message');
+    if (fields.domain !== env.SIWE_DOMAIN) throw new HttpError(400, 'invalid_message', 'Wrong domain');
+    if (fields.chainId !== env.CHAIN_ID) throw new HttpError(400, 'invalid_message', 'Wrong chain');
+
+    // Consume the nonce first so a signature can never be replayed, even if it fails to verify.
+    const consumed = await db
+      .delete(schema.authNonces)
+      .where(and(eq(schema.authNonces.nonce, fields.nonce), gt(schema.authNonces.expiresAt, new Date())))
+      .returning();
+    if (consumed.length === 0) throw new HttpError(401, 'invalid_nonce', 'Nonce is unknown or expired');
+
+    const valid = await publicClient.verifySiweMessage({
+      message,
+      signature: signature as Hex,
+      domain: env.SIWE_DOMAIN,
+      nonce: fields.nonce,
+    });
+    if (!valid) throw new HttpError(401, 'invalid_signature', 'Signature does not match the message');
+
+    const address = fields.address.toLowerCase() as Address;
+    const user = await db.query.users.findFirst({ where: eq(schema.users.address, address) });
+
+    return {
+      token: await issueSession(address),
+      address,
+      /** null means the app should show the "Make it yours" profile step. */
+      user: user ? toUser(user) : null,
+    };
+  });
+
+  // Stand-in for the passkey until the app carries Base Account. Trusts whatever address it is
+  // given (or makes one up), so it only exists when DEV_AUTH is on, which env.ts forbids in production.
+  if (env.DEV_AUTH) {
+    app.log.warn('DEV_AUTH is on: POST /v1/auth/dev issues sessions without a signature');
+
+    app.post('/v1/auth/dev', async (req) => {
+      const { address } = parse(z.object({ address: addressParam.optional() }), req.body ?? {});
+      const resolved = (address ?? `0x${randomBytes(20).toString('hex')}`) as Address;
+      const user = await db.query.users.findFirst({ where: eq(schema.users.address, resolved) });
+      return { token: await issueSession(resolved), address: resolved, user: user ? toUser(user) : null };
+    });
+  }
+}

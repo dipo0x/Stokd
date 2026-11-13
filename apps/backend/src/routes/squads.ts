@@ -1,0 +1,218 @@
+/**
+ * Read side of the indexed chain data: squad feeds, squad detail, boost vault,
+ * sponsor console numbers and the marketing site's live counter.
+ */
+import { and, asc, desc, eq, inArray, lt, sql } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+
+import { db, schema } from '../db/client.js';
+import { env } from '../env.js';
+import { HttpError, addressParam, limitParam, parse, uintString } from '../http.js';
+import { toPublicUser } from './users.js';
+
+const { squads, seats, stocks, users, boostPools, boostGrants } = schema;
+const chainId = env.CHAIN_ID;
+
+const listQuery = z.object({
+  status: z.enum(['open', 'filled', 'refunded']).optional(),
+  stock: addressParam.optional(),
+  member: addressParam.optional(),
+  creator: addressParam.optional(),
+  /** Pagination: pass the previous page's `nextCursor`. */
+  before: z.coerce.date().optional(),
+  limit: limitParam,
+});
+
+type SquadRow = typeof squads.$inferSelect;
+type StockRow = typeof stocks.$inferSelect | null;
+
+function toSquad(s: SquadRow, stock: StockRow) {
+  return {
+    id: s.squadId,
+    creator: s.creator,
+    stock: stock
+      ? { address: stock.address, symbol: stock.symbol, name: stock.name, decimals: stock.decimals }
+      : { address: s.stock, symbol: null, name: null, decimals: null },
+    seats: s.seats,
+    seatsTaken: s.seatsTaken,
+    seatsLeft: s.seats - s.seatsTaken,
+    seatPrice: s.seatPrice,
+    deadline: s.deadline,
+    gate: s.gate,
+    status: s.status,
+    usdcIn: s.usdcIn,
+    stockOut: s.stockOut,
+    createdAt: s.createdAt,
+    filledAt: s.filledAt,
+    filledTx: s.filledTx,
+  };
+}
+
+export async function squadRoutes(app: FastifyInstance) {
+  app.get('/v1/stocks', async () => {
+    const rows = await db
+      .select()
+      .from(stocks)
+      .where(and(eq(stocks.chainId, chainId), eq(stocks.active, true)))
+      .orderBy(asc(stocks.symbol));
+    return { stocks: rows.map(({ chainId: _c, active: _a, ...s }) => s) };
+  });
+
+  app.get('/v1/squads', async (req) => {
+    const q = parse(listQuery, req.query);
+    const where = [eq(squads.chainId, chainId)];
+    if (q.status) where.push(eq(squads.status, q.status));
+    if (q.stock) where.push(eq(squads.stock, q.stock));
+    if (q.creator) where.push(eq(squads.creator, q.creator));
+    if (q.before) where.push(lt(squads.createdAt, q.before));
+    if (q.member) {
+      where.push(
+        inArray(
+          squads.squadId,
+          db
+            .select({ id: seats.squadId })
+            .from(seats)
+            .where(and(eq(seats.chainId, chainId), eq(seats.member, q.member))),
+        ),
+      );
+    }
+
+    const rows = await db
+      .select({ squad: squads, stock: stocks })
+      .from(squads)
+      .leftJoin(stocks, and(eq(stocks.chainId, squads.chainId), eq(stocks.address, squads.stock)))
+      .where(and(...where))
+      // Open feeds put the squads closest to filling first.
+      .orderBy(
+        ...(q.status === 'open'
+          ? [desc(sql`${squads.seatsTaken}::float / ${squads.seats}`), asc(squads.deadline)]
+          : [desc(squads.createdAt)]),
+      )
+      .limit(q.limit);
+
+    const last = rows.at(-1);
+    return {
+      squads: rows.map((r) => toSquad(r.squad, r.stock)),
+      nextCursor: rows.length === q.limit && q.status !== 'open' && last ? last.squad.createdAt.toISOString() : null,
+    };
+  });
+
+  app.get('/v1/squads/:squadId', async (req) => {
+    const { squadId } = parse(z.object({ squadId: uintString }), req.params);
+    const [row] = await db
+      .select({ squad: squads, stock: stocks })
+      .from(squads)
+      .leftJoin(stocks, and(eq(stocks.chainId, squads.chainId), eq(stocks.address, squads.stock)))
+      .where(and(eq(squads.chainId, chainId), eq(squads.squadId, squadId)));
+    if (!row) throw new HttpError(404, 'not_found', 'Squad not found');
+
+    const members = await db
+      .select({ seat: seats, user: users })
+      .from(seats)
+      .leftJoin(users, eq(users.address, seats.member))
+      .where(and(eq(seats.chainId, chainId), eq(seats.squadId, squadId)))
+      .orderBy(asc(seats.takenAt));
+
+    return {
+      squad: toSquad(row.squad, row.stock),
+      members: members.map(({ seat, user }) => ({
+        ...(user ? toPublicUser(user) : { address: seat.member, handle: null, avatar: null }),
+        payer: seat.payer,
+        amount: seat.amount,
+        shares: seat.shares,
+        refunded: seat.refunded,
+        takenAt: seat.takenAt,
+      })),
+    };
+  });
+
+  // Boost vault for any wallet (the "Their portfolio" screen reads this too).
+  app.get('/v1/wallets/:address/boosts', async (req) => {
+    const { address } = parse(z.object({ address: addressParam }), req.params);
+    const rows = await db
+      .select({ grant: boostGrants, pool: boostPools })
+      .from(boostGrants)
+      .innerJoin(
+        boostPools,
+        and(eq(boostPools.chainId, boostGrants.chainId), eq(boostPools.poolId, boostGrants.poolId)),
+      )
+      .where(and(eq(boostGrants.chainId, chainId), eq(boostGrants.member, address)))
+      .orderBy(asc(boostGrants.vestsAt));
+    return {
+      boosts: rows.map(({ grant, pool }) => ({
+        poolId: grant.poolId,
+        squadId: grant.squadId,
+        stock: pool.stock,
+        sponsor: pool.sponsor,
+        stockAmount: grant.stockAmount,
+        usdcSpent: grant.usdcSpent,
+        vestsAt: grant.vestsAt,
+        status: grant.status,
+      })),
+    };
+  });
+
+  // Sponsor console: spend, buyers and cost per real buyer, per pool.
+  app.get('/v1/sponsors/:address/pools', async (req) => {
+    const { address } = parse(z.object({ address: addressParam }), req.params);
+    const pools = await db
+      .select({
+        pool: boostPools,
+        buyers: sql<number>`count(distinct ${boostGrants.member})::int`,
+        // A real buyer is one who did not sell inside the vest.
+        stayed: sql<number>`count(distinct ${boostGrants.member}) filter (where ${boostGrants.status} <> 'forfeited')::int`,
+      })
+      .from(boostPools)
+      .leftJoin(
+        boostGrants,
+        and(eq(boostGrants.chainId, boostPools.chainId), eq(boostGrants.poolId, boostPools.poolId)),
+      )
+      .where(and(eq(boostPools.chainId, chainId), eq(boostPools.sponsor, address)))
+      .groupBy(boostPools.chainId, boostPools.poolId)
+      .orderBy(desc(boostPools.createdAt));
+
+    return {
+      pools: pools.map(({ pool, buyers, stayed }) => ({
+        poolId: pool.poolId,
+        stock: pool.stock,
+        rateBps: pool.rateBps,
+        capPerBuyer: pool.capPerBuyer,
+        gate: pool.gate,
+        endsAt: pool.endsAt,
+        deposited: pool.deposited,
+        spent: pool.spent,
+        withdrawn: pool.withdrawn,
+        remaining: (BigInt(pool.deposited) - BigInt(pool.spent) - BigInt(pool.withdrawn)).toString(),
+        buyers,
+        realBuyers: stayed,
+        /** USDC base units spent per buyer who held through the vest. */
+        costPerRealBuyer: stayed > 0 ? (BigInt(pool.spent) / BigInt(stayed)).toString() : null,
+      })),
+    };
+  });
+
+  // Live counter for the marketing site.
+  app.get('/v1/stats', async () => {
+    const [squadStats] = await db
+      .select({
+        squadsFilled: sql<number>`count(*) filter (where ${squads.status} = 'filled')::int`,
+        usdcVolume: sql<string>`coalesce(sum(${squads.usdcIn}) filter (where ${squads.status} = 'filled'), 0)::text`,
+      })
+      .from(squads)
+      .where(eq(squads.chainId, chainId));
+    const [buyerStats] = await db
+      .select({ uniqueBuyers: sql<number>`count(distinct ${seats.member})::int` })
+      .from(seats)
+      .innerJoin(squads, and(eq(squads.chainId, seats.chainId), eq(squads.squadId, seats.squadId)))
+      .where(and(eq(seats.chainId, chainId), eq(squads.status, 'filled')));
+    const [poolStats] = await db
+      .select({
+        boostPaid: sql<string>`coalesce(sum(${boostPools.spent}), 0)::text`,
+        fundedPools: sql<number>`count(*)::int`,
+      })
+      .from(boostPools)
+      .where(eq(boostPools.chainId, chainId));
+    return { chainId, ...squadStats, ...buyerStats, ...poolStats };
+  });
+}

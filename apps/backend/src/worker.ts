@@ -1,0 +1,32 @@
+/**
+ * Background process: chain indexer plus timed jobs.
+ * Runs separately from the API so a slow RPC never blocks requests.
+ */
+import pino from 'pino';
+
+import { sqlClient } from './db/client.js';
+import { env } from './env.js';
+import { notifyBoostUnlocks } from './indexer/boostUnlocks.js';
+import { runIndexer } from './indexer/indexer.js';
+
+const log = pino({ level: env.LOG_LEVEL, base: { proc: 'worker' } });
+const controller = new AbortController();
+
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.once(signal, () => controller.abort());
+}
+
+const unlockTimer = setInterval(() => {
+  notifyBoostUnlocks(log).catch((err) => log.error({ err }, 'boost unlock job failed'));
+}, 60_000);
+
+await runIndexer(log, controller.signal);
+
+// With no contracts configured the indexer returns at once; keep the timed jobs alive.
+if (!controller.signal.aborted) {
+  await new Promise<void>((resolve) => controller.signal.addEventListener('abort', () => resolve(), { once: true }));
+}
+
+clearInterval(unlockTimer);
+await sqlClient.end();
+log.info('worker stopped');

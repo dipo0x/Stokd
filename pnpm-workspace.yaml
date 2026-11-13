@@ -1,0 +1,6 @@
+packages:
+  - 'apps/*'
+
+# esbuild (used by tsx and drizzle-kit) downloads its binary in an install step. Allow that one.
+onlyBuiltDependencies:
+  - esbuild

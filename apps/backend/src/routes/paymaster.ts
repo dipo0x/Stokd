@@ -1,0 +1,96 @@
+/**
+ * ERC-7677 paymaster proxy.
+ *
+ * The app passes `${API_URL}/v1/paymaster` as the `paymasterService` capability to
+ * Base Account. We check that the user operation only touches Stokd contracts,
+ * then forward it to the CDP paymaster, whose URL (and key) never leaves the server.
+ * Configure the same contract allowlist in the CDP portal as a second line of defence.
+ */
+import type { FastifyInstance } from 'fastify';
+import { decodeFunctionData, type Address, type Hex } from 'viem';
+import { z } from 'zod';
+
+import { erc20Abi, smartAccountAbi } from '../chain/abi.js';
+import { env } from '../env.js';
+
+const METHODS = new Set(['pm_getPaymasterStubData', 'pm_getPaymasterData']);
+
+const rpcBody = z.object({
+  jsonrpc: z.literal('2.0'),
+  id: z.union([z.number(), z.string()]),
+  method: z.string(),
+  params: z.tuple([
+    z.object({ sender: z.string(), callData: z.string() }).loose(), // user op
+    z.string(), // entry point
+    z.string(), // chain id, hex
+  ]).rest(z.unknown()),
+});
+
+type Call = { target: Address; value: bigint; data: Hex };
+
+function decodeCalls(callData: Hex): Call[] | null {
+  try {
+    const { functionName, args } = decodeFunctionData({ abi: smartAccountAbi, data: callData });
+    if (functionName === 'execute') {
+      const [target, value, data] = args;
+      return [{ target, value, data }];
+    }
+    return [...args[0]];
+  } catch {
+    return null;
+  }
+}
+
+/** Returns a reason the call is not sponsorable, or null if it is. */
+function rejectCall(call: Call): string | null {
+  const target = call.target.toLowerCase();
+  if (call.value !== 0n) return 'calls that send ETH are not sponsored';
+  if (target === env.SQUAD_ADDRESS || target === env.BOOST_ADDRESS) return null;
+  if (target === env.USDC_ADDRESS) {
+    try {
+      const { functionName, args } = decodeFunctionData({ abi: erc20Abi, data: call.data });
+      const spender = args[0].toLowerCase();
+      if (functionName === 'approve' && (spender === env.SQUAD_ADDRESS || spender === env.BOOST_ADDRESS)) return null;
+    } catch {
+      /* fall through */
+    }
+    return 'only USDC approvals to Stokd contracts are sponsored';
+  }
+  return `target ${call.target} is not a Stokd contract`;
+}
+
+export async function paymasterRoutes(app: FastifyInstance) {
+  app.post('/v1/paymaster', async (req, reply) => {
+    const rpcError = (id: unknown, code: number, message: string) =>
+      reply.send({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
+
+    if (!env.CDP_PAYMASTER_URL || !env.SQUAD_ADDRESS) {
+      return rpcError(null, -32603, 'Paymaster is not configured');
+    }
+
+    const parsed = rpcBody.safeParse(req.body);
+    if (!parsed.success) return rpcError((req.body as { id?: unknown })?.id, -32602, 'Invalid params');
+    const { id, method, params } = parsed.data;
+
+    if (!METHODS.has(method)) return rpcError(id, -32601, `Method ${method} not supported`);
+    if (Number(params[2]) !== env.CHAIN_ID) return rpcError(id, -32602, 'Wrong chain');
+
+    const calls = decodeCalls(params[0].callData as Hex);
+    if (!calls || calls.length === 0) return rpcError(id, -32602, 'Unrecognised account call data');
+    for (const call of calls) {
+      const reason = rejectCall(call);
+      if (reason) {
+        req.log.info({ sender: params[0].sender, target: call.target }, 'paymaster rejected call');
+        return rpcError(id, -32602, `Not sponsored: ${reason}`);
+      }
+    }
+
+    const upstream = await fetch(env.CDP_PAYMASTER_URL, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(parsed.data),
+      signal: AbortSignal.timeout(15_000),
+    });
+    return reply.code(upstream.status).header('content-type', 'application/json').send(await upstream.text());
+  });
+}

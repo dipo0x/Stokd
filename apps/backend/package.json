@@ -1,0 +1,36 @@
+{
+  "name": "@stokd/backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "tsx watch --env-file=.env src/api.ts",
+    "dev:worker": "tsx watch --env-file=.env src/worker.ts",
+    "start": "node --env-file=.env dist/api.js",
+    "start:worker": "node --env-file=.env dist/worker.js",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsx --env-file=.env src/db/migrate.ts",
+    "db:studio": "drizzle-kit studio"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "drizzle-kit": "^0.31.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "@fastify/cors": "^11.4.3",
+    "drizzle-orm": "^0.45.4",
+    "fastify": "^5.12.8",
+    "jose": "^6.2.17",
+    "pino": "^10.4.0",
+    "postgres": "^4.1.1",
+    "viem": "^2.57.19",
+    "zod": "^4.6.7"
+  }
+}

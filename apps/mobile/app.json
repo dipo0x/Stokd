@@ -1,0 +1,45 @@
+{
+  "expo": {
+    "name": "Stokd",
+    "slug": "stokd",
+    "scheme": "stokd",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0C0B0A",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "xyz.stokd.app"
+    },
+    "android": {
+      "package": "xyz.stokd.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#0C0B0A",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#0C0B0A",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 96
+        }
+      ],
+      "expo-font",
+      "expo-web-browser"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
