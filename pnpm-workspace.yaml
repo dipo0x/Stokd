@@ -1,6 +1,13 @@
 packages:
-  - 'apps/*'
+  - apps/*
+  - tools/*
 
-# esbuild (used by tsx and drizzle-kit) downloads its binary in an install step. Allow that one.
 onlyBuiltDependencies:
   - esbuild
+
+patchedDependencies:
+  '@mobile-wallet-protocol/client': patches/@mobile-wallet-protocol__client.patch
+
+shamefullyHoist: false
+
+strictPeerDependencies: false

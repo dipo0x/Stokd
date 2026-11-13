@@ -19,5 +19,8 @@
     "db:migrate": "pnpm --filter @stokd/backend db:migrate",
     "db:generate": "pnpm --filter @stokd/backend db:generate",
     "db:studio": "pnpm --filter @stokd/backend db:studio"
+  },
+  "devDependencies": {
+    "@stokd/expo-shim": "workspace:*"
   }
 }

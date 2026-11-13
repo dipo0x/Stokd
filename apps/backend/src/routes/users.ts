@@ -1,9 +1,13 @@
-import { and, asc, eq, ilike, ne } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, ne, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
+import { erc20Abi, type Address } from 'viem';
 import { z } from 'zod';
 
 import { requireAuth } from '../auth/session.js';
+import { publicClient } from '../chain/client.js';
+import { readNav } from '../chain/nav.js';
 import { db, schema } from '../db/client.js';
+import { env } from '../env.js';
 import { HttpError, handleParam, limitParam, parse } from '../http.js';
 
 /**
@@ -82,17 +86,138 @@ export async function userRoutes(app: FastifyInstance) {
     return { users: rows.map(toPublicUser) };
   });
 
-  app.get('/v1/users/:handle', async (req) => {
+  // People worth following when the search box is empty: the most active squad members.
+  app.get('/v1/users/recommended', async (req) => {
+    const { limit } = parse(z.object({ limit: limitParam }), req.query);
+    const rows = await db
+      .select({ user: schema.users, seatCount: sql<number>`count(${schema.seats.squadId})::int` })
+      .from(schema.users)
+      .leftJoin(schema.seats, eq(schema.seats.member, schema.users.address))
+      .where(sql`${schema.users.handle} is not null`)
+      .groupBy(schema.users.id)
+      .orderBy(desc(sql`count(${schema.seats.squadId})`), desc(schema.users.createdAt))
+      .limit(limit);
+    return { users: rows.map((r) => ({ ...toPublicUser(r.user), squads: r.seatCount })) };
+  });
+
+  // What someone holds: their filled-squad seats grouped by stock. Public, like the squad member list.
+  app.get('/v1/users/:handle/portfolio', async (req) => {
     const { handle } = parse(z.object({ handle: handleParam }), req.params);
     const user = await db.query.users.findFirst({ where: eq(schema.users.handle, handle) });
     if (!user) throw new HttpError(404, 'not_found', 'No user with that handle');
-    return { user: toPublicUser(user) };
+
+    const held = await db
+      .select({
+        stock: schema.squads.stock,
+        symbol: schema.stocks.symbol,
+        name: schema.stocks.name,
+        decimals: schema.stocks.decimals,
+        priceFeed: schema.stocks.priceFeed,
+        shares: sql<string>`coalesce(sum(${schema.seats.shares}), 0)::text`,
+        invested: sql<string>`coalesce(sum(${schema.seats.amount}), 0)::text`,
+        squads: sql<number>`count(*)::int`,
+      })
+      .from(schema.seats)
+      .innerJoin(
+        schema.squads,
+        and(eq(schema.squads.chainId, schema.seats.chainId), eq(schema.squads.squadId, schema.seats.squadId)),
+      )
+      .leftJoin(
+        schema.stocks,
+        and(eq(schema.stocks.chainId, schema.squads.chainId), eq(schema.stocks.address, schema.squads.stock)),
+      )
+      .where(
+        and(
+          eq(schema.seats.chainId, env.CHAIN_ID),
+          eq(schema.seats.member, user.address),
+          eq(schema.seats.refunded, false),
+          eq(schema.squads.status, 'filled'),
+        ),
+      )
+      .groupBy(
+        schema.squads.stock,
+        schema.stocks.symbol,
+        schema.stocks.name,
+        schema.stocks.decimals,
+        schema.stocks.priceFeed,
+      );
+
+    const [open] = await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(schema.seats)
+      .innerJoin(
+        schema.squads,
+        and(eq(schema.squads.chainId, schema.seats.chainId), eq(schema.squads.squadId, schema.seats.squadId)),
+      )
+      .where(
+        and(
+          eq(schema.seats.chainId, env.CHAIN_ID),
+          eq(schema.seats.member, user.address),
+          eq(schema.squads.status, 'open'),
+        ),
+      );
+
+    // Gain and loss need a price for every holding; with a gap the total would be wrong, so say nothing.
+    const priced = await Promise.all(
+      held.map(async (h) => {
+        const nav = h.priceFeed ? await readNav(h.priceFeed as Address) : null;
+        const units = h.decimals === null ? 0 : Number(BigInt(h.shares)) / 10 ** h.decimals;
+        return { nav, units };
+      }),
+    );
+    const invested = held.reduce((sum, h) => sum + BigInt(h.invested), 0n);
+    let performance: {
+      value: string;
+      pnl: string;
+      pnlPct: number | null;
+      dayChange: string | null;
+      dayChangePct: number | null;
+    } | null = null;
+    if (held.length > 0 && priced.every((p) => p.nav)) {
+      const value = priced.reduce((sum, p) => sum + p.units * p.nav!.value, 0);
+      const valueUnits = BigInt(Math.round(value * 1e6));
+      const dayAgoKnown = priced.every((p) => p.nav!.dayAgo !== null);
+      const dayAgoValue = dayAgoKnown ? priced.reduce((sum, p) => sum + p.units * p.nav!.dayAgo!, 0) : null;
+      performance = {
+        value: valueUnits.toString(),
+        pnl: (valueUnits - invested).toString(),
+        pnlPct: invested > 0n ? (Number(valueUnits - invested) / Number(invested)) * 100 : null,
+        dayChange: dayAgoValue === null ? null : BigInt(Math.round((value - dayAgoValue) * 1e6)).toString(),
+        dayChangePct: dayAgoValue && dayAgoValue > 0 ? ((value - dayAgoValue) / dayAgoValue) * 100 : null,
+      };
+    }
+
+    return {
+      user: { ...toPublicUser(user), country: user.country, joinedAt: user.createdAt },
+      holdings: held.map(({ priceFeed: _feed, ...h }) => h),
+      invested: invested.toString(),
+      openSeats: open?.n ?? 0,
+      performance,
+    };
   });
 
   app.register(async (authed) => {
     authed.addHook('preHandler', requireAuth);
 
     authed.get('/v1/me', async (req) => ({ user: toUser(await currentUser(req.address)) }));
+
+    // Cash balance for the Home screen: the signed-in wallet's USDC, in 6-decimal base units.
+    authed.get('/v1/me/balance', async (req) => {
+      if (!env.USDC_ADDRESS) return { usdc: '0', configured: false };
+      const usdc = await publicClient.readContract({
+        address: env.USDC_ADDRESS as Address,
+        abi: erc20Abi,
+        functionName: 'balanceOf',
+        args: [req.address as Address],
+      });
+      return { usdc: usdc.toString(), configured: true };
+    });
+
+    // Delete the profile (push tokens go with it). The wallet and any stock stay the user's own.
+    authed.delete('/v1/me', async (req, reply) => {
+      await db.delete(schema.users).where(eq(schema.users.address, req.address));
+      return reply.code(204).send();
+    });
 
     // Create or update the signed-in user's profile.
     authed.put('/v1/me', async (req, reply) => {

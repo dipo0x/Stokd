@@ -4,7 +4,10 @@
  */
 import { and, asc, desc, eq, inArray, lt, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
+import type { Address } from 'viem';
 import { z } from 'zod';
+
+import { readNav } from '../chain/nav.js';
 
 import { db, schema } from '../db/client.js';
 import { env } from '../env.js';
@@ -50,13 +53,59 @@ function toSquad(s: SquadRow, stock: StockRow) {
 }
 
 export async function squadRoutes(app: FastifyInstance) {
+  // Every listed stock with what Stokd knows about it: squad activity from our own tables, and the
+  // Chainlink NAV when the stock has a feed. A stock with no feed simply has no price, never a made-up one.
   app.get('/v1/stocks', async () => {
     const rows = await db
       .select()
       .from(stocks)
       .where(and(eq(stocks.chainId, chainId), eq(stocks.active, true)))
       .orderBy(asc(stocks.symbol));
-    return { stocks: rows.map(({ chainId: _c, active: _a, ...s }) => s) };
+
+    const activity = await db
+      .select({
+        stock: squads.stock,
+        openSquads: sql<number>`count(*) filter (where ${squads.status} = 'open')::int`,
+        stacked: sql<string>`coalesce(sum(${squads.seatPrice} * ${squads.seatsTaken}) filter (where ${squads.status} = 'open'), 0)::text`,
+        filledSquads: sql<number>`count(*) filter (where ${squads.status} = 'filled')::int`,
+        bought: sql<string>`coalesce(sum(${squads.usdcIn}) filter (where ${squads.status} = 'filled'), 0)::text`,
+      })
+      .from(squads)
+      .where(eq(squads.chainId, chainId))
+      .groupBy(squads.stock);
+    const holders = await db
+      .select({ stock: squads.stock, holders: sql<number>`count(distinct ${seats.member})::int` })
+      .from(seats)
+      .innerJoin(squads, and(eq(squads.chainId, seats.chainId), eq(squads.squadId, seats.squadId)))
+      .where(and(eq(seats.chainId, chainId), eq(squads.status, 'filled'), eq(seats.refunded, false)))
+      .groupBy(squads.stock);
+
+    const byStock = new Map(activity.map((a) => [a.stock, a]));
+    const holderCount = new Map(holders.map((h) => [h.stock, h.holders]));
+
+    return {
+      stocks: await Promise.all(
+        rows.map(async ({ chainId: _c, active: _a, priceFeed, ...s }) => {
+          const a = byStock.get(s.address);
+          const nav = priceFeed ? await readNav(priceFeed as Address) : null;
+          return {
+            ...s,
+            price: nav
+              ? {
+                  value: nav.value.toFixed(2),
+                  updatedAt: nav.updatedAt,
+                  change24hPct: nav.dayAgo ? ((nav.value - nav.dayAgo) / nav.dayAgo) * 100 : null,
+                }
+              : null,
+            openSquads: a?.openSquads ?? 0,
+            stacked: a?.stacked ?? '0',
+            filledSquads: a?.filledSquads ?? 0,
+            bought: a?.bought ?? '0',
+            holders: holderCount.get(s.address) ?? 0,
+          };
+        }),
+      ),
+    };
   });
 
   app.get('/v1/squads', async (req) => {

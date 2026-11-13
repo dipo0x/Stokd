@@ -1,0 +1,22 @@
+diff --git a/dist/components/communication/postRequestToWallet.js b/dist/components/communication/postRequestToWallet.js
+index b4bd4bf69af7397069adbb0e3d9bbf6e642e8fef..d1133d73631b5e3aa0a8c4898da383f5ddb47740 100644
+--- a/dist/components/communication/postRequestToWallet.js
++++ b/dist/components/communication/postRequestToWallet.js
+@@ -50,7 +50,7 @@ async function postRequestToWallet(request, appCustomScheme, wallet) {
+                 if (result.type === 'cancel') {
+                     // iOS only: user cancelled the request
+                     reject(error_1.standardErrors.provider.userRejectedRequest());
+-                    WebBrowser.dismissBrowser();
++                    Promise.resolve(WebBrowser.dismissBrowser()).catch(() => { });
+                 }
+                 if (result.type === 'success') {
+                     const { searchParams } = new URL(result.url);
+@@ -60,7 +60,7 @@ async function postRequestToWallet(request, appCustomScheme, wallet) {
+             })
+                 .catch(() => {
+                 reject(error_1.standardErrors.provider.userRejectedRequest());
+-                WebBrowser.dismissBrowser();
++                Promise.resolve(WebBrowser.dismissBrowser()).catch(() => { });
+             });
+         });
+     }

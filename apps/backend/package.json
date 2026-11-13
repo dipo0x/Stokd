@@ -9,13 +9,15 @@
   "scripts": {
     "dev": "tsx watch --env-file=.env src/api.ts",
     "dev:worker": "tsx watch --env-file=.env src/worker.ts",
-    "start": "node --env-file=.env dist/api.js",
-    "start:worker": "node --env-file=.env dist/worker.js",
+    "start": "node --env-file-if-exists=.env dist/api.js",
+    "start:worker": "node --env-file-if-exists=.env dist/worker.js",
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file=.env src/db/migrate.ts",
-    "db:studio": "drizzle-kit studio"
+    "db:migrate:prod": "node dist/db/migrate.js",
+    "db:studio": "drizzle-kit studio",
+    "db:seed-demo": "tsx --env-file=.env src/db/seed-demo.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
