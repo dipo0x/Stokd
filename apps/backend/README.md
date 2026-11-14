@@ -65,6 +65,8 @@ Amounts are strings in token base units (USDC has 6 decimals).
 
 ## Deploy (Railway)
 
+Live API: https://api-production-e68c2eb6.up.railway.app (check `/health`).
+
 Project `stokd` on Railway has three services: `api`, `worker` and `Postgres`. `api` and `worker` build from this
 repo's `main` branch, so every push to `main` that touches `apps/backend/**`, the lockfile or `patches/**` redeploys them.
 
