@@ -25,7 +25,7 @@ const API = 'https://api.coinbase.com/v1/tokenized-stocks';
  * Map: the shared cache stores JSON, and a Map would come back from it empty.
  */
 async function allTokens() {
-  return cached('coinbase:tokens', 60 * 60_000, async () => {
+  return cached('coinbase:tokens:v2', 60 * 60_000, async () => {
     const out: Record<string, TokenRecord> = {};
     let page: string | undefined;
     do {
@@ -41,5 +41,6 @@ async function allTokens() {
 }
 
 export async function tokenInfo(address: string): Promise<TokenRecord | null> {
-  return (await allTokens())?.[address.toLowerCase()] ?? null;
+  const all = await allTokens();
+  return all?.[address.toLowerCase()] ?? null;
 }
