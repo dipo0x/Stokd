@@ -90,19 +90,31 @@ export async function userRoutes(app: FastifyInstance) {
     return { users: rows.map(toPublicUser) };
   });
 
-  // People worth following when the search box is empty: the most active squad members.
+  // People worth following when the search box is empty: the biggest investors first, by what they
+  // have actually bought through filled squads, then the most active, then the newest. Never empty
+  // while anyone has finished onboarding.
   app.get('/v1/users/recommended', async (req) => {
     const { limit } = parse(z.object({ limit: limitParam }), req.query);
     return shared(`users:recommended:${limit}`, 60, async () => {
+      const filled = and(eq(schema.squads.chainId, schema.seats.chainId), eq(schema.squads.squadId, schema.seats.squadId), eq(schema.squads.status, 'filled'));
+      const invested = sql<string>`coalesce(sum(${schema.seats.amount}) filter (where ${schema.squads.squadId} is not null and not ${schema.seats.refunded}), 0)`;
       const rows = await db
-        .select({ user: schema.users, seatCount: sql<number>`count(${schema.seats.squadId})::int` })
+        .select({
+          user: schema.users,
+          seatCount: sql<number>`count(${schema.seats.squadId})::int`,
+          invested: sql<string>`${invested}::text`,
+          held: sql<number>`count(distinct ${schema.squads.stock}) filter (where not ${schema.seats.refunded})::int`,
+        })
         .from(schema.users)
         .leftJoin(schema.seats, eq(schema.seats.member, schema.users.address))
+        .leftJoin(schema.squads, filled)
         .where(sql`${schema.users.handle} is not null`)
         .groupBy(schema.users.id)
-        .orderBy(desc(sql`count(${schema.seats.squadId})`), desc(schema.users.createdAt))
+        .orderBy(desc(invested), desc(sql`count(${schema.seats.squadId})`), desc(schema.users.createdAt))
         .limit(limit);
-      return { users: rows.map((r) => ({ ...toPublicUser(r.user), squads: r.seatCount })) };
+      return {
+        users: rows.map((r) => ({ ...toPublicUser(r.user), squads: r.seatCount, invested: r.invested, stocks: r.held })),
+      };
     });
   });
 
