@@ -91,6 +91,27 @@ function latestInstant(rows: Fact[]) {
 const pct = (now: number | null | undefined, then: number | null | undefined) =>
   now != null && then != null && then !== 0 ? ((now - then) / Math.abs(then)) * 100 : null;
 
+/**
+ * Shares outstanding. The cover-page figure is used when the company reports one total. Companies
+ * with several share classes don't, so the balance-sheet total is next, and the
+ * latest quarter's weighted-average count (which covers every class) after that. If the balance-sheet
+ * figure is far below the weighted count it is probably one class only, so the weighted one wins.
+ */
+function sharesOutstanding(facts: Facts): { val: number; end: string } | null {
+  const latest = (rows: Fact[]) => [...rows].sort((a, b) => a.end.localeCompare(b.end)).at(-1);
+  const cover = latest(facts.facts.dei?.EntityCommonStockSharesOutstanding?.units.shares ?? []);
+  if (cover) return cover;
+
+  const gaap = facts.facts['us-gaap'];
+  const instant = latest((gaap?.CommonStockSharesOutstanding?.units.shares ?? []).filter((r) => FORMS.has(r.form) && !r.start));
+  const weighted = latest(
+    (['WeightedAverageNumberOfSharesOutstandingBasic', 'WeightedAverageNumberOfDilutedSharesOutstanding'] as const)
+      .flatMap((k) => (gaap?.[k]?.units.shares ?? []).filter((r) => FORMS.has(r.form) && days(r) >= 80 && days(r) <= 100)),
+  );
+  if (instant && weighted) return instant.val >= weighted.val * 0.7 ? instant : weighted;
+  return instant ?? weighted ?? null;
+}
+
 /** Income statement, balance sheet and share count from the company's SEC filings. Cached 12 hours. */
 export async function fundamentalsByCik(cik: string): Promise<Fundamentals | null> {
   const padded = cik.replace(/\D/g, '').padStart(10, '0');
@@ -126,8 +147,7 @@ export async function fundamentalsByCik(cik: string): Promise<Fundamentals | nul
     const asOf = [assets, liabilities, cash, equity].filter(Boolean).map((f) => f!.end).sort().at(-1);
     const at = (f: Fact | null) => (f && f.end === asOf ? f.val : null);
 
-    const shareRows = facts.facts.dei?.EntityCommonStockSharesOutstanding?.units.shares ?? [];
-    const shares = [...shareRows].sort((a, b) => a.end.localeCompare(b.end)).at(-1);
+    const shares = sharesOutstanding(facts);
 
     return {
       quarters: last8.map((end) => ({

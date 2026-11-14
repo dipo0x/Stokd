@@ -20,12 +20,22 @@ import { db, schema } from '../db/client.js';
 import { addressParam, HttpError, parse } from '../http.js';
 import { companyByIsin } from '../market/company.js';
 import { fundamentalsByCik } from '../market/fundamentals.js';
+import { cikByTicker } from '../market/secTickers.js';
 import { newsFor } from '../market/news.js';
 import { MARKET_CHAIN_ID } from '../market/sync.js';
 import { tokenInfo } from '../market/token.js';
 
 const RANGES = { '1D': 86_400, '1W': 7 * 86_400, '1M': 30 * 86_400, ALL: null } as const;
 type Range = keyof typeof RANGES;
+
+/**
+ * Financials by the SEC ID the profile gave, else by the SEC's own ticker list. The token symbol is
+ * the share ticker plus the issuer's "c" suffix.
+ */
+async function fundamentalsFor(cik: string | null, symbol: string) {
+  const id = cik ?? (await cikByTicker(symbol.replace(/c$/, '')));
+  return id ? fundamentalsByCik(id) : null;
+}
 
 const settled = <T>(p: PromiseSettledResult<T>) => (p.status === 'fulfilled' ? p.value : null);
 
@@ -75,7 +85,7 @@ export async function marketRoutes(app: FastifyInstance) {
       const t = settled(token);
       const company = t?.isin ? await companyByIsin(t.isin).catch(() => null) : null;
       const [fundamentals, news] = await Promise.allSettled([
-        company?.cik ? fundamentalsByCik(company.cik) : null,
+        fundamentalsFor(company?.cik ?? null, row.symbol),
         newsFor(company?.name ?? row.name),
       ]);
       const f = settled(fundamentals);
