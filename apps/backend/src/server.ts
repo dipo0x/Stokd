@@ -49,8 +49,8 @@ export async function buildServer() {
   await app.register(userRoutes);
   await app.register(squadRoutes);
   await app.register(marketRoutes);
-  await app.register(tradeRoutes);
   await app.register(stockExtraRoutes);
+  await app.register(tradeRoutes);
   await app.register(paymasterRoutes);
 
   return app;

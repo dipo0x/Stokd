@@ -202,50 +202,50 @@ export function MemberCard({ active, handle }: { active: boolean; handle: string
       {...pan.panHandlers}
     >
       <Animated.View pointerEvents="box-none" style={[styles.tiltLayer, leanStyle]}>
-      <StackCard index={1} flip={flip} float={float} entryStyle={backEntry}>
-        <View style={[styles.card, styles.backCard]}>
-          <View style={styles.clip}>
-            <View style={styles.stripe} />
-            <View style={styles.signature}>
-              <Text style={styles.signatureText} numberOfLines={1}>
-                @{handle}
+        <StackCard index={1} flip={flip} float={float} entryStyle={backEntry}>
+          <View style={[styles.card, styles.backCard]}>
+            <View style={styles.clip}>
+              <View style={styles.stripe} />
+              <View style={styles.signature}>
+                <Text style={styles.signatureText} numberOfLines={1}>
+                  @{handle}
+                </Text>
+              </View>
+              <View style={styles.keyChip}>
+                <Icon name="faceId" size={22} color="#E9E1C6" strokeWidth={1.8} />
+              </View>
+              <Text style={styles.fine}>
+                This card is your passkey. It lives in iCloud Keychain and only opens with your face.
               </Text>
+              <Text style={styles.backLabel}>BASE ACCOUNT</Text>
             </View>
-            <View style={styles.keyChip}>
-              <Icon name="faceId" size={22} color="#E9E1C6" strokeWidth={1.8} />
-            </View>
-            <Text style={styles.fine}>
-              This card is your passkey. It lives in iCloud Keychain and only opens with your face.
-            </Text>
-            <Text style={styles.backLabel}>BASE ACCOUNT</Text>
           </View>
-        </View>
-      </StackCard>
+        </StackCard>
 
-      <StackCard index={0} flip={flip} float={float} entryStyle={frontEntry}>
-        <View style={[styles.card, styles.frontCard]}>
-          <View style={styles.clip}>
-            <View style={styles.brand}>
-              <LogoMark size={35.2} />
-              <Text style={styles.wordmark}>stokd</Text>
+        <StackCard index={0} flip={flip} float={float} entryStyle={frontEntry}>
+          <View style={[styles.card, styles.frontCard]}>
+            <View style={styles.clip}>
+              <View style={styles.brand}>
+                <LogoMark size={35.2} />
+                <Text style={styles.wordmark}>stokd</Text>
+              </View>
+              <Animated.View style={[styles.chip, chipStyle]}>
+                <BlurView intensity={20} tint="dark" style={StyleSheet.absoluteFill} />
+                <Icon name="faceId" size={28} color="#E9E1C6" strokeWidth={1.8} />
+              </Animated.View>
+              <Text style={styles.handle}>@{handle}</Text>
+              <Text style={styles.since}>MEMBER SINCE NOV 2026</Text>
+              <Animated.View pointerEvents="none" style={[styles.shimmer, shimmerStyle]} />
+              {guilloche.map((r) => (
+                <View
+                  key={r}
+                  pointerEvents="none"
+                  style={[styles.ring, { left: 330 - r, top: 150 - r, width: r * 2, height: r * 2, borderRadius: r }]}
+                />
+              ))}
             </View>
-            <Animated.View style={[styles.chip, chipStyle]}>
-              <BlurView intensity={20} tint="dark" style={StyleSheet.absoluteFill} />
-              <Icon name="faceId" size={28} color="#E9E1C6" strokeWidth={1.8} />
-            </Animated.View>
-            <Text style={styles.handle}>@{handle}</Text>
-            <Text style={styles.since}>MEMBER SINCE NOV 2026</Text>
-            <Animated.View pointerEvents="none" style={[styles.shimmer, shimmerStyle]} />
-            {guilloche.map((r) => (
-              <View
-                key={r}
-                pointerEvents="none"
-                style={[styles.ring, { left: 330 - r, top: 150 - r, width: r * 2, height: r * 2, borderRadius: r }]}
-              />
-            ))}
           </View>
-        </View>
-      </StackCard>
+        </StackCard>
       </Animated.View>
     </View>
   );

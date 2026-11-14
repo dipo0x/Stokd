@@ -17,6 +17,8 @@ type Props = {
   onSignIn: () => void;
   signingIn?: boolean;
   error?: string | null;
+  /** Replaces "I already have an account", e.g. when a remembered session only needs Face ID. */
+  signInLabel?: string;
 };
 
 function useRiseIn(start: number, end: number, active: boolean) {
@@ -28,7 +30,7 @@ function useRiseIn(start: number, end: number, active: boolean) {
   }));
 }
 
-export function Welcome({ active, onContinue, onSignIn, signingIn, error }: Props) {
+export function Welcome({ active, onContinue, onSignIn, signingIn, error, signInLabel }: Props) {
   const insets = useSafeAreaInsets();
   const copyStyle = useRiseIn(0.6, 1.3, active);
   const actionsStyle = useRiseIn(0.9, 1.6, active);
@@ -41,7 +43,7 @@ export function Welcome({ active, onContinue, onSignIn, signingIn, error }: Prop
           <View>
             <Text style={styles.headline}>Buy stocks with</Text>
             <View style={styles.row}>
-              <Text style={styles.headline}>{'your '}</Text>
+              <Text style={styles.headline}>{'your '}</Text>
               <GradientText style={styles.headline} gradient="linear-gradient(90deg, #EFE7CC, #B8AE7E)">
                 people.
               </GradientText>
@@ -73,12 +75,9 @@ export function Welcome({ active, onContinue, onSignIn, signingIn, error }: Prop
             style={styles.signIn}
           >
             {signingIn && <ActivityIndicator size="small" color={colors.subtle} />}
-            <Text style={styles.secondary}>{signingIn ? 'Signing in' : 'I already have an account'}</Text>
+            <Text style={styles.secondary}>{signingIn ? 'Signing in' : (signInLabel ?? 'I already have an account')}</Text>
           </Pressable>
-          <Text style={styles.legal}>
-            Tokenized stocks track a company's price. They give no ownership or voting rights in it, and this isn't
-            investment advice. By continuing you agree to the Terms and Risk Disclosure.
-          </Text>
+          <Text style={styles.legal}>Not investment advice. By continuing you agree to the Terms and Risk Disclosure.</Text>
         </Animated.View>
       </View>
     </View>

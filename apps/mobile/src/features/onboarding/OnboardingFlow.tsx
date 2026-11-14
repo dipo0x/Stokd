@@ -5,6 +5,8 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 
 import { Ambient, topGlows } from '@/components/Ambient';
 import { restoreSession, type Session } from '@/lib/api';
+import { preloadHome } from '@/lib/preload';
+import { unlockWithBiometrics } from '@/lib/unlock';
 import { isUserCancel, signInWithBaseAccount } from '@/lib/wallet';
 import { ease } from '@/motion';
 import { colors } from '@/theme';
@@ -39,7 +41,7 @@ export function OnboardingFlow() {
   /** Which button is waiting on the passkey sheet, if any. */
   const [pending, setPending] = useState<'create' | 'signIn' | null>(null);
   const [authError, setAuthError] = useState<{ from: 'create' | 'signIn'; message: string } | null>(null);
-  const [restored, setRestored] = useState<'pending' | 'home' | 'onboarding'>('pending');
+  const [restored, setRestored] = useState<'pending' | 'home' | 'locked' | 'onboarding'>('pending');
   const [splashHeld, setSplashHeld] = useState(false);
   const splashOpacity = useSharedValue(1);
 
@@ -48,7 +50,11 @@ export function OnboardingFlow() {
     restoreSession()
       .catch(() => ({ status: 'signed-out' }) as const)
       .then((result) => {
-        if (result.status === 'ready') return setRestored('home');
+        if (result.status === 'ready') {
+          // Fill Home while the splash and Face ID are still up.
+          preloadHome(result.user);
+          return setRestored('home');
+        }
         if (result.status === 'needs-profile') {
           setSession(result.session);
           setStep(2);
@@ -61,7 +67,12 @@ export function OnboardingFlow() {
 
   useEffect(() => {
     if (!splashHeld || restored === 'pending') return;
-    if (restored === 'home') return void router.replace('/home');
+    // Remembered: Face ID is the only step back in. Cancelling leaves the Welcome screen with
+    // an unlock button, never the Coinbase sheet.
+    if (restored === 'home') {
+      unlockWithBiometrics().then((ok) => (ok ? router.replace('/home') : setRestored('locked')));
+      return;
+    }
     setStarted(true);
     splashOpacity.value = withTiming(0, { duration: SPLASH_DISSOLVE, easing: ease.out });
     const unmount = setTimeout(() => setShowSplash(false), SPLASH_DISSOLVE);
@@ -71,6 +82,10 @@ export function OnboardingFlow() {
   const splashStyle = useAnimatedStyle(() => ({ opacity: splashOpacity.value }));
 
   const finish = () => router.replace('/home');
+
+  const unlock = async () => {
+    if (await unlockWithBiometrics()) finish();
+  };
 
   // Same passkey sheet for both buttons: it creates a new passkey or uses an existing one.
   const signIn = async (from: 'create' | 'signIn') => {
@@ -98,7 +113,8 @@ export function OnboardingFlow() {
         <Welcome
           active={started && step === 0}
           onContinue={() => setStep(1)}
-          onSignIn={() => signIn('signIn')}
+          onSignIn={restored === 'locked' ? unlock : () => signIn('signIn')}
+          signInLabel={restored === 'locked' ? 'Unlock with Face ID' : undefined}
           signingIn={pending === 'signIn'}
           error={authError?.from === 'signIn' ? authError.message : null}
         />

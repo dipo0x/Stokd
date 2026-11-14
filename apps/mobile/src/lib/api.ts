@@ -1,5 +1,8 @@
 import Constants from 'expo-constants';
+import { AppState } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
+
+import { forgetAccount, getCached, setCached } from './cache';
 
 /** EXPO_PUBLIC_API_URL wins; in development the API runs on the machine serving Metro. */
 function resolveBaseUrl() {
@@ -16,6 +19,12 @@ const TOKEN_KEY = 'stokd.session';
 const ADDRESS_KEY = 'stokd.address';
 /** Last profile we saw, so a relaunch without signal still lands on the right screen. */
 const USER_KEY = 'stokd.user';
+/**
+ * Readable whenever the phone has been unlocked once since boot. The default (only while
+ * unlocked) fails when iOS pre-launches the app in the background, which used to look like
+ * "no saved session" and sent people back to sign-in.
+ */
+const KEYCHAIN = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK };
 
 export type User = {
   id: string;
@@ -40,9 +49,101 @@ export class ApiError extends Error {
 
 let token: string | null = null;
 
-async function request<T>(path: string, init: { method?: string; body?: unknown; signal?: AbortSignal } = {}) {
+/**
+ * Two lanes. `now` is anything the person asked for: a screen they opened, a pull to refresh, a
+ * save, a payment. `idle` is preloading screens they haven't opened yet; it only uses the network
+ * while nothing in `now` is waiting, and a preload caught mid-flight by a tap is cancelled and
+ * queued again, so it never holds a connection the tap needs.
+ */
+export type Priority = 'now' | 'idle';
+export type ReadOptions = { priority?: Priority; signal?: AbortSignal };
+
+/** Preloads running at once. */
+const IDLE_SLOTS = 2;
+/** How long preloading stays paused after the last `now` request, so a screen's follow-up calls go first. */
+const QUIET_MS = 300;
+
+let urgent = 0;
+let quiet = false;
+let quietTimer: ReturnType<typeof setTimeout> | undefined;
+let idleRunning = 0;
+const idleWaiting: (() => void)[] = [];
+const idleInFlight = new Set<AbortController>();
+
+const idleMayRun = () => urgent === 0 && !quiet && idleRunning < IDLE_SLOTS;
+
+function pumpIdle() {
+  while (idleMayRun() && idleWaiting.length) {
+    idleRunning++;
+    idleWaiting.shift()!();
+  }
+}
+
+/** Resolves with a preload slot reserved. */
+function takeIdleSlot() {
+  if (idleMayRun()) {
+    idleRunning++;
+    return Promise.resolve();
+  }
+  return new Promise<void>((resolve) => idleWaiting.push(resolve));
+}
+
+function releaseIdleSlot() {
+  idleRunning--;
+  pumpIdle();
+}
+
+function beginUrgent() {
+  urgent++;
+  quiet = true;
+  clearTimeout(quietTimer);
+  for (const preload of idleInFlight) preload.abort();
+}
+
+function endUrgent() {
+  urgent--;
+  if (urgent > 0) return;
+  quietTimer = setTimeout(() => {
+    quiet = false;
+    pumpIdle();
+  }, QUIET_MS);
+}
+
+type RequestInit = { method?: string; body?: unknown; signal?: AbortSignal; timeoutMs?: number; priority?: Priority };
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  if (init.priority !== 'idle') {
+    beginUrgent();
+    try {
+      return await send<T>(path, init);
+    } finally {
+      endUrgent();
+    }
+  }
+
+  for (;;) {
+    await takeIdleSlot();
+    const preempt = new AbortController();
+    const cancel = () => preempt.abort();
+    init.signal?.addEventListener('abort', cancel);
+    if (init.signal?.aborted) preempt.abort();
+    idleInFlight.add(preempt);
+    try {
+      return await send<T>(path, { ...init, signal: preempt.signal });
+    } catch (err) {
+      // Cancelled by the caller: give up. Cancelled by a tap: back in the queue.
+      if (init.signal?.aborted || !preempt.signal.aborted) throw err;
+    } finally {
+      idleInFlight.delete(preempt);
+      init.signal?.removeEventListener('abort', cancel);
+      releaseIdleSlot();
+    }
+  }
+}
+
+async function send<T>(path: string, init: RequestInit) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), init.timeoutMs ?? TIMEOUT_MS);
   init.signal?.addEventListener('abort', () => controller.abort());
 
   let res: Response;
@@ -70,7 +171,7 @@ async function request<T>(path: string, init: { method?: string; body?: unknown;
 }
 
 async function rememberUser(user: User | null) {
-  if (user) await SecureStore.setItemAsync(USER_KEY, JSON.stringify(user));
+  if (user) await SecureStore.setItemAsync(USER_KEY, JSON.stringify(user), KEYCHAIN);
   else await SecureStore.deleteItemAsync(USER_KEY);
 }
 
@@ -91,9 +192,12 @@ export async function verifySignIn(message: string, signature: string): Promise<
     body: { message, signature },
   });
   token = res.token;
+  // Another wallet may have been signed in on this phone before; none of its data carries over.
+  forgetAccount();
+  if (res.user) setCached('me', res.user);
   await Promise.all([
-    SecureStore.setItemAsync(TOKEN_KEY, res.token),
-    SecureStore.setItemAsync(ADDRESS_KEY, res.address),
+    SecureStore.setItemAsync(TOKEN_KEY, res.token, KEYCHAIN),
+    SecureStore.setItemAsync(ADDRESS_KEY, res.address, KEYCHAIN),
     rememberUser(res.user),
   ]);
   return { address: res.address, user: res.user };
@@ -105,34 +209,99 @@ export type Restored =
   | { status: 'needs-profile'; session: Session }
   | { status: 'ready'; user: User };
 
+/** Resolves once the app is in the foreground (iOS may start it early, in the background). */
+function whenActive() {
+  if (AppState.currentState === 'active') return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') return;
+      sub.remove();
+      resolve();
+    });
+  });
+}
+
+/** Keychain reads can fail right at launch; wait for the foreground and retry before giving up. */
+async function readSecure(key: string) {
+  await whenActive();
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      return await SecureStore.getItemAsync(key, KEYCHAIN);
+    } catch (err) {
+      console.warn(`[session] keychain read of ${key} failed (attempt ${attempt + 1}):`, err);
+      await new Promise((r) => setTimeout(r, 200 * (attempt + 1)));
+    }
+  }
+  return null;
+}
+
+/**
+ * Swaps the session for a fresh 30-day one, so opening the app at least once a month keeps you
+ * signed in for good. Also re-saves it with the current keychain setting. Failures are ignored:
+ * the old token still works until it expires.
+ */
+async function refreshSession() {
+  try {
+    const res = await request<{ token: string; address: string }>('/v1/auth/refresh', { method: 'POST' });
+    token = res.token;
+    await SecureStore.setItemAsync(TOKEN_KEY, res.token, KEYCHAIN);
+    await SecureStore.setItemAsync(ADDRESS_KEY, res.address, KEYCHAIN);
+  } catch (err) {
+    console.warn('[session] could not refresh the session:', err instanceof Error ? err.message : err);
+  }
+}
+
+/** The wallet address a session token was issued for (its `sub`), without verifying it. */
+function addressFromToken(jwt: string): string | null {
+  try {
+    const payload = jwt.split('.')[1]!.replace(/-/g, '+').replace(/_/g, '/');
+    const sub = JSON.parse(atob(payload)).sub;
+    return typeof sub === 'string' ? sub : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Works out where a relaunch should land from the stored session. */
 export async function restoreSession(): Promise<Restored> {
-  const [storedToken, address] = await Promise.all([
-    SecureStore.getItemAsync(TOKEN_KEY),
-    SecureStore.getItemAsync(ADDRESS_KEY),
-  ]);
-  if (!storedToken || !address) return { status: 'signed-out' };
+  const storedToken = await readSecure(TOKEN_KEY);
+  if (!storedToken) {
+    console.log('[session] no saved token: showing sign-in');
+    return { status: 'signed-out' };
+  }
+  // The address is also inside the token, so losing its own key must not log anyone out.
+  const address = (await readSecure(ADDRESS_KEY)) ?? addressFromToken(storedToken);
+  if (!address) {
+    console.warn('[session] saved token is unreadable: showing sign-in');
+    return { status: 'signed-out' };
+  }
   token = storedToken;
 
   try {
     const user = await fetchMe();
+    void refreshSession();
     return { status: 'ready', user };
   } catch (err) {
     if (err instanceof ApiError && err.code === 'no_profile') {
+      void refreshSession();
       return { status: 'needs-profile', session: { address, user: null } };
     }
     if (err instanceof ApiError && err.status === 401) {
+      console.warn('[session] server rejected the saved token (expired, or the server secret changed): showing sign-in');
       await signOut();
       return { status: 'signed-out' };
     }
-    // Offline or server trouble: trust what we saw last.
-    const user = await cachedUser();
+    // Offline or server trouble: trust what we saw last, and never sign out for it.
+    console.warn('[session] could not reach the server; using the last known profile:', err instanceof Error ? err.message : err);
+    const user = await cachedUser().catch(() => null);
+    if (user && !getCached('me')) setCached('me', user);
     return user?.handle ? { status: 'ready', user } : { status: 'needs-profile', session: { address, user } };
   }
 }
 
-export async function fetchMe() {
-  const { user } = await request<{ user: User }>('/v1/me');
+export async function fetchMe(opts: ReadOptions = {}) {
+  const { user } = await request<{ user: User }>('/v1/me', opts);
+  setCached('me', user);
   await rememberUser(user);
   return user;
 }
@@ -146,11 +315,282 @@ export function checkHandle(handle: string, signal?: AbortSignal) {
 
 export async function saveProfile(profile: { handle: string; avatar: string; country: string }) {
   const { user } = await request<{ user: User }>('/v1/me', { method: 'PUT', body: profile });
+  setCached('me', user);
   await rememberUser(user);
   return user;
 }
 
 export async function signOut() {
   token = null;
+  forgetAccount();
   await Promise.all([TOKEN_KEY, ADDRESS_KEY, USER_KEY].map((key) => SecureStore.deleteItemAsync(key)));
 }
+
+export type OpenSquad = {
+  id: string;
+  creator: string;
+  stock: { address: string; symbol: string | null; name: string | null; decimals: number | null };
+  seats: number;
+  seatsTaken: number;
+  seatsLeft: number;
+  /** USDC base units (6 decimals). */
+  seatPrice: string;
+  deadline: string;
+};
+
+/** Squads still filling, closest to full first. */
+export async function fetchOpenSquads(limit = 30, opts: ReadOptions = {}) {
+  const { squads } = await request<{ squads: OpenSquad[] }>(`/v1/squads?status=open&limit=${limit}`, opts);
+  return squads;
+}
+
+/** The signed-in wallet's USDC cash balance, in 6-decimal base units. */
+export async function fetchBalance(opts: ReadOptions = {}) {
+  const { usdc } = await request<{ usdc: string; configured: boolean }>('/v1/me/balance', opts);
+  return usdc;
+}
+
+export type PublicUser = { address: string; handle: string | null; avatar: string | null };
+export type RecommendedUser = PublicUser & {
+  squads: number;
+  /** USDC base units bought through filled squads. */
+  invested: string;
+  /** Different stocks held. */
+  stocks: number;
+};
+
+/** People whose handle starts with `q`. */
+export async function searchUsers(q: string, signal?: AbortSignal) {
+  const { users } = await request<{ users: PublicUser[] }>(`/v1/users?q=${encodeURIComponent(q)}&limit=20`, { signal });
+  return users;
+}
+
+/** Most active squad members: what search shows before you type. */
+export async function recommendedUsers(opts: ReadOptions = {}) {
+  const { users } = await request<{ users: RecommendedUser[] }>('/v1/users/recommended?limit=12', opts);
+  return users;
+}
+
+export type SquadMember = PublicUser & {
+  payer: string;
+  /** USDC base units paid in. */
+  amount: string;
+  /** Stock received, once the squad has filled. */
+  shares: string | null;
+  refunded: boolean;
+  takenAt: string;
+};
+
+export type SquadDetail = { squad: OpenSquad & { status: 'open' | 'filled' | 'refunded' }; members: SquadMember[] };
+
+export function fetchSquad(id: string, opts: ReadOptions = {}) {
+  return request<SquadDetail>(`/v1/squads/${id}`, opts);
+}
+
+export type Holding = {
+  stock: string;
+  symbol: string | null;
+  name: string | null;
+  decimals: number | null;
+  shares: string;
+  invested: string;
+  squads: number;
+};
+
+export type Portfolio = {
+  user: PublicUser & { country: string | null; joinedAt: string };
+  holdings: Holding[];
+  invested: string;
+  openSeats: number;
+  /** Mark-to-market from live NAV feeds; null when any holding has no priced feed. */
+  performance: { value: string; pnl: string; pnlPct: number | null; dayChange: string | null; dayChangePct: number | null } | null;
+};
+
+export function fetchPortfolio(handle: string, opts: ReadOptions = {}) {
+  return request<Portfolio>(`/v1/users/${encodeURIComponent(handle)}/portfolio`, opts);
+}
+
+export async function deleteAccount() {
+  await request('/v1/me', { method: 'DELETE' });
+  await signOut();
+}
+
+export type Stock = {
+  address: string;
+  symbol: string;
+  name: string;
+  decimals: number;
+  /** Company icon from Coinbase's Tokenized Stocks API, when it has one. */
+  icon: string | null;
+  /** Chainlink NAV, when this stock has a feed. Freezes while the US market is closed. */
+  price: { value: string; updatedAt: string; change24hPct: number | null; spark: number[] | null } | null;
+  /** Where it can be bought on Base right now; null means there is no market yet. */
+  market?: DexMarket | null;
+  openSquads: number;
+  /** USDC base units already committed across open squads. */
+  stacked: string;
+  filledSquads: number;
+  /** USDC base units bought through filled squads, all time. */
+  bought: string;
+  holders: number;
+};
+
+export async function fetchStocks(opts: ReadOptions = {}) {
+  const { stocks } = await request<{ stocks: Stock[] }>('/v1/stocks', opts);
+  return stocks;
+}
+
+/** Open squads for one stock. */
+export async function fetchStockSquads(stock: string, opts: ReadOptions = {}) {
+  const { squads } = await request<{ squads: OpenSquad[] }>(`/v1/squads?status=open&stock=${stock}&limit=50`, opts);
+  return squads;
+}
+
+// ---------------------------------------------------------------- stock page
+
+export type ChartRange = '1D' | '1W' | '1M' | 'ALL';
+export type ChartPoint = { t: number; v: number };
+export type RangeSummary = { open: number; high: number; low: number; change: number; changePct: number };
+
+export type StockDetail = {
+  stock: { address: string; symbol: string; name: string; decimals: number; icon: string | null };
+  /** Chainlink NAV. Null for stocks without a feed or a published NAV. */
+  quote: {
+    nav: number;
+    updatedAt: string | null;
+    /** NAV 24 hours before the latest update. */
+    previous: number | null;
+    change24h: number | null;
+    change24hPct: number | null;
+    day: RangeSummary | null;
+    sinceListing: RangeSummary | null;
+    hasFeed: boolean;
+  } | null;
+  chart: { range: ChartRange; points: ChartPoint[] | null };
+  stats: { sharePrice: number | null; marketCap: number | null; peRatio: number | null; dividendYield: number | null };
+  token: {
+    description: string | null;
+    isin: string | null;
+    adgmIsin: string | null;
+    multiplier: number;
+    totalSupply: number | null;
+    onchainValue: number | null;
+    firstMint: string | null;
+    pausedFeatures: string[];
+  } | null;
+  company: {
+    name: string;
+    summary: string | null;
+    ceo: string | null;
+    founded: string | null;
+    headquarters: string | null;
+    employees: number | null;
+    website: string | null;
+    industry: string | null;
+    cik: string | null;
+    wikipediaUrl: string | null;
+  } | null;
+  fundamentals: {
+    quarters: { end: string; revenue: number | null; netIncome: number | null; eps: number | null }[];
+    ttm: {
+      revenue: number | null;
+      netIncome: number | null;
+      eps: number | null;
+      grossProfit: number | null;
+      operatingIncome: number | null;
+      researchAndDevelopment: number | null;
+      dividendsPerShare: number | null;
+    };
+    growth: { revenue: number | null; netIncome: number | null };
+    balance: { asOf: string; assets: number | null; liabilities: number | null; cash: number | null; equity: number | null } | null;
+    sharesOutstanding: { value: number; asOf: string } | null;
+    source: string;
+  } | null;
+  news: { title: string; source: string | null; url: string; publishedAt: string }[] | null;
+  sources: { token: string; price: string | null; company: string | null; financials: string | null };
+};
+
+export function fetchStockDetail(address: string, opts: ReadOptions = {}) {
+  // The first look at a stock gathers several outside sources; later ones come from cache.
+  return request<StockDetail>(`/v1/stocks/${address}/detail`, { ...opts, timeoutMs: 45_000 });
+}
+
+export function fetchStockChart(address: string, range: ChartRange, opts: ReadOptions = {}) {
+  return request<{ range: ChartRange; points: ChartPoint[] | null; summary: RangeSummary | null }>(
+    `/v1/stocks/${address}/chart?range=${range}`,
+    { ...opts, timeoutMs: 30_000 },
+  );
+}
+
+// ------------------------------------------------------------------ stock page extras
+
+export type PriceAlert = {
+  id: string;
+  stock: string;
+  direction: 'above' | 'below';
+  target: number;
+  createdAt: string;
+  triggeredAt: string | null;
+  triggeredPrice: number | null;
+};
+
+export type Holder = { address: string; handle: string | null; avatar: string | null; tokens: number; value: number | null };
+
+/** Tells the server this person has the stock open; returns how many are looking right now. */
+export function pingStock(address: string, viewer: string, leaving = false) {
+  return request<{ watching: number }>(`/v1/stocks/${address}/presence`, { method: 'POST', body: { viewer, leaving }, timeoutMs: 8_000 });
+}
+
+export function fetchHolders(address: string, opts: ReadOptions = {}) {
+  return request<{ holders: Holder[]; count: number }>(`/v1/stocks/${address}/holders`, { ...opts, timeoutMs: 30_000 });
+}
+
+export const fetchAlerts = (stock: string) => request<PriceAlert[]>(`/v1/alerts?stock=${stock}`);
+export const createAlert = (body: { stock: string; direction: 'above' | 'below'; target: number }) =>
+  request<PriceAlert>('/v1/alerts', { method: 'POST', body });
+export const deleteAlert = (id: string) => request<void>(`/v1/alerts/${id}`, { method: 'DELETE' });
+
+// ------------------------------------------------------------------ trading on Base
+
+export type DexMarket = {
+  dex: string;
+  pair: string;
+  liquidityUsd: number;
+  priceUsd: number | null;
+  volume24hUsd: number | null;
+  change24hPct: number | null;
+};
+
+export type TradeSide = 'buy' | 'sell';
+
+export type SwapQuote = {
+  side: TradeSide;
+  /** Base units: USDC (6) for a buy, the stock token for a sell. */
+  amountIn: string;
+  amountOut: string;
+  minOut: string;
+  priceImpactPct: number | null;
+  gasUsd: number | null;
+  venues: string[];
+  slippageBps: number;
+};
+
+export type WalletCall = { to: string; data: string; value: string };
+
+export const fetchStockMarket = (address: string, opts: ReadOptions = {}) =>
+  request<{ market: DexMarket | null }>(`/v1/stocks/${address}/market`, opts).then((r) => r.market);
+
+export const fetchSwapQuote = (address: string, side: TradeSide, amount: string, signal?: AbortSignal) =>
+  request<{ quote: SwapQuote }>(`/v1/stocks/${address}/quote?side=${side}&amount=${amount}`, { signal, timeoutMs: 12_000 }).then((r) => r.quote);
+
+export const fetchSwapCalls = (address: string, side: TradeSide, amount: string) =>
+  request<{ quote: SwapQuote; calls: WalletCall[] }>(`/v1/stocks/${address}/swap?side=${side}&amount=${amount}`, { timeoutMs: 15_000 });
+
+/** USDC and (optionally) one stock's balance for the signed-in wallet, live from Base mainnet. Base units. */
+export const fetchWallet = (stock?: string, opts: ReadOptions = {}) =>
+  request<{ address: string; usdc: string; stock: string | null }>(`/v1/me/wallet${stock ? `?stock=${stock}` : ''}`, opts);
+
+export type LiveSeries = { dex: string | null; points: ChartPoint[] | null; price: number | null };
+
+/** Last ~2 hours of minute prices on Base, ending with the newest pool price. Null points: no market. */
+export const fetchLive = (address: string, signal?: AbortSignal) => request<LiveSeries>(`/v1/stocks/${address}/live`, { signal, timeoutMs: 10_000 });

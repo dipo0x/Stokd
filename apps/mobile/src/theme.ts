@@ -9,8 +9,9 @@ export const colors = {
   dim: '#5F5C56',
   gold: '#B8AE7E',
   goldSoft: '#D9D0AE',
-  up: '#6FBF8E',
-  down: '#D9776B',
+  // Sharp, saturated gain/loss: these carry the whole dashboard, so they must read at a glance.
+  up: '#2FD574',
+  down: '#FF4D4F',
   pill: '#EDEBE6',
   ink: '#121110',
   body: '#BDB9B0',
@@ -30,3 +31,13 @@ export const tracking = (percent: number, fontSize: number) => (percent / 100) *
 
 /** Artboards are drawn at 393pt wide (iPhone 15 Pro). */
 export const ARTBOARD_WIDTH = 393;
+
+/** Brighter accents for the lived-in parts of the app: tiles, chips, hero glows. */
+export const vivid = {
+  violet: '#8B7CFF',
+  mint: '#6EE7B7',
+  coral: '#FF8A6B',
+  sky: '#6BB6FF',
+  amber: '#FFC857',
+  pink: '#FF7AC8',
+} as const;

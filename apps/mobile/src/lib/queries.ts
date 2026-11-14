@@ -1,0 +1,80 @@
+import {
+  fetchBalance,
+  fetchStockMarket,
+  fetchWallet,
+  fetchMe,
+  fetchOpenSquads,
+  fetchPortfolio,
+  fetchSquad,
+  fetchHolders,
+  fetchStockChart,
+  fetchStockDetail,
+  fetchStocks,
+  fetchStockSquads,
+  recommendedUsers,
+  type ChartRange,
+} from './api';
+import type { Query } from './cache';
+
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
+
+/** Every cached read in the app, by key. Screens and the preloader both go through these. */
+export const queries = {
+  me: () => ({ key: 'me', staleMs: 5 * MINUTE, fetch: (priority, signal) => fetchMe({ priority, signal }) }) satisfies Query<unknown>,
+  balance: () =>
+    ({ key: 'me:balance', staleMs: 30 * SECOND, fetch: (priority, signal) => fetchBalance({ priority, signal }) }) satisfies Query<unknown>,
+  stocks: () =>
+    ({ key: 'stocks', staleMs: MINUTE, fetch: (priority, signal) => fetchStocks({ priority, signal }) }) satisfies Query<unknown>,
+  openSquads: () =>
+    ({
+      key: 'squads:open',
+      staleMs: 30 * SECOND,
+      fetch: (priority, signal) => fetchOpenSquads(50, { priority, signal }),
+    }) satisfies Query<unknown>,
+  recommended: () =>
+    ({
+      key: 'users:recommended',
+      staleMs: 5 * MINUTE,
+      fetch: (priority, signal) => recommendedUsers({ priority, signal }),
+    }) satisfies Query<unknown>,
+  portfolio: (handle: string) =>
+    ({
+      key: `portfolio:${handle.toLowerCase()}`,
+      staleMs: MINUTE,
+      fetch: (priority, signal) => fetchPortfolio(handle, { priority, signal }),
+    }) satisfies Query<unknown>,
+  squad: (id: string) =>
+    ({ key: `squad:${id}`, staleMs: 30 * SECOND, fetch: (priority, signal) => fetchSquad(id, { priority, signal }) }) satisfies Query<unknown>,
+  stockDetail: (address: string) =>
+    ({
+      key: `stock:${address}`,
+      staleMs: 5 * MINUTE,
+      fetch: (priority, signal) => fetchStockDetail(address, { priority, signal }),
+    }) satisfies Query<unknown>,
+  stockSquads: (address: string) =>
+    ({
+      key: `stock:${address}:squads`,
+      staleMs: 30 * SECOND,
+      fetch: (priority, signal) => fetchStockSquads(address, { priority, signal }),
+    }) satisfies Query<unknown>,
+  stockHolders: (address: string) =>
+    ({
+      key: `stock:${address}:holders`,
+      staleMs: 60 * SECOND,
+      fetch: (priority, signal) => fetchHolders(address, { priority, signal }),
+    }) satisfies Query<unknown>,
+  /** Where this stock can be bought on Base (null: nowhere yet). */
+  stockMarket: (address: string) =>
+    ({ key: `stock:${address}:market`, staleMs: MINUTE, fetch: (priority, signal) => fetchStockMarket(address, { priority, signal }) }) satisfies Query<unknown>,
+  /** The wallet's USDC and its holding of one stock, live from Base. */
+  wallet: (stock: string) =>
+    ({ key: `me:wallet:${stock}`, staleMs: 15 * SECOND, fetch: (priority, signal) => fetchWallet(stock, { priority, signal }) }) satisfies Query<unknown>,
+  stockChart: (address: string, range: ChartRange) =>
+    ({
+      key: `stock:${address}:chart:${range}`,
+      // Longer ranges barely move between looks.
+      staleMs: range === 'ALL' ? 60 * MINUTE : range === '1M' ? 15 * MINUTE : 5 * MINUTE,
+      fetch: (priority, signal) => fetchStockChart(address, range, { priority, signal }),
+    }) satisfies Query<unknown>,
+};

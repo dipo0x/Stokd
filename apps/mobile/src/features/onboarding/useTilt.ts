@@ -30,8 +30,9 @@ export function useTilt(enabled: boolean) {
     (async () => {
       try {
         if (!(await DeviceMotion.isAvailableAsync())) return;
-        const { granted } = await DeviceMotion.requestPermissionsAsync();
-        if (!granted || cancelled) return;
+        // No permission request: tilt only needs the accelerometer and gyroscope, which iOS and Android
+        // let apps read without asking. If a platform ever refuses, no events arrive and the card stays still.
+        if (cancelled) return;
         DeviceMotion.setUpdateInterval(16);
         sub = DeviceMotion.addListener(({ rotation }) => {
           if (!rotation) return;

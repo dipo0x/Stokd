@@ -1,0 +1,10 @@
+{
+  "watch": [".env", ".env.local", ".env.production", "app.json", "metro.config.js", "babel.config.js", "package.json"],
+  "ext": "json,js,env",
+  "ignoreRoot": [],
+  "exec": "expo start",
+  "delay": 800,
+  "signal": "SIGTERM",
+  "stdin": false,
+  "colours": false
+}

@@ -8,8 +8,9 @@ import {
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
+import { cacheReady } from '@/lib/cache';
 import { colors } from '@/theme';
 
 SplashScreen.preventAutoHideAsync();
@@ -21,12 +22,18 @@ export default function RootLayout() {
     PlusJakartaSans_700Bold,
     PlusJakartaSans_800ExtraBold,
   });
+  // The last run's data, read from the phone before the first frame so screens open filled in.
+  const [cached, setCached] = useState(false);
 
   useEffect(() => {
-    if (loaded || error) SplashScreen.hideAsync();
-  }, [loaded, error]);
+    cacheReady.then(() => setCached(true));
+  }, []);
 
-  if (!loaded && !error) return null;
+  useEffect(() => {
+    if ((loaded || error) && cached) SplashScreen.hideAsync();
+  }, [loaded, error, cached]);
+
+  if ((!loaded && !error) || !cached) return null;
 
   return (
     <>
@@ -37,7 +44,16 @@ export default function RootLayout() {
           contentStyle: { backgroundColor: colors.bg },
           animation: 'fade',
         }}
-      />
+      >
+        <Stack.Screen name="settings" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+        <Stack.Screen name="search" options={{ animation: 'slide_from_bottom' }} />
+        <Stack.Screen name="add-money/index" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+        <Stack.Screen
+          name="add-money/receive"
+          options={{ presentation: 'transparentModal', animation: 'slide_from_bottom', contentStyle: { backgroundColor: 'transparent' } }}
+        />
+        <Stack.Screen name="share/[handle]" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+      </Stack>
     </>
   );
 }

@@ -47,7 +47,7 @@ export function Passkey({ active, onCreate, creating, error }: Props) {
         {error && <Text style={styles.error}>{error}</Text>}
         <PrimaryButton
           layout="center"
-          label="Create passkey"
+          label="Continue with passkey"
           onPress={onCreate}
           loading={creating}
           leading={<Icon name="faceId" color={colors.ink} />}

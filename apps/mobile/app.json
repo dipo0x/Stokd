@@ -10,7 +10,8 @@
     "backgroundColor": "#0C0B0A",
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "xyz.stokd.app"
+      "bundleIdentifier": "xyz.stokd.app",
+      "appleTeamId": "6ZX9ZQP57L"
     },
     "android": {
       "package": "xyz.stokd.app",
@@ -36,7 +37,25 @@
         }
       ],
       "expo-font",
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "expo-sensors",
+        {
+          "motionPermission": false
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Stokd uses Face ID to unlock your account."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Stokd uses your photos so you can pick a background for the cards you share."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

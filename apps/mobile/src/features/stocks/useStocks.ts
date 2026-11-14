@@ -1,0 +1,53 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+
+import { loadWatchlist, saveWatchlist } from '@/features/home/watchlist';
+import { useQuery } from '@/lib/cache';
+import { queries } from '@/lib/queries';
+
+export const FILTERS = ['All', 'Gainers', 'Losers', 'Most stacked', 'Watchlist'] as const;
+export type StockFilter = (typeof FILTERS)[number];
+
+/** The stock list with the user's watchlist and the filter chips applied. */
+export function useStocks() {
+  const query = useQuery(queries.stocks());
+  const error = !!query.error;
+  const stocks = query.data ?? (error ? [] : null);
+  const load = query.refresh;
+  const [watch, setWatch] = useState<string[]>([]);
+  const [filter, setFilter] = useState<StockFilter>('All');
+
+  useEffect(() => {
+    loadWatchlist().then(setWatch);
+  }, []);
+
+  const toggleWatch = useCallback((address: string) => {
+    setWatch((prev) => {
+      const next = prev.includes(address) ? prev.filter((a) => a !== address) : [...prev, address];
+      saveWatchlist(next);
+      return next;
+    });
+  }, []);
+
+  const visible = useMemo(() => {
+    const all = stocks ?? [];
+    switch (filter) {
+      case 'Most stacked':
+        return [...all].sort((a, b) => (BigInt(b.stacked) > BigInt(a.stacked) ? 1 : BigInt(b.stacked) < BigInt(a.stacked) ? -1 : 0));
+      // Today's real moves: these lists reshuffle as prices change.
+      case 'Gainers':
+        return all
+          .filter((s) => (s.price?.change24hPct ?? 0) > 0)
+          .sort((a, b) => b.price!.change24hPct! - a.price!.change24hPct!);
+      case 'Losers':
+        return all
+          .filter((s) => (s.price?.change24hPct ?? 0) < 0)
+          .sort((a, b) => a.price!.change24hPct! - b.price!.change24hPct!);
+      case 'Watchlist':
+        return all.filter((s) => watch.includes(s.address));
+      default:
+        return all;
+    }
+  }, [stocks, filter, watch]);
+
+  return { stocks, visible, error, load, watch, toggleWatch, filter, setFilter };
+}

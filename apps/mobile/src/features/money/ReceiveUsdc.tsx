@@ -1,0 +1,225 @@
+import * as Clipboard from 'expo-clipboard';
+import * as Haptics from 'expo-haptics';
+import { router } from 'expo-router';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
+import QR from 'qrcode';
+import Svg, { Circle, Rect } from 'react-native-svg';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { GlassIconButton } from '@/components/GlassIconButton';
+import { Icon } from '@/components/Icon';
+import { Person } from '@/features/avatars/Person';
+import { dollars } from '@/features/home/numbers';
+import { useQuery } from '@/lib/cache';
+import { queries } from '@/lib/queries';
+import { colors, fonts, tracking } from '@/theme';
+
+const CHAIN_ID = Number(process.env.EXPO_PUBLIC_CHAIN_ID ?? 84532);
+const testnet = CHAIN_ID !== 8453;
+
+const INK = '#0E0D0C';
+
+/**
+ * A QR code drawn as round dots with rounded finder squares, and room cut out in the middle for
+ * the avatar. Dark on white so every scanner reads it; error correction is the highest level so
+ * the hole in the middle costs nothing.
+ */
+function DotQR({ value, size, hole }: { value: string; size: number; hole: number }) {
+  const { n, dark } = useMemo(() => {
+    const q = QR.create(value, { errorCorrectionLevel: 'H' });
+    return { n: q.modules.size, dark: Array.from(q.modules.data as ArrayLike<number>) };
+  }, [value]);
+
+  const cell = size / n;
+  const mid = n / 2;
+  const holeCells = hole / cell / 2 + 0.5;
+  const inFinder = (r: number, c: number) => (r < 7 && c < 7) || (r < 7 && c >= n - 7) || (r >= n - 7 && c < 7);
+
+  const dots: React.ReactNode[] = [];
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      if (!dark[r * n + c] || inFinder(r, c)) continue;
+      if (Math.hypot(r + 0.5 - mid, c + 0.5 - mid) < holeCells) continue;
+      dots.push(<Circle key={`${r}-${c}`} cx={(c + 0.5) * cell} cy={(r + 0.5) * cell} r={cell * 0.46} fill={INK} />);
+    }
+  }
+
+  const finder = (r: number, c: number) => (
+    <>
+      <Rect x={c * cell + cell * 0.5} y={r * cell + cell * 0.5} width={cell * 6} height={cell * 6} rx={cell * 2} fill="none" stroke={INK} strokeWidth={cell} />
+      <Rect x={(c + 2) * cell} y={(r + 2) * cell} width={cell * 3} height={cell * 3} rx={cell * 1.1} fill={INK} />
+    </>
+  );
+
+  return (
+    <Svg width={size} height={size}>
+      {dots}
+      {finder(0, 0)}
+      {finder(0, n - 7)}
+      {finder(n - 7, 0)}
+    </Svg>
+  );
+}
+
+/** Soft pulse for the "waiting" dot. */
+function Pulse({ color }: { color: string }) {
+  const o = useSharedValue(1);
+  useEffect(() => {
+    o.value = withRepeat(withSequence(withTiming(0.25, { duration: 900, easing: Easing.inOut(Easing.ease) }), withTiming(1, { duration: 900 })), -1);
+  }, [o]);
+  const style = useAnimatedStyle(() => ({ opacity: o.value }));
+  return <Animated.View style={[{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }, style]} />;
+}
+
+const QR_SIZE = 188;
+const HOLE = 46;
+
+/** Deposit sheet: your wallet address as a QR with your avatar in the middle, live watch for the money, one-tap copy. */
+export function ReceiveUsdc() {
+  const insets = useSafeAreaInsets();
+  const me = useQuery(queries.me()).data;
+  const address = me?.address ?? null;
+  const balance = useQuery(queries.balance());
+  const [copied, setCopied] = useState(false);
+  const [received, setReceived] = useState<string | null>(null);
+  const start = useRef<bigint | null>(null);
+
+  // Watch the balance while this sheet is open, so a deposit shows up the moment it lands.
+  useEffect(() => {
+    const t = setInterval(() => balance.refresh(), 6000);
+    return () => clearInterval(t);
+  }, [balance]);
+  useEffect(() => {
+    if (balance.data == null) return;
+    const now = BigInt(balance.data);
+    if (start.current == null) start.current = now;
+    else if (now > start.current) {
+      setReceived(dollars(now - start.current));
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      start.current = now;
+    }
+  }, [balance.data]);
+
+  const copy = async () => {
+    if (!address) return;
+    await Clipboard.setStringAsync(address);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1600);
+  };
+
+  const cut = address ? Math.ceil(address.length / 2) : 0;
+  const network = testnet ? 'Base Sepolia' : 'Base';
+
+  return (
+    <View style={styles.root}>
+      <Pressable accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={() => router.back()} />
+      <View style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>
+        <View pointerEvents="none" style={styles.glow} />
+        <View style={styles.grab} />
+
+        <View style={styles.head}>
+          <GlassIconButton icon="chevronLeft" size={42} accessibilityLabel="Back" onPress={() => router.back()} />
+          <View style={{ alignItems: 'center' }}>
+            <Text style={styles.title}>Deposit USDC</Text>
+            <View style={styles.netPill}>
+              <View style={styles.netDot} />
+              <Text style={styles.netText}>{network}</Text>
+            </View>
+          </View>
+          <GlassIconButton icon="share" size={42} accessibilityLabel="Share address" onPress={() => address && Share.share({ message: address })} />
+        </View>
+
+        <View style={styles.qrCard}>
+          {address ? (
+            <View style={{ width: QR_SIZE, height: QR_SIZE }}>
+              <DotQR value={address} size={QR_SIZE} hole={HOLE} />
+              <View style={[styles.avatar, { width: HOLE, height: HOLE, borderRadius: HOLE / 2, left: (QR_SIZE - HOLE) / 2, top: (QR_SIZE - HOLE) / 2 }]}>
+                <Person avatar={me?.avatar} size={HOLE - 6} />
+              </View>
+            </View>
+          ) : (
+            <View style={{ width: QR_SIZE, height: QR_SIZE }} />
+          )}
+        </View>
+        {me?.handle && <Text style={styles.handle}>@{me.handle}</Text>}
+
+        <Pressable onPress={copy} style={styles.addressCard}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.addressLabel}>YOUR STOKD WALLET</Text>
+            <Text selectable style={styles.address}>
+              {address ? `${address.slice(0, cut)}\n${address.slice(cut)}` : 'Loading…'}
+            </Text>
+          </View>
+          <Icon name={copied ? 'check' : 'copy'} size={20} color={copied ? colors.up : colors.mute} />
+        </Pressable>
+
+        {received ? (
+          <View style={[styles.status, styles.statusOk]}>
+            <Icon name="check" size={16} color={colors.up} />
+            <Text style={[styles.statusText, { color: colors.up }]}>{received} received</Text>
+          </View>
+        ) : (
+          <View style={styles.status}>
+            <Pulse color={colors.up} />
+            <Text style={styles.statusText}>Waiting for your deposit</Text>
+          </View>
+        )}
+
+        <Text style={styles.note}>
+          Only send <Text style={styles.strong}>USDC on {network}</Text>.{' '}
+          {testnet ? 'Test money, no real value.' : 'Other networks can’t be recovered.'}
+        </Text>
+
+        <Pressable accessibilityRole="button" onPress={copy} style={({ pressed }) => [styles.copy, pressed && { opacity: 0.88 }]}>
+          <Icon name={copied ? 'check' : 'copy'} size={19} color={INK} />
+          <Text style={styles.copyText}>{copied ? 'Copied' : 'Copy address'}</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.6)' },
+  sheet: {
+    overflow: 'hidden',
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    alignItems: 'center',
+    borderTopLeftRadius: 34,
+    borderTopRightRadius: 34,
+    backgroundColor: '#0B0B0A',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.14)',
+  },
+  glow: { position: 'absolute', top: 0, left: 0, right: 0, height: 300, backgroundImage: 'linear-gradient(180deg, rgba(47,213,116,0.16), rgba(47,213,116,0))' },
+  grab: { width: 40, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.22)' },
+  head: { marginTop: 14, width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  circle: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.08)' },
+  title: { fontFamily: fonts.bold, fontSize: 17, color: colors.fg },
+  netPill: { marginTop: 4, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.08)' },
+  netDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#4D8DFF' },
+  netText: { fontFamily: fonts.semibold, fontSize: 12, color: colors.subtle },
+  qrCard: {
+    marginTop: 18,
+    padding: 16,
+    borderRadius: 28,
+    backgroundColor: '#FFFFFF',
+    boxShadow: '0 12px 40px rgba(47,213,116,0.28)',
+  },
+  avatar: { position: 'absolute', alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF' },
+  handle: { marginTop: 14, fontFamily: fonts.extrabold, fontSize: 20, letterSpacing: tracking(-1.5, 20), color: '#FFFFFF' },
+  addressCard: { marginTop: 14, width: '100%', padding: 14, flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.1)' },
+  addressLabel: { fontFamily: fonts.bold, fontSize: 10.5, letterSpacing: 1.6, color: colors.dim },
+  address: { marginTop: 5, fontFamily: fonts.semibold, fontSize: 14.5, lineHeight: 14.5 * 1.4, color: colors.fg },
+  status: { marginTop: 14, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, height: 34, borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.06)' },
+  statusOk: { backgroundColor: 'rgba(47,213,116,0.14)' },
+  statusText: { fontFamily: fonts.semibold, fontSize: 13.5, color: colors.subtle },
+  note: { marginTop: 12, textAlign: 'center', fontFamily: fonts.medium, fontSize: 13.5, color: colors.mute },
+  strong: { fontFamily: fonts.bold, color: '#FFFFFF' },
+  copy: { marginTop: 16, width: '100%', height: 54, borderRadius: 27, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: '#FFFFFF' },
+  copyText: { fontFamily: fonts.bold, fontSize: 16.5, color: INK },
+});
