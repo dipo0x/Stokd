@@ -90,6 +90,8 @@ export const stocks = pgTable(
     decimals: integer().notNull(),
     /** Chainlink NAV feed. Freezes when the US market is closed. */
     priceFeed: address(),
+    /** Company icon URL from Coinbase's Tokenized Stocks API, when it has one. */
+    icon: text(),
     active: boolean().notNull().default(true),
   },
   (t) => [primaryKey({ columns: [t.chainId, t.address] })],

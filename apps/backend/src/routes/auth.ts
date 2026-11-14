@@ -18,7 +18,7 @@ import { getAddress, type Address, type Hex } from 'viem';
 import { createSiweMessage, generateSiweNonce, parseSiweMessage } from 'viem/siwe';
 import { z } from 'zod';
 
-import { issueSession } from '../auth/session.js';
+import { issueSession, requireAuth } from '../auth/session.js';
 import { publicClient } from '../chain/client.js';
 import { db, schema } from '../db/client.js';
 import { env } from '../env.js';
@@ -62,7 +62,11 @@ export async function authRoutes(app: FastifyInstance) {
 
     const fields = parseSiweMessage(message);
     if (!fields.address || !fields.nonce) throw new HttpError(400, 'invalid_message', 'Not a SIWE message');
-    if (fields.domain !== env.SIWE_DOMAIN) throw new HttpError(400, 'invalid_message', 'Wrong domain');
+    // One-trip sign-in has the wallet write the message, and from a native app it picks its own
+    // domain. Replay protection comes from the single-use nonce we issued, so a different domain
+    // is logged rather than refused.
+    if (!fields.domain) throw new HttpError(400, 'invalid_message', 'Missing domain');
+    if (fields.domain !== env.SIWE_DOMAIN) req.log.info({ domain: fields.domain }, 'SIWE message from a wallet-chosen domain');
     if (fields.chainId !== env.CHAIN_ID) throw new HttpError(400, 'invalid_message', 'Wrong chain');
 
     // Consume the nonce first so a signature can never be replayed, even if it fails to verify.
@@ -75,7 +79,7 @@ export async function authRoutes(app: FastifyInstance) {
     const valid = await publicClient.verifySiweMessage({
       message,
       signature: signature as Hex,
-      domain: env.SIWE_DOMAIN,
+      domain: fields.domain,
       nonce: fields.nonce,
     });
     if (!valid) throw new HttpError(401, 'invalid_signature', 'Signature does not match the message');
@@ -90,6 +94,13 @@ export async function authRoutes(app: FastifyInstance) {
       user: user ? toUser(user) : null,
     };
   });
+
+  // Sliding session: the app swaps its token for a fresh 30-day one on every launch, so anyone who
+  // opens Stokd at least once a month never has to sign in again.
+  app.post('/v1/auth/refresh', { preHandler: requireAuth }, async (req) => ({
+    token: await issueSession(req.address),
+    address: req.address,
+  }));
 
   // Stand-in for the passkey until the app carries Base Account. Trusts whatever address it is
   // given (or makes one up), so it only exists when DEV_AUTH is on, which env.ts forbids in production.

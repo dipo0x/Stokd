@@ -6,6 +6,7 @@ import { db } from './db/client.js';
 import { env } from './env.js';
 import { HttpError } from './http.js';
 import { authRoutes } from './routes/auth.js';
+import { marketRoutes } from './routes/market.js';
 import { paymasterRoutes } from './routes/paymaster.js';
 import { squadRoutes } from './routes/squads.js';
 import { userRoutes } from './routes/users.js';
@@ -45,6 +46,7 @@ export async function buildServer() {
   await app.register(authRoutes);
   await app.register(userRoutes);
   await app.register(squadRoutes);
+  await app.register(marketRoutes);
   await app.register(paymasterRoutes);
 
   return app;

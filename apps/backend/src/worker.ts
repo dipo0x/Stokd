@@ -4,6 +4,7 @@
  */
 import pino from 'pino';
 
+import { closeCache } from './cache.js';
 import { sqlClient } from './db/client.js';
 import { env } from './env.js';
 import { notifyBoostUnlocks } from './indexer/boostUnlocks.js';
@@ -28,5 +29,5 @@ if (!controller.signal.aborted) {
 }
 
 clearInterval(unlockTimer);
-await sqlClient.end();
+await Promise.all([sqlClient.end(), closeCache()]);
 log.info('worker stopped');

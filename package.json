@@ -18,7 +18,8 @@
     "db:down": "docker compose down",
     "db:migrate": "pnpm --filter @stokd/backend db:migrate",
     "db:generate": "pnpm --filter @stokd/backend db:generate",
-    "db:studio": "pnpm --filter @stokd/backend db:studio"
+    "db:studio": "pnpm --filter @stokd/backend db:studio",
+    "start": "pnpm db:up && (trap 'kill 0' INT TERM EXIT; pnpm api & pnpm mobile & wait)"
   },
   "devDependencies": {
     "@stokd/expo-shim": "workspace:*"

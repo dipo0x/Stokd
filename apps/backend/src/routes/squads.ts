@@ -7,8 +7,10 @@ import type { FastifyInstance } from 'fastify';
 import type { Address } from 'viem';
 import { z } from 'zod';
 
-import { readNav } from '../chain/nav.js';
+import { MARKET_CHAIN_ID } from '../market/sync.js';
+import { readNav, readSeries } from '../chain/nav.js';
 
+import { shared } from '../cache.js';
 import { db, schema } from '../db/client.js';
 import { env } from '../env.js';
 import { HttpError, addressParam, limitParam, parse, uintString } from '../http.js';
@@ -55,125 +57,146 @@ function toSquad(s: SquadRow, stock: StockRow) {
 export async function squadRoutes(app: FastifyInstance) {
   // Every listed stock with what Stokd knows about it: squad activity from our own tables, and the
   // Chainlink NAV when the stock has a feed. A stock with no feed simply has no price, never a made-up one.
-  app.get('/v1/stocks', async () => {
-    const rows = await db
-      .select()
-      .from(stocks)
-      .where(and(eq(stocks.chainId, chainId), eq(stocks.active, true)))
-      .orderBy(asc(stocks.symbol));
+  // The same for everyone and costly (a NAV read per stock), so built once and shared for 30 seconds;
+  // the indexer drops it as soon as squad activity changes.
+  app.get('/v1/stocks', () =>
+    shared('stocks:list', 30, async () => {
+      const rows = await db
+        .select()
+        .from(stocks)
+        // Tokenized stocks and their prices live on Base mainnet, whichever chain the squads run on.
+        .where(and(eq(stocks.chainId, MARKET_CHAIN_ID), eq(stocks.active, true)))
+        .orderBy(asc(stocks.symbol));
 
-    const activity = await db
-      .select({
-        stock: squads.stock,
-        openSquads: sql<number>`count(*) filter (where ${squads.status} = 'open')::int`,
-        stacked: sql<string>`coalesce(sum(${squads.seatPrice} * ${squads.seatsTaken}) filter (where ${squads.status} = 'open'), 0)::text`,
-        filledSquads: sql<number>`count(*) filter (where ${squads.status} = 'filled')::int`,
-        bought: sql<string>`coalesce(sum(${squads.usdcIn}) filter (where ${squads.status} = 'filled'), 0)::text`,
-      })
-      .from(squads)
-      .where(eq(squads.chainId, chainId))
-      .groupBy(squads.stock);
-    const holders = await db
-      .select({ stock: squads.stock, holders: sql<number>`count(distinct ${seats.member})::int` })
-      .from(seats)
-      .innerJoin(squads, and(eq(squads.chainId, seats.chainId), eq(squads.squadId, seats.squadId)))
-      .where(and(eq(seats.chainId, chainId), eq(squads.status, 'filled'), eq(seats.refunded, false)))
-      .groupBy(squads.stock);
+      const activity = await db
+        .select({
+          stock: squads.stock,
+          openSquads: sql<number>`count(*) filter (where ${squads.status} = 'open')::int`,
+          stacked: sql<string>`coalesce(sum(${squads.seatPrice} * ${squads.seatsTaken}) filter (where ${squads.status} = 'open'), 0)::text`,
+          filledSquads: sql<number>`count(*) filter (where ${squads.status} = 'filled')::int`,
+          bought: sql<string>`coalesce(sum(${squads.usdcIn}) filter (where ${squads.status} = 'filled'), 0)::text`,
+        })
+        .from(squads)
+        .where(eq(squads.chainId, chainId))
+        .groupBy(squads.stock);
+      const holders = await db
+        .select({ stock: squads.stock, holders: sql<number>`count(distinct ${seats.member})::int` })
+        .from(seats)
+        .innerJoin(squads, and(eq(squads.chainId, seats.chainId), eq(squads.squadId, seats.squadId)))
+        .where(and(eq(seats.chainId, chainId), eq(squads.status, 'filled'), eq(seats.refunded, false)))
+        .groupBy(squads.stock);
 
-    const byStock = new Map(activity.map((a) => [a.stock, a]));
-    const holderCount = new Map(holders.map((h) => [h.stock, h.holders]));
+      const byStock = new Map(activity.map((a) => [a.stock, a]));
+      const holderCount = new Map(holders.map((h) => [h.stock, h.holders]));
 
-    return {
-      stocks: await Promise.all(
-        rows.map(async ({ chainId: _c, active: _a, priceFeed, ...s }) => {
-          const a = byStock.get(s.address);
-          const nav = priceFeed ? await readNav(priceFeed as Address) : null;
-          return {
-            ...s,
-            price: nav
-              ? {
-                  value: nav.value.toFixed(2),
-                  updatedAt: nav.updatedAt,
-                  change24hPct: nav.dayAgo ? ((nav.value - nav.dayAgo) / nav.dayAgo) * 100 : null,
-                }
-              : null,
-            openSquads: a?.openSquads ?? 0,
-            stacked: a?.stacked ?? '0',
-            filledSquads: a?.filledSquads ?? 0,
-            bought: a?.bought ?? '0',
-            holders: holderCount.get(s.address) ?? 0,
-          };
-        }),
-      ),
-    };
-  });
+      const list = await Promise.all(
+          rows.map(async ({ chainId: _c, active: _a, priceFeed, ...s }) => {
+            const a = byStock.get(s.address);
+            const [nav, spark] = priceFeed
+              ? await Promise.all([
+                  readNav(priceFeed as Address),
+                  // A slow feed must not hold the whole list: no chart this time, it fills in once cached.
+                  Promise.race([readSeries(priceFeed as Address), new Promise<null>((r) => setTimeout(() => r(null), 4000))]),
+                ])
+              : [null, null];
+            return {
+              ...s,
+              price: nav
+                ? {
+                    value: nav.value.toFixed(2),
+                    updatedAt: nav.updatedAt,
+                    change24hPct: nav.dayAgo ? ((nav.value - nav.dayAgo) / nav.dayAgo) * 100 : null,
+                    /** Last 7 days of NAV readings, oldest first; null when the feed has too little history. */
+                    spark,
+                  }
+                : null,
+              openSquads: a?.openSquads ?? 0,
+              stacked: a?.stacked ?? '0',
+              filledSquads: a?.filledSquads ?? 0,
+              bought: a?.bought ?? '0',
+              holders: holderCount.get(s.address) ?? 0,
+            };
+          }),
+      );
+      // Priced stocks first, biggest move today (up or down) at the top, so the order changes with the
+      // market; then the rest A-Z (rows already arrive sorted by symbol).
+      const move = (s: (typeof list)[number]) => Math.abs(s.price?.change24hPct ?? 0);
+      const priced = list.filter((s) => s.price).sort((a, b) => move(b) - move(a));
+      return { stocks: [...priced, ...list.filter((s) => !s.price)] };
+    }),
+  );
 
   app.get('/v1/squads', async (req) => {
     const q = parse(listQuery, req.query);
-    const where = [eq(squads.chainId, chainId)];
-    if (q.status) where.push(eq(squads.status, q.status));
-    if (q.stock) where.push(eq(squads.stock, q.stock));
-    if (q.creator) where.push(eq(squads.creator, q.creator));
-    if (q.before) where.push(lt(squads.createdAt, q.before));
-    if (q.member) {
-      where.push(
-        inArray(
-          squads.squadId,
-          db
-            .select({ id: seats.squadId })
-            .from(seats)
-            .where(and(eq(seats.chainId, chainId), eq(seats.member, q.member))),
-        ),
-      );
-    }
+    // Lists change only when the indexer writes, and it drops these when it does.
+    return shared(`squads:list:${JSON.stringify(q)}`, 15, async () => {
+      const where = [eq(squads.chainId, chainId)];
+      if (q.status) where.push(eq(squads.status, q.status));
+      if (q.stock) where.push(eq(squads.stock, q.stock));
+      if (q.creator) where.push(eq(squads.creator, q.creator));
+      if (q.before) where.push(lt(squads.createdAt, q.before));
+      if (q.member) {
+        where.push(
+          inArray(
+            squads.squadId,
+            db
+              .select({ id: seats.squadId })
+              .from(seats)
+              .where(and(eq(seats.chainId, chainId), eq(seats.member, q.member))),
+          ),
+        );
+      }
 
-    const rows = await db
-      .select({ squad: squads, stock: stocks })
-      .from(squads)
-      .leftJoin(stocks, and(eq(stocks.chainId, squads.chainId), eq(stocks.address, squads.stock)))
-      .where(and(...where))
-      // Open feeds put the squads closest to filling first.
-      .orderBy(
-        ...(q.status === 'open'
-          ? [desc(sql`${squads.seatsTaken}::float / ${squads.seats}`), asc(squads.deadline)]
-          : [desc(squads.createdAt)]),
-      )
-      .limit(q.limit);
+      const rows = await db
+        .select({ squad: squads, stock: stocks })
+        .from(squads)
+        .leftJoin(stocks, and(eq(stocks.chainId, squads.chainId), eq(stocks.address, squads.stock)))
+        .where(and(...where))
+        // Open feeds put the squads closest to filling first.
+        .orderBy(
+          ...(q.status === 'open'
+            ? [desc(sql`${squads.seatsTaken}::float / ${squads.seats}`), asc(squads.deadline)]
+            : [desc(squads.createdAt)]),
+        )
+        .limit(q.limit);
 
-    const last = rows.at(-1);
-    return {
-      squads: rows.map((r) => toSquad(r.squad, r.stock)),
-      nextCursor: rows.length === q.limit && q.status !== 'open' && last ? last.squad.createdAt.toISOString() : null,
-    };
+      const last = rows.at(-1);
+      return {
+        squads: rows.map((r) => toSquad(r.squad, r.stock)),
+        nextCursor: rows.length === q.limit && q.status !== 'open' && last ? last.squad.createdAt.toISOString() : null,
+      };
+    });
   });
 
   app.get('/v1/squads/:squadId', async (req) => {
     const { squadId } = parse(z.object({ squadId: uintString }), req.params);
-    const [row] = await db
-      .select({ squad: squads, stock: stocks })
-      .from(squads)
-      .leftJoin(stocks, and(eq(stocks.chainId, squads.chainId), eq(stocks.address, squads.stock)))
-      .where(and(eq(squads.chainId, chainId), eq(squads.squadId, squadId)));
-    if (!row) throw new HttpError(404, 'not_found', 'Squad not found');
+    return shared(`squads:one:${squadId}`, 15, async () => {
+      const [row] = await db
+        .select({ squad: squads, stock: stocks })
+        .from(squads)
+        .leftJoin(stocks, and(eq(stocks.chainId, squads.chainId), eq(stocks.address, squads.stock)))
+        .where(and(eq(squads.chainId, chainId), eq(squads.squadId, squadId)));
+      if (!row) throw new HttpError(404, 'not_found', 'Squad not found');
 
-    const members = await db
-      .select({ seat: seats, user: users })
-      .from(seats)
-      .leftJoin(users, eq(users.address, seats.member))
-      .where(and(eq(seats.chainId, chainId), eq(seats.squadId, squadId)))
-      .orderBy(asc(seats.takenAt));
+      const members = await db
+        .select({ seat: seats, user: users })
+        .from(seats)
+        .leftJoin(users, eq(users.address, seats.member))
+        .where(and(eq(seats.chainId, chainId), eq(seats.squadId, squadId)))
+        .orderBy(asc(seats.takenAt));
 
-    return {
-      squad: toSquad(row.squad, row.stock),
-      members: members.map(({ seat, user }) => ({
-        ...(user ? toPublicUser(user) : { address: seat.member, handle: null, avatar: null }),
-        payer: seat.payer,
-        amount: seat.amount,
-        shares: seat.shares,
-        refunded: seat.refunded,
-        takenAt: seat.takenAt,
-      })),
-    };
+      return {
+        squad: toSquad(row.squad, row.stock),
+        members: members.map(({ seat, user }) => ({
+          ...(user ? toPublicUser(user) : { address: seat.member, handle: null, avatar: null }),
+          payer: seat.payer,
+          amount: seat.amount,
+          shares: seat.shares,
+          refunded: seat.refunded,
+          takenAt: seat.takenAt,
+        })),
+      };
+    });
   });
 
   // Boost vault for any wallet (the "Their portfolio" screen reads this too).

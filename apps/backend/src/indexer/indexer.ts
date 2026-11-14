@@ -12,6 +12,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import type { Logger } from 'pino';
 import { parseEventLogs, type Address } from 'viem';
 
+import { forget } from '../cache.js';
 import { boostAbi, squadAbi } from '../chain/abi.js';
 import { publicClient } from '../chain/client.js';
 import { db, schema, type Tx } from '../db/client.js';
@@ -304,7 +305,11 @@ async function step(contracts: Address[], log: Logger): Promise<boolean> {
     return out;
   });
 
-  if (logs.length > 0) log.info({ from, to, logs: logs.length }, 'indexed');
+  if (logs.length > 0) {
+    log.info({ from, to, logs: logs.length }, 'indexed');
+    // Squads, the stock list's activity counts and member rankings just changed, for every API instance.
+    await forget('squads:', 'stocks:list', 'users:recommended:');
+  }
   await sendPushes(pushes, log);
   return to === head;
 }

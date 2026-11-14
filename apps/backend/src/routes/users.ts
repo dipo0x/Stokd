@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { requireAuth } from '../auth/session.js';
 import { publicClient } from '../chain/client.js';
 import { readNav } from '../chain/nav.js';
+import { forget, shared } from '../cache.js';
 import { db, schema } from '../db/client.js';
 import { env } from '../env.js';
 import { HttpError, handleParam, limitParam, parse } from '../http.js';
@@ -63,6 +64,9 @@ async function currentUser(address: string) {
   return user;
 }
 
+/** Handles and avatars show up in squad member lists and recommendations; drop those after a profile change. */
+const forgetPeople = () => forget('squads:one:', 'users:recommended:');
+
 export async function userRoutes(app: FastifyInstance) {
   // Live "Available" check on the profile screen.
   app.get('/v1/handles/:handle', async (req) => {
@@ -89,15 +93,17 @@ export async function userRoutes(app: FastifyInstance) {
   // People worth following when the search box is empty: the most active squad members.
   app.get('/v1/users/recommended', async (req) => {
     const { limit } = parse(z.object({ limit: limitParam }), req.query);
-    const rows = await db
-      .select({ user: schema.users, seatCount: sql<number>`count(${schema.seats.squadId})::int` })
-      .from(schema.users)
-      .leftJoin(schema.seats, eq(schema.seats.member, schema.users.address))
-      .where(sql`${schema.users.handle} is not null`)
-      .groupBy(schema.users.id)
-      .orderBy(desc(sql`count(${schema.seats.squadId})`), desc(schema.users.createdAt))
-      .limit(limit);
-    return { users: rows.map((r) => ({ ...toPublicUser(r.user), squads: r.seatCount })) };
+    return shared(`users:recommended:${limit}`, 60, async () => {
+      const rows = await db
+        .select({ user: schema.users, seatCount: sql<number>`count(${schema.seats.squadId})::int` })
+        .from(schema.users)
+        .leftJoin(schema.seats, eq(schema.seats.member, schema.users.address))
+        .where(sql`${schema.users.handle} is not null`)
+        .groupBy(schema.users.id)
+        .orderBy(desc(sql`count(${schema.seats.squadId})`), desc(schema.users.createdAt))
+        .limit(limit);
+      return { users: rows.map((r) => ({ ...toPublicUser(r.user), squads: r.seatCount })) };
+    });
   });
 
   // What someone holds: their filled-squad seats grouped by stock. Public, like the squad member list.
@@ -216,6 +222,7 @@ export async function userRoutes(app: FastifyInstance) {
     // Delete the profile (push tokens go with it). The wallet and any stock stay the user's own.
     authed.delete('/v1/me', async (req, reply) => {
       await db.delete(schema.users).where(eq(schema.users.address, req.address));
+      await forgetPeople();
       return reply.code(204).send();
     });
 
@@ -238,6 +245,7 @@ export async function userRoutes(app: FastifyInstance) {
             set: { ...body, updatedAt: new Date() },
           })
           .returning();
+        await forgetPeople();
         const created = user!.createdAt.getTime() === user!.updatedAt.getTime();
         return reply.code(created ? 201 : 200).send({ user: toUser(user!) });
       } catch (err) {

@@ -32,11 +32,16 @@ const schema = z.object({
 
   CHAIN_ID: z.coerce.number().int().refine((v) => v === 8453 || v === 84532, 'must be 8453 or 84532'),
   RPC_URL: z.string().url(),
+  /** Base mainnet RPC used only to read stock prices (Chainlink feeds live on mainnet), whatever CHAIN_ID is. */
+  MARKET_RPC_URL: z.string().url().default('https://mainnet.base.org'),
   SQUAD_ADDRESS: optionalAddress,
   BOOST_ADDRESS: optionalAddress,
   USDC_ADDRESS: optionalAddress,
   INDEXER_START_BLOCK: z.coerce.bigint().default(0n),
   INDEXER_CONFIRMATIONS: z.coerce.bigint().default(2n),
+
+  /** Shared cache (stock list, prices, charts, squads). Without it each process caches in memory. */
+  REDIS_URL: optionalString,
 
   CDP_PAYMASTER_URL: optionalString,
   EXPO_ACCESS_TOKEN: optionalString,

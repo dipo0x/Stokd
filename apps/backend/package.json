@@ -17,7 +17,7 @@
     "db:migrate": "tsx --env-file=.env src/db/migrate.ts",
     "db:migrate:prod": "node dist/db/migrate.js",
     "db:studio": "drizzle-kit studio",
-    "db:seed-demo": "tsx --env-file=.env src/db/seed-demo.ts"
+    "db:sync-stocks": "tsx --env-file=.env src/db/sync-stocks.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
@@ -29,6 +29,7 @@
     "@fastify/cors": "^11.4.3",
     "drizzle-orm": "^0.45.4",
     "fastify": "^5.12.8",
+    "ioredis": "^6.0.0",
     "jose": "^6.2.17",
     "pino": "^10.4.0",
     "postgres": "^4.1.1",
