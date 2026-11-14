@@ -14,6 +14,7 @@ import {
   boolean,
   check,
   customType,
+  doublePrecision,
   index,
   integer,
   jsonb,
@@ -76,6 +77,30 @@ export const pushTokens = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index().on(t.userId)],
+);
+
+// ---------------------------------------------------------------- price alerts
+
+export const alertDirection = pgEnum('alert_direction', ['above', 'below']);
+
+/** "Tell me when this stock's price reaches X". Fires once, then stays as history. */
+export const priceAlerts = pgTable(
+  'price_alerts',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** Token address on the market chain (Base mainnet). */
+    stock: address().notNull(),
+    direction: alertDirection().notNull(),
+    /** Dollars per share of NAV. */
+    target: doublePrecision().notNull(),
+    createdAt: createdAt(),
+    triggeredAt: timestamp({ withTimezone: true }),
+    triggeredPrice: doublePrecision(),
+  },
+  (t) => [index().on(t.userId), index().on(t.triggeredAt, t.stock)],
 );
 
 // ---------------------------------------------------------------- reference data
