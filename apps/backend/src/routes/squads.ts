@@ -54,13 +54,11 @@ function toSquad(s: SquadRow, stock: StockRow) {
   };
 }
 
-export async function squadRoutes(app: FastifyInstance) {
-  // Every listed stock with what Stokd knows about it: squad activity from our own tables, and the
-  // Chainlink NAV when the stock has a feed. A stock with no feed simply has no price, never a made-up one.
-  // The same for everyone and costly (a NAV read per stock), so built once and shared for 30 seconds;
-  // the indexer drops it as soon as squad activity changes.
-  app.get('/v1/stocks', () =>
-    shared('stocks:list', 30, async () => {
+export const STOCKS_KEY = 'stocks:list';
+export const STOCKS_TTL = 30;
+
+/** The stock list with prices and squad activity. Costly (a NAV read per stock), so it is cached and kept warm. */
+export async function buildStockList() {
       const rows = await db
         .select()
         .from(stocks)
@@ -123,8 +121,14 @@ export async function squadRoutes(app: FastifyInstance) {
       const move = (s: (typeof list)[number]) => Math.abs(s.price?.change24hPct ?? 0);
       const priced = list.filter((s) => s.price).sort((a, b) => move(b) - move(a));
       return { stocks: [...priced, ...list.filter((s) => !s.price)] };
-    }),
-  );
+}
+
+export async function squadRoutes(app: FastifyInstance) {
+  // Every listed stock with what Stokd knows about it: squad activity from our own tables, and the
+  // Chainlink NAV when the stock has a feed. A stock with no feed simply has no price, never a made-up one.
+  // The same for everyone and costly (a NAV read per stock), so built once and shared for 30 seconds;
+  // the indexer drops it as soon as squad activity changes.
+  app.get('/v1/stocks', () => shared(STOCKS_KEY, STOCKS_TTL, buildStockList));
 
   app.get('/v1/squads', async (req) => {
     const q = parse(listQuery, req.query);

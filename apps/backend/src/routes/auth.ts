@@ -62,11 +62,7 @@ export async function authRoutes(app: FastifyInstance) {
 
     const fields = parseSiweMessage(message);
     if (!fields.address || !fields.nonce) throw new HttpError(400, 'invalid_message', 'Not a SIWE message');
-    // One-trip sign-in has the wallet write the message, and from a native app it picks its own
-    // domain. Replay protection comes from the single-use nonce we issued, so a different domain
-    // is logged rather than refused.
-    if (!fields.domain) throw new HttpError(400, 'invalid_message', 'Missing domain');
-    if (fields.domain !== env.SIWE_DOMAIN) req.log.info({ domain: fields.domain }, 'SIWE message from a wallet-chosen domain');
+    if (fields.domain !== env.SIWE_DOMAIN) throw new HttpError(400, 'invalid_message', 'Wrong domain');
     if (fields.chainId !== env.CHAIN_ID) throw new HttpError(400, 'invalid_message', 'Wrong chain');
 
     // Consume the nonce first so a signature can never be replayed, even if it fails to verify.
@@ -79,7 +75,7 @@ export async function authRoutes(app: FastifyInstance) {
     const valid = await publicClient.verifySiweMessage({
       message,
       signature: signature as Hex,
-      domain: fields.domain,
+      domain: env.SIWE_DOMAIN,
       nonce: fields.nonce,
     });
     if (!valid) throw new HttpError(401, 'invalid_signature', 'Signature does not match the message');
