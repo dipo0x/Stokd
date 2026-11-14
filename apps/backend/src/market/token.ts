@@ -20,17 +20,20 @@ export type TokenRecord = {
 
 const API = 'https://api.coinbase.com/v1/tokenized-stocks';
 
-/** Every tokenized stock, keyed by lowercased contract address. Refreshed hourly. */
+/**
+ * Every tokenized stock, keyed by lowercased contract address. Refreshed hourly. A plain object, not a
+ * Map: the shared cache stores JSON, and a Map would come back from it empty.
+ */
 async function allTokens() {
   return cached('coinbase:tokens', 60 * 60_000, async () => {
-    const out = new Map<string, TokenRecord>();
+    const out: Record<string, TokenRecord> = {};
     let page: string | undefined;
     do {
       const url = new URL(API);
       url.searchParams.set('page_size', '500');
       if (page) url.searchParams.set('page_token', page);
       const body = await getJson<{ tokens: TokenRecord[]; next_page_token?: string }>(url.toString());
-      for (const t of body.tokens) out.set(t.contract_address.toLowerCase(), t);
+      for (const t of body.tokens) out[t.contract_address.toLowerCase()] = t;
       page = body.next_page_token || undefined;
     } while (page);
     return out;
@@ -38,5 +41,5 @@ async function allTokens() {
 }
 
 export async function tokenInfo(address: string): Promise<TokenRecord | null> {
-  return (await allTokens())?.get(address.toLowerCase()) ?? null;
+  return (await allTokens())?.[address.toLowerCase()] ?? null;
 }
