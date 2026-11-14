@@ -10,6 +10,7 @@ import { marketRoutes } from './routes/market.js';
 import { stockExtraRoutes } from './routes/stockExtras.js';
 import { paymasterRoutes } from './routes/paymaster.js';
 import { squadRoutes } from './routes/squads.js';
+import { tradeRoutes } from './routes/trade.js';
 import { userRoutes } from './routes/users.js';
 
 export async function buildServer() {
@@ -48,6 +49,7 @@ export async function buildServer() {
   await app.register(userRoutes);
   await app.register(squadRoutes);
   await app.register(marketRoutes);
+  await app.register(tradeRoutes);
   await app.register(stockExtraRoutes);
   await app.register(paymasterRoutes);
 

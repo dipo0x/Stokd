@@ -11,6 +11,7 @@ import { MARKET_CHAIN_ID } from '../market/sync.js';
 import { readNav, readSeries } from '../chain/nav.js';
 
 import { shared } from '../cache.js';
+import { dexMarkets } from '../market/dex.js';
 import { db, schema } from '../db/client.js';
 import { env } from '../env.js';
 import { HttpError, addressParam, limitParam, parse, uintString } from '../http.js';
@@ -84,6 +85,7 @@ export async function buildStockList() {
         .where(and(eq(seats.chainId, chainId), eq(squads.status, 'filled'), eq(seats.refunded, false)))
         .groupBy(squads.stock);
 
+      const dex = await dexMarkets().catch(() => ({}) as Awaited<ReturnType<typeof dexMarkets>>);
       const byStock = new Map(activity.map((a) => [a.stock, a]));
       const holderCount = new Map(holders.map((h) => [h.stock, h.holders]));
 
@@ -108,6 +110,8 @@ export async function buildStockList() {
                     spark,
                   }
                 : null,
+              /** Where it can be bought on Base right now; null means no market yet. */
+              market: dex[s.address.toLowerCase()] ?? null,
               openSquads: a?.openSquads ?? 0,
               stacked: a?.stacked ?? '0',
               filledSquads: a?.filledSquads ?? 0,

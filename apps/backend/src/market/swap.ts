@@ -1,0 +1,127 @@
+/**
+ * Buying and selling a tokenized stock on Base: a USDC <-> token swap routed by Velora (ParaSwap's
+ * public API, no key) across Aerodrome, Uniswap and the rest. We never hold funds or sign: this only
+ * works out the quote and the calls the person's own wallet then sends.
+ */
+import { encodeFunctionData, erc20Abi, type Address, type Hex } from 'viem';
+
+import { HttpError } from '../http.js';
+import { BASE_USDC } from './dex.js';
+
+const API = 'https://api.paraswap.io';
+const NETWORK = 8453;
+const USDC_DECIMALS = 6;
+
+export type Side = 'buy' | 'sell';
+export type Call = { to: Address; data: Hex; value: string };
+
+type PriceRoute = {
+  srcAmount: string;
+  destAmount: string;
+  destAmountAfterFee?: string;
+  srcUSD?: string;
+  destUSD?: string;
+  gasCostUSD?: string;
+  tokenTransferProxy: Address;
+  bestRoute: { swaps: { swapExchanges: { exchange: string; percent: number }[] }[] }[];
+};
+
+export type Quote = {
+  side: Side;
+  /** What goes in and what comes out, in each token's base units. */
+  amountIn: string;
+  amountOut: string;
+  /** Output the swap must beat or it reverts (slippage guard). */
+  minOut: string;
+  /** Tokens per dollar change versus fair value, in percent (negative = you lose that much to the pool). */
+  priceImpactPct: number | null;
+  gasUsd: number | null;
+  venues: string[];
+  slippageBps: number;
+};
+
+async function velora<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${API}${path}`, { ...init, signal: AbortSignal.timeout(10_000) });
+  const body = (await res.json().catch(() => ({}))) as T & { error?: string };
+  if (!res.ok) {
+    const msg = String(body.error ?? res.status);
+    // Velora says this when no pool can fill the size.
+    if (/no routes|not enough liquidity|ESTIMATED_LOSS_GREATER_THAN_MAX_IMPACT/i.test(msg)) {
+      throw new HttpError(422, 'no_liquidity', 'Not enough liquidity on Base for this amount. Try a smaller one.');
+    }
+    throw new HttpError(502, 'router_unavailable', `Swap router said: ${msg}`);
+  }
+  return body;
+}
+
+function route(side: Side, token: Address, tokenDecimals: number, amountIn: bigint) {
+  const [src, srcDecimals, dest, destDecimals] =
+    side === 'buy'
+      ? [BASE_USDC, USDC_DECIMALS, token, tokenDecimals]
+      : [token, tokenDecimals, BASE_USDC, USDC_DECIMALS];
+  const params = new URLSearchParams({
+    srcToken: src,
+    srcDecimals: String(srcDecimals),
+    destToken: dest,
+    destDecimals: String(destDecimals),
+    amount: amountIn.toString(),
+    side: 'SELL',
+    network: String(NETWORK),
+    version: '6.2',
+  });
+  return { src: src as Address, dest: dest as Address, params };
+}
+
+function summarize(side: Side, r: PriceRoute, slippageBps: number): Quote {
+  const out = BigInt(r.destAmountAfterFee ?? r.destAmount);
+  const srcUsd = Number(r.srcUSD);
+  const destUsd = Number(r.destUSD);
+  return {
+    side,
+    amountIn: r.srcAmount,
+    amountOut: out.toString(),
+    minOut: ((out * BigInt(10_000 - slippageBps)) / 10_000n).toString(),
+    priceImpactPct: srcUsd > 0 && destUsd > 0 ? ((destUsd - srcUsd) / srcUsd) * 100 : null,
+    gasUsd: r.gasCostUSD ? Number(r.gasCostUSD) : null,
+    venues: [...new Set(r.bestRoute.flatMap((b) => b.swaps.flatMap((s) => s.swapExchanges.map((e) => e.exchange))))],
+    slippageBps,
+  };
+}
+
+export async function quoteSwap(opts: { side: Side; token: Address; tokenDecimals: number; amountIn: bigint; slippageBps: number }) {
+  const { params } = route(opts.side, opts.token, opts.tokenDecimals, opts.amountIn);
+  const { priceRoute } = await velora<{ priceRoute: PriceRoute }>(`/prices?${params}`);
+  return { quote: summarize(opts.side, priceRoute, opts.slippageBps), priceRoute };
+}
+
+/** The wallet calls for a swap: approve the router for exactly the amount, then swap. */
+export async function buildSwap(opts: {
+  side: Side;
+  token: Address;
+  tokenDecimals: number;
+  amountIn: bigint;
+  slippageBps: number;
+  taker: Address;
+}) {
+  const { src, dest } = route(opts.side, opts.token, opts.tokenDecimals, opts.amountIn);
+  const { quote, priceRoute } = await quoteSwap(opts);
+  const tx = await velora<{ to: Address; data: Hex; value: string }>(`/transactions/${NETWORK}?ignoreChecks=true`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      srcToken: src,
+      destToken: dest,
+      srcAmount: priceRoute.srcAmount,
+      priceRoute,
+      userAddress: opts.taker,
+      slippage: opts.slippageBps,
+    }),
+  });
+  const approve: Call = {
+    to: src,
+    data: encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [priceRoute.tokenTransferProxy, opts.amountIn] }),
+    value: '0',
+  };
+  const swap: Call = { to: tx.to, data: tx.data, value: tx.value ?? '0' };
+  return { quote, calls: [approve, swap] };
+}
