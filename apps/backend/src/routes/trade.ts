@@ -12,6 +12,7 @@ import { marketClient } from '../chain/market.js';
 import { db, schema } from '../db/client.js';
 import { addressParam, HttpError, parse, uintString } from '../http.js';
 import { BASE_USDC, dexMarket, dexMarkets } from '../market/dex.js';
+import { liveSeries } from '../market/live.js';
 import { buildSwap, quoteSwap } from '../market/swap.js';
 import { MARKET_CHAIN_ID } from '../market/sync.js';
 
@@ -44,6 +45,15 @@ export async function tradeRoutes(app: FastifyInstance) {
   app.get('/v1/stocks/:address/market', async (req) => {
     const { address } = parse(params, req.params);
     return { market: await dexMarket(address) };
+  });
+
+  // Minute-by-minute price on Base, for the live chart. Moves while the US market is closed too.
+  app.get('/v1/stocks/:address/live', async (req) => {
+    const { address } = parse(params, req.params);
+    const market = await dexMarket(address);
+    if (!market) return { dex: null, points: null, price: null };
+    const live = await liveSeries(market.pair);
+    return { dex: market.dex, ...live, updatedAt: new Date().toISOString() };
   });
 
   app.get('/v1/stocks/:address/quote', async (req) => {
