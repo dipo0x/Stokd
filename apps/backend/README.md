@@ -62,3 +62,16 @@ Amounts are strings in token base units (USDC has 6 decimals).
 - **Chainlink NAV prices, Paycrest on-ramp webhooks** and **Expo push receipt cleanup** are still to come.
 - **Geogate** only checks the country the user declares. Add an IP check before mainnet.
 - **Rate limiting** on auth and the paymaster.
+
+## Deploy (Railway)
+
+Project `stokd` on Railway has three services: `api`, `worker` and `Postgres`. `api` and `worker` build from this
+repo's `main` branch, so every push to `main` that touches `apps/backend/**`, the lockfile or `patches/**` redeploys them.
+
+- Build: `pnpm install --frozen-lockfile --prod=false --filter @stokd/backend... && pnpm --filter @stokd/backend build`
+- `api` runs `pnpm --filter @stokd/backend db:migrate:prod` before each release, starts with `pnpm --filter @stokd/backend start`,
+  and is health checked on `/health`. `worker` starts with `start:worker`.
+- Production has `NODE_ENV=production`, so `DEV_AUTH` is refused and `/v1/auth/dev` does not exist. Sign in with the wallet signature flow.
+- Variables live on the services, not in git. `worker` reads most of them from `api` through references.
+- To go live with contracts, set `SQUAD_ADDRESS`, `BOOST_ADDRESS`, `USDC_ADDRESS` and `INDEXER_START_BLOCK` on `api`.
+  Set `CDP_PAYMASTER_URL` for sponsored gas.
