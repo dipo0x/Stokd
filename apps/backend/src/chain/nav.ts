@@ -54,7 +54,8 @@ async function priceAt(feed: Address, latestRoundId: bigint, target: bigint, dec
 
 /** Latest NAV and the one from a day earlier for a stock's Chainlink feed. Cached for a minute. */
 export function readNav(feed: Address): Promise<Nav | null> {
-  return shared(`nav:${feed}`, 60, async () => {
+  // A failed read comes back null; that is never kept, so one RPC hiccup cannot leave a stock without a price.
+  return shared(`nav:${feed}`, (v: Nav | null) => (v ? 60 : 0), async () => {
     let nav: Nav | null = null;
     try {
       const [decimals, round] = await Promise.all([
@@ -86,7 +87,8 @@ export type Point = { t: number; v: number };
  * rounds after it in one more multicall. Windows with few rounds come back complete.
  */
 export function readHistory(feed: Address, seconds: number | null, points = 60): Promise<Point[] | null> {
-  return shared(`history:${feed}:${seconds}:${points}`, 5 * 60, async () => {
+  // As above: only a real chart is kept, never a failed or empty read.
+  return shared(`history:${feed}:${seconds}:${points}`, (v: Point[] | null) => (v ? 5 * 60 : 0), async () => {
     let out: Point[] | null = null;
     try {
       const [decimals, latest] = await Promise.all([

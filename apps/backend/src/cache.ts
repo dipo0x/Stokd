@@ -9,7 +9,7 @@ import { Redis } from 'ioredis';
 import { env } from './env.js';
 
 /** Bump when a cached shape changes, so a deploy never reads the old one. */
-const PREFIX = 'stokd:v1:';
+const PREFIX = 'stokd:v2:';
 const MISS = Symbol('miss');
 
 const redis = env.REDIS_URL

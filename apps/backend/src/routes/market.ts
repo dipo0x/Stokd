@@ -59,7 +59,8 @@ export async function marketRoutes(app: FastifyInstance) {
   app.get('/v1/stocks/:address/detail', async (req) => {
     const { address } = parse(z.object({ address: addressParam }), req.params);
     // The whole page for a minute: its parts keep their own, longer lifetimes underneath.
-    return shared(`stock:detail:${address.toLowerCase()}`, 60, async () => {
+    // A page whose price feed gave no chart is most likely a failed read: keep it only briefly.
+    return shared(`stock:detail:${address.toLowerCase()}`, (v: { quote: { hasFeed: boolean } | null; chart: { points: unknown } }) => (v.quote?.hasFeed && !v.chart.points ? 10 : 60), async () => {
       const row = await stockRow(address);
       const feed = row.priceFeed as Address | null;
 
