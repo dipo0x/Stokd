@@ -60,7 +60,9 @@ export async function marketRoutes(app: FastifyInstance) {
     const { address } = parse(z.object({ address: addressParam }), req.params);
     // The whole page for a minute: its parts keep their own, longer lifetimes underneath.
     // A page whose price feed gave no chart is most likely a failed read: keep it only briefly.
-    return shared(`stock:detail:${address.toLowerCase()}`, (v: { quote: { hasFeed: boolean } | null; chart: { points: unknown } }) => (v.quote?.hasFeed && !v.chart.points ? 10 : 60), async () => {
+    // Likewise a page missing its company facts or token record: a source failed, so look again in seconds.
+    // (v2: drops pages cached by older code while those sources were failing.)
+    return shared(`stock:detail:v2:${address.toLowerCase()}`, (v: { quote: { hasFeed: boolean } | null; chart: { points: unknown }; company: unknown; token: unknown }) => (v.quote?.hasFeed && !v.chart.points ? 10 : !v.token || !v.company ? 5 : 60), async () => {
       const row = await stockRow(address);
       const feed = row.priceFeed as Address | null;
 
