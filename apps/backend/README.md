@@ -58,7 +58,7 @@ Amounts are strings in token base units (USDC has 6 decimals).
 - **Contract ABIs are drafts.** `src/chain/abi.ts` is written from the PRD's function tables. Swap in the
   Foundry ABIs once the contracts exist, and the indexer's typed `switch` will flag every event that changed.
 - **Sponsor-side signing** with a CDP server wallet is not built yet.
-- **Stocks** are not seeded. Insert the Sepolia mock stock (and mainnet B20s later) into `stocks`.
+- **Stocks** are not seeded. They are synced from Coinbase's Tokenized Stocks API (`pnpm db:sync-stocks`).
 - **Chainlink NAV prices, Paycrest on-ramp webhooks** and **Expo push receipt cleanup** are still to come.
 - **Geogate** only checks the country the user declares. Add an IP check before mainnet.
 - **Rate limiting** on auth and the paymaster.

@@ -30,9 +30,10 @@ const schema = z.object({
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
   SIWE_DOMAIN: z.string().min(1),
 
-  CHAIN_ID: z.coerce.number().int().refine((v) => v === 8453 || v === 84532, 'must be 8453 or 84532'),
-  RPC_URL: z.string().url(),
-  /** Base mainnet RPC used only to read stock prices (Chainlink feeds live on mainnet), whatever CHAIN_ID is. */
+  /** Stokd runs on Base mainnet only. Any other value (an old deploy setting, say) is read as 8453. */
+  CHAIN_ID: z.coerce.number().int().default(8453).transform((): 8453 => 8453),
+  RPC_URL: z.string().url().default('https://mainnet.base.org'),
+  /** Base mainnet RPC used to read stock prices (Chainlink feeds). */
   MARKET_RPC_URL: z.string().url().default('https://mainnet.base.org'),
   SQUAD_ADDRESS: optionalAddress,
   BOOST_ADDRESS: optionalAddress,

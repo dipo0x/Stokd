@@ -1,9 +1,10 @@
 import { createPublicClient, http } from 'viem';
-import { base, baseSepolia } from 'viem/chains';
+import { base } from 'viem/chains';
 
 import { env } from '../env.js';
 
-export const chain = env.CHAIN_ID === base.id ? base : baseSepolia;
+/** Base mainnet. Stokd has no testnet mode. */
+export const chain = base;
 
 export const publicClient = createPublicClient({
   chain,
