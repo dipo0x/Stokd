@@ -7,6 +7,7 @@ import { env } from './env.js';
 import { HttpError } from './http.js';
 import { authRoutes } from './routes/auth.js';
 import { marketRoutes } from './routes/market.js';
+import { nearbyRoutes } from './routes/nearby.js';
 import { stockExtraRoutes } from './routes/stockExtras.js';
 import { paymasterRoutes } from './routes/paymaster.js';
 import { squadRoutes } from './routes/squads.js';
@@ -51,6 +52,7 @@ export async function buildServer() {
   await app.register(squadRoutes);
   await app.register(marketRoutes);
   await app.register(stockExtraRoutes);
+  await app.register(nearbyRoutes);
   await app.register(tradeRoutes);
   await app.register(onrampRoutes);
   await app.register(paymasterRoutes);

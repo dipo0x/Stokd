@@ -103,6 +103,23 @@ export const priceAlerts = pgTable(
   (t) => [index().on(t.userId), index().on(t.triggeredAt, t.stock)],
 );
 
+/**
+ * People who opted in to Nearby. Only a coarse grid cell (about 500 m) is ever stored, never the
+ * exact spot, and the row is deleted when they switch it off.
+ */
+export const nearbyPresence = pgTable(
+  'nearby_presence',
+  {
+    userId: uuid()
+      .primaryKey()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    lat: doublePrecision().notNull(),
+    lng: doublePrecision().notNull(),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index().on(t.updatedAt)],
+);
+
 // ---------------------------------------------------------------- reference data
 
 export const stocks = pgTable(
