@@ -5,7 +5,9 @@ import { z } from 'zod';
 
 import { requireAuth } from '../auth/session.js';
 import { publicClient } from '../chain/client.js';
+import { marketClient } from '../chain/market.js';
 import { readNav } from '../chain/nav.js';
+import { BASE_USDC } from '../market/dex.js';
 import { forget, shared } from '../cache.js';
 import { db, schema } from '../db/client.js';
 import { env } from '../env.js';
@@ -219,11 +221,12 @@ export async function userRoutes(app: FastifyInstance) {
 
     authed.get('/v1/me', async (req) => ({ user: toUser(await currentUser(req.address)) }));
 
-    // Cash balance for the Home screen: the signed-in wallet's USDC, in 6-decimal base units.
+    // Cash balance for the Home screen: the signed-in wallet's USDC on Base mainnet (where the tokenized
+    // stocks trade and where deposits arrive), in 6-decimal base units. Read live from the chain, so a
+    // deposit made straight to the Base Account address shows up here without Stokd doing anything.
     authed.get('/v1/me/balance', async (req) => {
-      if (!env.USDC_ADDRESS) return { usdc: '0', configured: false };
-      const usdc = await publicClient.readContract({
-        address: env.USDC_ADDRESS as Address,
+      const usdc = await marketClient.readContract({
+        address: BASE_USDC,
         abi: erc20Abi,
         functionName: 'balanceOf',
         args: [req.address as Address],
