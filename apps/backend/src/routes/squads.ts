@@ -211,19 +211,23 @@ export async function squadRoutes(app: FastifyInstance) {
   app.get('/v1/wallets/:address/boosts', async (req) => {
     const { address } = parse(z.object({ address: addressParam }), req.params);
     const rows = await db
-      .select({ grant: boostGrants, pool: boostPools })
+      .select({ grant: boostGrants, pool: boostPools, symbol: stocks.symbol, decimals: stocks.decimals, icon: stocks.icon })
       .from(boostGrants)
       .innerJoin(
         boostPools,
         and(eq(boostPools.chainId, boostGrants.chainId), eq(boostPools.poolId, boostGrants.poolId)),
       )
+      .leftJoin(stocks, and(eq(stocks.chainId, MARKET_CHAIN_ID), eq(stocks.address, boostPools.stock)))
       .where(and(eq(boostGrants.chainId, chainId), eq(boostGrants.member, address)))
       .orderBy(asc(boostGrants.vestsAt));
     return {
-      boosts: rows.map(({ grant, pool }) => ({
+      boosts: rows.map(({ grant, pool, symbol, decimals, icon }) => ({
         poolId: grant.poolId,
         squadId: grant.squadId,
         stock: pool.stock,
+        symbol,
+        decimals,
+        icon,
         sponsor: pool.sponsor,
         stockAmount: grant.stockAmount,
         usdcSpent: grant.usdcSpent,

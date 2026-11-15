@@ -5,7 +5,7 @@
  *   holders        Stokd members whose wallet holds the token right now (onchain balanceOf, not a ledger).
  *   price alerts   "Tell me when it reaches $X", checked every minute against the Chainlink NAV.
  */
-import { and, desc, eq, isNotNull } from 'drizzle-orm';
+import { and, desc, eq, gt, isNotNull, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { erc20Abi, type Address } from 'viem';
 import { z } from 'zod';
@@ -15,11 +15,12 @@ import { shared } from '../cache.js';
 import { marketClient } from '../chain/market.js';
 import { readNav } from '../chain/nav.js';
 import { db, schema } from '../db/client.js';
+import { env } from '../env.js';
 import { addressParam, HttpError, parse } from '../http.js';
 import { count, leave, ping } from '../market/presence.js';
 import { MARKET_CHAIN_ID } from '../market/sync.js';
 
-const { users, stocks, priceAlerts } = schema;
+const { users, stocks, priceAlerts, boostPools } = schema;
 
 async function stockRow(address: string) {
   const row = await db.query.stocks.findFirst({
@@ -88,6 +89,40 @@ export async function stockExtraRoutes(app: FastifyInstance) {
         .slice(0, 50);
       return { holders, count: holders.length };
     });
+  });
+
+  // ------------------------------------------------------------ live boost pools
+  // Pools a squad can claim right now: open window and USDC left. Read from the indexed chain data, so
+  // until a sponsor funds a pool this is an empty list, never a placeholder.
+  app.get('/v1/boosts', async (req) => {
+    const { stock } = parse(z.object({ stock: addressParam.optional() }), req.query);
+    const rows = await db
+      .select({ pool: boostPools, symbol: stocks.symbol, name: stocks.name, icon: stocks.icon })
+      .from(boostPools)
+      .leftJoin(stocks, and(eq(stocks.chainId, MARKET_CHAIN_ID), eq(stocks.address, boostPools.stock)))
+      .where(
+        and(
+          eq(boostPools.chainId, env.CHAIN_ID),
+          gt(boostPools.endsAt, new Date()),
+          gt(sql`${boostPools.deposited} - ${boostPools.spent} - ${boostPools.withdrawn}`, sql`0`),
+          ...(stock ? [eq(boostPools.stock, stock.toLowerCase())] : []),
+        ),
+      )
+      .orderBy(desc(boostPools.rateBps))
+      .limit(50);
+    return {
+      pools: rows.map(({ pool, symbol, name, icon }) => ({
+        poolId: pool.poolId,
+        stock: { address: pool.stock, symbol, name, icon },
+        sponsor: pool.sponsor,
+        rateBps: pool.rateBps,
+        capPerBuyer: pool.capPerBuyer,
+        gate: pool.gate,
+        endsAt: pool.endsAt,
+        remaining: (BigInt(pool.deposited) - BigInt(pool.spent) - BigInt(pool.withdrawn)).toString(),
+        vestDays: 7,
+      })),
+    };
   });
 
   // ------------------------------------------------------------ alerts
