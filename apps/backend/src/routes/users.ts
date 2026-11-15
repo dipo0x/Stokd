@@ -148,7 +148,7 @@ export async function userRoutes(app: FastifyInstance) {
       )
       .where(
         and(
-          eq(schema.seats.chainId, env.CHAIN_ID),
+          eq(schema.seats.chainId, env.SQUAD_CHAIN_ID),
           eq(schema.seats.member, user.address),
           eq(schema.seats.refunded, false),
           eq(schema.squads.status, 'filled'),
@@ -171,7 +171,7 @@ export async function userRoutes(app: FastifyInstance) {
       )
       .where(
         and(
-          eq(schema.seats.chainId, env.CHAIN_ID),
+          eq(schema.seats.chainId, env.SQUAD_CHAIN_ID),
           eq(schema.seats.member, user.address),
           eq(schema.squads.status, 'open'),
         ),

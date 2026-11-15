@@ -18,7 +18,7 @@ import { HttpError, addressParam, limitParam, parse, uintString } from '../http.
 import { toPublicUser } from './users.js';
 
 const { squads, seats, stocks, users, boostPools, boostGrants } = schema;
-const chainId = env.CHAIN_ID;
+const chainId = env.SQUAD_CHAIN_ID;
 
 const listQuery = z.object({
   status: z.enum(['open', 'filled', 'refunded']).optional(),
@@ -277,6 +277,25 @@ export async function squadRoutes(app: FastifyInstance) {
   });
 
   // Live counter for the marketing site.
+  // Where the squad contracts are, so the app sends its calls to the right chain and address.
+  app.get('/v1/config', async () => {
+    let testStocks: Record<string, string> | null = null;
+    try {
+      testStocks = env.TESTNET_STOCKS ? (JSON.parse(env.TESTNET_STOCKS) as Record<string, string>) : null;
+    } catch {
+      testStocks = null;
+    }
+    return {
+      squadChainId: env.SQUAD_CHAIN_ID,
+      testnet: env.SQUAD_CHAIN_ID !== 8453,
+      squad: env.SQUAD_ADDRESS ?? null,
+      boost: env.BOOST_ADDRESS ?? null,
+      usdc: env.USDC_ADDRESS ?? null,
+      /** Only on a testnet: the stand-in token to use for each stock symbol. */
+      testStocks,
+    };
+  });
+
   app.get('/v1/stats', async () => {
     const [squadStats] = await db
       .select({

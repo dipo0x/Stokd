@@ -102,7 +102,7 @@ export async function stockExtraRoutes(app: FastifyInstance) {
       .leftJoin(stocks, and(eq(stocks.chainId, MARKET_CHAIN_ID), eq(stocks.address, boostPools.stock)))
       .where(
         and(
-          eq(boostPools.chainId, env.CHAIN_ID),
+          eq(boostPools.chainId, env.SQUAD_CHAIN_ID),
           gt(boostPools.endsAt, new Date()),
           gt(sql`${boostPools.deposited} - ${boostPools.spent} - ${boostPools.withdrawn}`, sql`0`),
           ...(stock ? [eq(boostPools.stock, stock.toLowerCase())] : []),

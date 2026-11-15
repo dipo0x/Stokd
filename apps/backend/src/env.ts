@@ -34,9 +34,14 @@ const schema = z.object({
 
   /** Stokd runs on Base mainnet only. Any other value (an old deploy setting, say) is read as 8453. */
   CHAIN_ID: z.coerce.number().int().default(8453).transform((): 8453 => 8453),
+  /** Chain the Squad and Boost contracts live on: 8453 (Base mainnet) or 84532 (Base Sepolia, for testing squads). */
+  SQUAD_CHAIN_ID: z.coerce.number().int().refine((v) => v === 8453 || v === 84532, 'must be 8453 or 84532').default(8453),
+  /** RPC for SQUAD_CHAIN_ID. */
   RPC_URL: z.string().url().default('https://mainnet.base.org'),
   /** Base mainnet RPC used to read stock prices (Chainlink feeds). */
   MARKET_RPC_URL: z.string().url().default('https://mainnet.base.org'),
+  /** Testnet only: JSON map of stock symbol to the test token standing in for it, e.g. {"NVDAc":"0x..."}. */
+  TESTNET_STOCKS: optionalString,
   SQUAD_ADDRESS: optionalAddress,
   BOOST_ADDRESS: optionalAddress,
   USDC_ADDRESS: optionalAddress,

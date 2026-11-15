@@ -15,7 +15,7 @@ export async function notifyBoostUnlocks(log: Logger) {
     .leftJoin(users, eq(users.address, boostGrants.member))
     .where(
       and(
-        eq(boostGrants.chainId, env.CHAIN_ID),
+        eq(boostGrants.chainId, env.SQUAD_CHAIN_ID),
         eq(boostGrants.status, 'locked'),
         lte(boostGrants.vestsAt, new Date()),
         isNull(boostGrants.unlockNotifiedAt),

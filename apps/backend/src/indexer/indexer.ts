@@ -35,7 +35,7 @@ type IndexedLog = Awaited<ReturnType<typeof fetchLogs>>[number];
 type Push = { key: string; addresses: string[]; message: PushMessage };
 
 const { squads, seats, boostPools, boostGrants } = schema;
-const chainId = env.CHAIN_ID;
+const chainId = env.SQUAD_CHAIN_ID;
 const ts = (seconds: bigint) => new Date(Number(seconds) * 1000);
 const lower = (a: Address) => a.toLowerCase();
 

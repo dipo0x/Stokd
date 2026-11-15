@@ -87,7 +87,7 @@ export async function nearbyRoutes(app: FastifyInstance) {
       .leftJoin(stocks, and(eq(stocks.chainId, MARKET_CHAIN_ID), eq(stocks.address, squads.stock)))
       .where(
         and(
-          eq(squads.chainId, env.CHAIN_ID),
+          eq(squads.chainId, env.SQUAD_CHAIN_ID),
           eq(squads.status, 'open'),
           gt(squads.deadline, new Date()),
           inArray(squads.creator, near.map((n) => n.address)),

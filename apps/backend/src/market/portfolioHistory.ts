@@ -32,7 +32,7 @@ export async function portfolioNow(member: string) {
     )
     .where(
       and(
-        eq(schema.seats.chainId, env.CHAIN_ID),
+        eq(schema.seats.chainId, env.SQUAD_CHAIN_ID),
         eq(schema.seats.member, member),
         eq(schema.seats.refunded, false),
         eq(schema.squads.status, 'filled'),
@@ -72,7 +72,7 @@ export async function snapshotAll(log: { error: (o: object, m: string) => void }
     .selectDistinct({ id: schema.users.id, address: schema.users.address })
     .from(schema.seats)
     .innerJoin(schema.users, eq(schema.users.address, schema.seats.member))
-    .where(and(eq(schema.seats.chainId, env.CHAIN_ID), eq(schema.seats.refunded, false)));
+    .where(and(eq(schema.seats.chainId, env.SQUAD_CHAIN_ID), eq(schema.seats.refunded, false)));
   for (const u of people) {
     try {
       const now = await portfolioNow(u.address);

@@ -73,7 +73,7 @@ export async function paymasterRoutes(app: FastifyInstance) {
     const { id, method, params } = parsed.data;
 
     if (!METHODS.has(method)) return rpcError(id, -32601, `Method ${method} not supported`);
-    if (Number(params[2]) !== env.CHAIN_ID) return rpcError(id, -32602, 'Wrong chain');
+    if (Number(params[2]) !== env.SQUAD_CHAIN_ID) return rpcError(id, -32602, 'Wrong chain');
 
     const calls = decodeCalls(params[0].callData as Hex);
     if (!calls || calls.length === 0) return rpcError(id, -32602, 'Unrecognised account call data');

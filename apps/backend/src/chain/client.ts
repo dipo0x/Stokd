@@ -1,10 +1,10 @@
 import { createPublicClient, http } from 'viem';
-import { base } from 'viem/chains';
+import { base, baseSepolia } from 'viem/chains';
 
 import { env } from '../env.js';
 
-/** Base mainnet. Stokd has no testnet mode. */
-export const chain = base;
+/** The chain the squad contracts are on: Base mainnet, or Base Sepolia while squads are being tested. */
+export const chain = env.SQUAD_CHAIN_ID === 84532 ? baseSepolia : base;
 
 export const publicClient = createPublicClient({
   chain,
