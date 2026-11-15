@@ -1,10 +1,7 @@
 /**
- * DRAFT event + function ABIs for the Squad and Boost contracts.
- *
- * These are written from the PRD's function tables, not from compiled contracts.
- * When the Foundry project lands, replace this file with the real ABIs from
- * `out/Squad.sol/Squad.json` and `out/Boost.sol/Boost.json` (or a shared package),
- * then fix whatever the indexer handlers no longer type-check against.
+ * Event and function ABIs for the Squad and Boost contracts, written to match contracts/src
+ * (contracts/src/Squad.sol and Boost.sol). If a signature there changes, change it here too. The
+ * indexer reads the events; the paymaster and the app build calls from the functions.
  */
 import { parseAbi } from 'viem';
 
@@ -19,7 +16,10 @@ export const squadAbi = parseAbi([
   'function createSquad(address stock, uint8 seats, uint256 seatPrice, uint64 deadline, address gate) returns (uint256)',
   'function takeSeat(uint256 squadId)',
   'function coverSeat(uint256 squadId, address member)',
+  'function fill(uint256 squadId, bytes swapData, uint256 minStockOut, uint256 poolId, bytes boostSwapData, uint256 boostMinOut)',
   'function refund(uint256 squadId)',
+  'function claimOwed(address token)',
+  'function sharesOf(uint256 squadId, address member) view returns (uint256)',
 ]);
 
 export const boostAbi = parseAbi([
@@ -31,8 +31,11 @@ export const boostAbi = parseAbi([
   'event BoostRedistributed(uint256 indexed poolId, uint256 indexed squadId, address indexed member, uint256 stockAmount)',
   'event PoolWithdrawn(uint256 indexed poolId, uint256 amount)',
   // functions the paymaster will sponsor
+  'function fundPool(address stock, uint256 amount, uint16 rateBps, uint256 capPerBuyer, address gate, uint64 endsAt) returns (uint256)',
   'function vest(uint256 poolId, uint256 squadId)',
-  'function forfeit(uint256 poolId, uint256 squadId)',
+  'function forfeit(uint256 poolId, uint256 squadId, address member)',
+  'function withdrawUnspent(uint256 poolId)',
+  'function claimOwed(address token)',
 ]);
 
 export const erc20Abi = parseAbi(['function approve(address spender, uint256 amount) returns (bool)']);
