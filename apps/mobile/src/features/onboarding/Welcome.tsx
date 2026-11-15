@@ -56,7 +56,7 @@ export function Welcome({ active, onContinue, onSignIn, signingIn, error, signIn
           <PrimaryButton
             compact
             layout="center"
-            label="Continue with passkey"
+            label="Continue with email"
             onPress={onContinue}
             leading={
               <View style={styles.keyDisc}>
@@ -77,7 +77,9 @@ export function Welcome({ active, onContinue, onSignIn, signingIn, error, signIn
             {signingIn && <ActivityIndicator size="small" color={colors.subtle} />}
             <Text style={styles.secondary}>{signingIn ? 'Signing in' : (signInLabel ?? 'I already have an account')}</Text>
           </Pressable>
-          <Text style={styles.legal}>Not investment advice. By continuing you agree to the Terms and Risk Disclosure.</Text>
+          {!signInLabel && (
+            <Text style={styles.hint}>Coinbase may open twice the first time: once to connect, once to confirm. After that, just Face ID.</Text>
+          )}
         </Animated.View>
       </View>
     </View>
@@ -113,6 +115,14 @@ const styles = StyleSheet.create({
     backgroundImage: 'linear-gradient(180deg, #2A2724, #121110)',
     boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.12)',
   },
+  hint: {
+    fontFamily: fonts.medium,
+    fontSize: 13,
+    lineHeight: 13 * 1.4,
+    textAlign: 'center',
+    color: colors.subtle,
+    paddingHorizontal: 12,
+  },
   signIn: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   error: {
     fontFamily: fonts.semibold,
@@ -125,11 +135,5 @@ const styles = StyleSheet.create({
     fontSize: 16,
     letterSpacing: tracking(-0.5, 16),
     color: colors.subtle,
-  },
-  legal: {
-    fontFamily: fonts.medium,
-    fontSize: 12.5,
-    color: colors.mute,
-    textAlign: 'center',
   },
 });

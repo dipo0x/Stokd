@@ -21,20 +21,22 @@ export default function TabsLayout() {
     <NativeTabs tintColor={colors.fg} minimizeBehavior="onScrollDown">
       <NativeTabs.Trigger name="home">
         <NativeTabs.Trigger.Icon sf={{ default: 'house', selected: 'house.fill' }} />
-        <NativeTabs.Trigger.Label>Home</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label hidden>Home</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="squads">
+        <NativeTabs.Trigger.Icon sf={{ default: 'person.2', selected: 'person.2.fill' }} />
+        <NativeTabs.Trigger.Label hidden>Squads</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="stocks">
         <NativeTabs.Trigger.Icon sf={{ default: 'chart.line.uptrend.xyaxis', selected: 'chart.line.uptrend.xyaxis' }} />
-        <NativeTabs.Trigger.Label>Stocks</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label hidden>Stocks</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="portfolio">
         <NativeTabs.Trigger.Icon sf={{ default: 'chart.pie', selected: 'chart.pie.fill' }} />
-        <NativeTabs.Trigger.Label>Portfolio</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label hidden>Portfolio</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="ranks">
-        <NativeTabs.Trigger.Icon sf={{ default: 'trophy', selected: 'trophy.fill' }} />
-        <NativeTabs.Trigger.Label>Ranks</NativeTabs.Trigger.Label>
-      </NativeTabs.Trigger>
+      {/* Search lives inside Markets now; the route stays for deep links. */}
+      <NativeTabs.Trigger name="find" hidden />
     </NativeTabs>
   );
 }

@@ -2,11 +2,13 @@ import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated, { useAnimatedStyle } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GlassIconButton } from '@/components/GlassIconButton';
+import { Icon } from '@/components/Icon';
 import { Person } from '@/features/avatars/Person';
+import { BoostedStocks } from '@/features/boost/BoostedStocks';
 import { useStocks } from '@/features/stocks/useStocks';
 import { ApiError, signOut } from '@/lib/api';
 import { useQuery } from '@/lib/cache';
@@ -39,6 +41,7 @@ export function HomeScreen() {
   const balance = useQuery(queries.balance());
   const portfolio = useQuery(user?.handle ? queries.portfolio(user.handle) : null);
   const open = useQuery(queries.openSquads());
+  const boosts = useQuery(queries.boosts());
   const squads = open.data ?? (open.error ? [] : null);
   const [refreshing, setRefreshing] = useState(false);
   const [tab, setTab] = useState<Tab>('Stocks');
@@ -55,7 +58,7 @@ export function HomeScreen() {
 
   const refresh = async () => {
     setRefreshing(true);
-    await Promise.all([me.refresh(), balance.refresh(), portfolio.refresh(), open.refresh(), loadStocks()]);
+    await Promise.all([me.refresh(), balance.refresh(), portfolio.refresh(), open.refresh(), boosts.refresh(), loadStocks()]);
     setRefreshing(false);
   };
 
@@ -104,23 +107,37 @@ export function HomeScreen() {
                 ${whole}
                 <Text style={styles.cents}>.{cents}</Text>
               </Text>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                  router.push('/add-money');
-                }}
-                style={({ pressed }) => [styles.addMoney, pressed && { opacity: 0.88 }]}
-              >
-                <Text style={styles.addMoneyText}>Add money</Text>
-              </Pressable>
+              <View style={styles.actions}>
+                <Pressable accessibilityRole="button" accessibilityLabel="Add money" onPress={() => router.push('/add-money')} style={({ pressed }) => [styles.action, pressed && { opacity: 0.6 }]}>
+                  <MoneyIn />
+                </Pressable>
+                <View style={styles.actionRule} />
+                <Pressable accessibilityRole="button" accessibilityLabel="Receive" onPress={() => router.push('/add-money/receive')} style={({ pressed }) => [styles.action, pressed && { opacity: 0.6 }]}>
+                  <Icon name="qr" size={19} color={colors.fg} strokeWidth={2} />
+                </Pressable>
+              </View>
             </View>
 
             <View style={styles.breakdown}>
-              <Text style={styles.pillText}>{dollars(cash)} cash</Text>
-              <Text style={styles.dotSep}>·</Text>
-              <Text style={styles.pillText}>{dollars(invested)} in stocks</Text>
+              <Pressable onPress={() => router.push('/add-money')} style={styles.chip}>
+                <Icon name="wallet" size={15} color={colors.goldSoft} strokeWidth={1.9} />
+                <Text style={styles.pillText}>{dollars(cash)}</Text>
+              </Pressable>
+              <Pressable onPress={() => router.push('/portfolio')} style={styles.chip}>
+                <Icon name="chart" size={15} color={colors.up} strokeWidth={1.9} />
+                <Text style={styles.pillText}>{dollars(invested)}</Text>
+              </Pressable>
               {perf?.dayChangePct != null && <Change pct={perf.dayChangePct} suffix="today" size={13} />}
+            </View>
+            {cash + invested > 0n && (
+              <View style={styles.split}>
+                <View style={[styles.splitCash, { flex: Number(cash) || 0 }]} />
+                <View style={[styles.splitStocks, { flex: Number(invested) || 0 }]} />
+              </View>
+            )}
+            <View style={styles.shortcuts}>
+              <Pressable accessibilityRole="button" hitSlop={8} onPress={() => router.push('/squads')} style={styles.shortcut}><Icon name="users" size={16} color={colors.mute} strokeWidth={1.9} /><Text style={styles.shortcutText}>Squads</Text></Pressable>
+              <Pressable accessibilityRole="button" hitSlop={8} onPress={() => router.push('/ranks')} style={styles.shortcut}><Icon name="trophy" size={16} color={colors.mute} strokeWidth={1.9} /><Text style={styles.shortcutText}>Ranks</Text></Pressable>
             </View>
           </View>
         </Reveal>
@@ -129,7 +146,14 @@ export function HomeScreen() {
           <View style={styles.sectionHead}>
             <View>
               <Text style={styles.h2}>Hot stocks</Text>
-              <Text style={styles.sub}>{market.open ? 'Biggest moves in the last 24 hours' : `Biggest moves · ${market.label}`}</Text>
+              {market.open ? (
+                <Text style={styles.sub}>Biggest moves in the last 24 hours</Text>
+              ) : (
+                <View style={styles.marketPill}>
+                  <Icon name="moon" size={13} color={colors.goldSoft} strokeWidth={2} />
+                  <Text style={styles.marketText}>{market.detail.split('.')[0]}</Text>
+                </View>
+              )}
             </View>
           </View>
           {hot.length > 0 ? (
@@ -159,6 +183,10 @@ export function HomeScreen() {
               </Marquee>
             </View>
           )}
+        </Reveal>
+
+        <Reveal delay={0.2}>
+          <BoostedStocks pools={boosts.data?.pools ?? []} />
         </Reveal>
 
         <Reveal delay={0.24}>
@@ -220,6 +248,24 @@ export function HomeScreen() {
   );
 }
 
+/** A gold coin that keeps dropping into a tray: money coming in. */
+function MoneyIn() {
+  const t = useSharedValue(0);
+  useEffect(() => {
+    t.value = withRepeat(withTiming(1, { duration: 1700, easing: Easing.in(Easing.quad) }), -1);
+  }, [t]);
+  const coin = useAnimatedStyle(() => ({
+    opacity: t.value < 0.15 ? t.value / 0.15 : t.value > 0.85 ? (1 - t.value) / 0.15 : 1,
+    transform: [{ translateY: -9 + t.value * 12 }],
+  }));
+  return (
+    <View style={{ width: 22, height: 22, alignItems: 'center', justifyContent: 'flex-end' }}>
+      <Animated.View style={[{ position: 'absolute', top: 2, width: 7, height: 7, borderRadius: 4, backgroundColor: colors.goldSoft }, coin]} />
+      <Icon name="tray" size={22} color={colors.fg} strokeWidth={1.9} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   tint: {
@@ -238,16 +284,20 @@ const styles = StyleSheet.create({
   balanceRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   amount: { flexShrink: 1, fontFamily: fonts.extrabold, fontSize: 38, letterSpacing: tracking(-4, 38), color: '#FFFFFF' },
   cents: { fontFamily: fonts.bold, fontSize: 22, letterSpacing: tracking(-2, 22), color: colors.mute },
-  addMoney: {
-    height: 38,
-    paddingHorizontal: 16,
-    borderRadius: 19,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundImage: 'linear-gradient(180deg, #FFFFFF, #E4E0D6)',
-  },
-  addMoneyText: { fontFamily: fonts.bold, fontSize: 14, color: colors.ink },
-  breakdown: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
+  shortcuts: { marginTop: 14, flexDirection: 'row', gap: 22 },
+  shortcut: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  shortcutText: { fontFamily: fonts.semibold, fontSize: 14, color: colors.subtle },
+  breakdown: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  actions: { height: 40, flexDirection: 'row', alignItems: 'center', borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.1)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.16)' },
+  actionRule: { width: StyleSheet.hairlineWidth, height: 18, backgroundColor: 'rgba(255,255,255,0.22)' },
+  action: { width: 48, height: 40, alignItems: 'center', justifyContent: 'center' },
+  chip: { height: 32, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 7, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.08)' },
+  split: { marginTop: 14, height: 5, flexDirection: 'row', gap: 3, borderRadius: 3, overflow: 'hidden' },
+  splitCash: { backgroundColor: colors.goldSoft, borderRadius: 3 },
+  splitStocks: { backgroundColor: colors.up, borderRadius: 3 },
+  splitEmpty: { flex: 1, borderRadius: 3, borderWidth: 1, borderStyle: 'dashed', borderColor: 'rgba(255,255,255,0.18)' },
+  marketPill: { marginTop: 6, alignSelf: 'flex-start', height: 28, paddingHorizontal: 11, flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.08)' },
+  marketText: { fontFamily: fonts.semibold, fontSize: 12.5, color: colors.subtle },
   pillText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.subtle },
   dotSep: { fontFamily: fonts.bold, fontSize: 13, color: colors.dim },
 

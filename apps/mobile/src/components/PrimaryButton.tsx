@@ -59,8 +59,8 @@ export function PrimaryButton({
 const styles = StyleSheet.create({
   button: {
     alignSelf: 'stretch',
-    height: 58,
-    borderRadius: 29,
+    height: 50,
+    borderRadius: 25,
     paddingHorizontal: 26,
     flexDirection: 'row',
     alignItems: 'center',
@@ -76,7 +76,7 @@ const styles = StyleSheet.create({
   slot: { width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
   label: {
     fontFamily: fonts.bold,
-    fontSize: 17,
+    fontSize: 15.5,
     letterSpacing: tracking(-0.5, 17),
     color: colors.ink,
   },

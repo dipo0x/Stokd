@@ -4,7 +4,7 @@ import { loadWatchlist, saveWatchlist } from '@/features/home/watchlist';
 import { useQuery } from '@/lib/cache';
 import { queries } from '@/lib/queries';
 
-export const FILTERS = ['All', 'Gainers', 'Losers', 'Most stacked', 'Watchlist'] as const;
+export const FILTERS = ['All', 'Gainers', 'Losers', 'Watchlist', 'Most stacked'] as const;
 export type StockFilter = (typeof FILTERS)[number];
 
 /** The stock list with the user's watchlist and the filter chips applied. */

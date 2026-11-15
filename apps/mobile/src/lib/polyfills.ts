@@ -5,5 +5,6 @@ import { getRandomValues, randomUUID } from 'expo-crypto';
 
 const g = globalThis as { crypto?: Partial<Crypto> };
 g.crypto ??= {};
+// Some libraries (noble) read this once on load, so fill the same object in place.
 g.crypto.getRandomValues ??= getRandomValues as Crypto['getRandomValues'];
 g.crypto.randomUUID ??= randomUUID as Crypto['randomUUID'];

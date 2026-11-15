@@ -38,6 +38,7 @@ const DAY = 86_400;
 export function AlertsSheet({
   visible,
   ticker,
+  icon,
   address,
   price,
   alerts,
@@ -46,6 +47,7 @@ export function AlertsSheet({
 }: {
   visible: boolean;
   ticker: string;
+  icon?: string | null;
   address: string;
   /** Latest NAV per token. */
   price: number | null;
@@ -203,7 +205,7 @@ export function AlertsSheet({
           </Pressable>
 
           <View style={styles.head}>
-            <TickerBadge ticker={ticker} size={38} />
+            <TickerBadge ticker={ticker} size={38} icon={icon} />
             <Text style={styles.title}>Price alert</Text>
             <View style={{ flex: 1 }} />
             <Text style={styles.now}>{price != null ? `Now ${usd(price)}` : 'No live price'}</Text>

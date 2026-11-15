@@ -621,3 +621,87 @@ export type LiveSeries = { dex: string | null; points: ChartPoint[] | null; pric
 
 /** Last ~2 hours of minute prices on Base, ending with the newest pool price. Null points: no market. */
 export const fetchLive = (address: string, signal?: AbortSignal) => request<LiveSeries>(`/v1/stocks/${address}/live`, { signal, timeoutMs: 10_000 });
+
+// ------------------------------------------------------------------ boosts
+
+export type BoostPool = {
+  poolId: string;
+  stock: { address: string; symbol: string | null; name: string | null; icon: string | null };
+  sponsor: string;
+  /** Bonus as basis points of each seat: 200 = 2%. */
+  rateBps: number;
+  /** Most bonus one person can earn from this pool, in USDC base units. */
+  capPerBuyer: string;
+  /** Set when only holders of this token qualify. */
+  gate: string | null;
+  endsAt: string;
+  /** USDC base units still in the pool. */
+  remaining: string;
+  vestDays: number;
+};
+
+export type BoostGrant = {
+  poolId: string;
+  squadId: string;
+  stock: string;
+  symbol: string | null;
+  decimals: number | null;
+  icon: string | null;
+  sponsor: string;
+  /** Bonus stock in the token's base units. */
+  stockAmount: string;
+  usdcSpent: string;
+  vestsAt: string;
+  status: 'locked' | 'vested' | 'forfeited';
+};
+
+/** Boost pools a squad can claim right now, optionally for one stock. Empty until a sponsor funds one. */
+export function fetchBoosts(stock?: string, opts: ReadOptions = {}) {
+  return request<{ pools: BoostPool[] }>(`/v1/boosts${stock ? `?stock=${stock}` : ''}`, { ...opts, timeoutMs: 15_000 });
+}
+
+export function fetchWalletBoosts(address: string, opts: ReadOptions = {}) {
+  return request<{ boosts: BoostGrant[] }>(`/v1/wallets/${address}/boosts`, { ...opts, timeoutMs: 15_000 });
+}
+
+/** Whether bank transfer and card top-ups are switched on for this build of the server. */
+export async function fetchOnrampReady() {
+  const { ready } = await request<{ ready: boolean }>('/v1/onramp/status');
+  return ready;
+}
+
+/** A signed checkout link that sends USDC on Base to the signed-in wallet. */
+export async function fetchOnrampUrl(method: 'bank' | 'card') {
+  const { url } = await request<{ url: string }>(`/v1/onramp/url?method=${method}`);
+  return url;
+}
+
+// ------------------------------------------------------------------ nearby
+
+export type NearbyPerson = {
+  handle: string;
+  avatar: string | null;
+  /** Rounded to 100 m; positions are snapped to a coarse grid server-side. */
+  meters: number;
+  squad: { id: string; stock: string; seatsLeft: number; seatPrice: string } | null;
+};
+
+export const fetchNearby = (lat: number, lng: number, signal?: AbortSignal) =>
+  request<{ people: NearbyPerson[] }>(`/v1/nearby?lat=${lat}&lng=${lng}&radiusKm=25`, { signal }).then((r) => r.people);
+
+export const shareNearby = (lat: number, lng: number) => request<{ visible: boolean }>('/v1/me/nearby', { method: 'PUT', body: { lat, lng } });
+
+export const hideNearby = () => request('/v1/me/nearby', { method: 'DELETE' });
+
+export type AppConfig = {
+  squadChainId: number;
+  testnet: boolean;
+  squad: string | null;
+  boost: string | null;
+  usdc: string | null;
+  /** Testnet only: the stand-in token for each stock symbol. */
+  testStocks: Record<string, string> | null;
+};
+
+/** Where the squad contracts are: chain, addresses, and (on a testnet) the test tokens. */
+export const fetchConfig = () => request<AppConfig>('/v1/config');

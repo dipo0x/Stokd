@@ -1,10 +1,10 @@
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { FlatList, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { GlassIconButton } from '@/components/GlassIconButton';
+import { Icon } from '@/components/Icon';
 import { StockRow } from '@/features/home/StockCards';
 import { colors, fonts, tracking } from '@/theme';
 
@@ -26,8 +26,12 @@ export function StocksScreen() {
           <Text style={styles.title}>Stocks</Text>
           <Text style={styles.sub}>{stocks ? `${stocks.length} tokenized stocks on Base` : 'Tokenized stocks on Base'}</Text>
         </View>
-        <GlassIconButton icon="search" accessibilityLabel="Search" onPress={() => router.push('/search')} />
       </View>
+
+      <Pressable accessibilityRole="search" onPress={() => router.push('/search')} style={styles.search}>
+        <Icon name="search" size={18} color={colors.mute} strokeWidth={2} />
+        <Text style={styles.searchText}>Search stocks and people</Text>
+      </Pressable>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
         {FILTERS.map((name) => (
@@ -97,15 +101,10 @@ export function StocksScreen() {
 }
 
 const styles = StyleSheet.create({
+  search: { marginHorizontal: 20, marginTop: 14, height: 48, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 24, backgroundColor: 'rgba(255,255,255,0.08)' },
+  searchText: { fontFamily: fonts.medium, fontSize: 15, color: colors.mute },
   root: { flex: 1, backgroundColor: colors.bg },
-  tint: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 380,
-    backgroundImage: 'linear-gradient(180deg, rgba(120,100,80,0.5), rgba(107,91,74,0))',
-  },
+  tint: { display: 'none' },
   head: { marginHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   title: { fontFamily: fonts.extrabold, fontSize: 32, letterSpacing: tracking(-4, 32), color: colors.fg },
   sub: { marginTop: 2, fontFamily: fonts.medium, fontSize: 14, color: colors.mute },

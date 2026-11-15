@@ -1,87 +1,23 @@
 import './polyfills';
 
-import { EIP1193Provider, Wallets } from '@mobile-wallet-protocol/client';
 import { Buffer } from 'buffer';
-import * as Linking from 'expo-linking';
+import { createPublicClient, http, type Chain } from 'viem';
+import { base, baseSepolia } from 'viem/chains';
 
-import { getSignInMessage, getSignInNonce, reportAuthDiag, signOut as endSession, verifySignIn, type Session } from './api';
+import { getSignInMessage, signOut as endSession, verifySignIn, type Session } from './api';
+import { bridge, waitFor } from './privyBridge';
 
-/** Base mainnet. */
-const CHAIN_ID = 8453;
 /** Tokenized stocks and their markets live here, whichever chain the squads run on. */
 const BASE_MAINNET = 8453;
 
-/**
- * Base Account (Coinbase Smart Wallet). The passkey is created and used on keys.coinbase.com in
- * an in-app browser, which hands control back through this app's link. Expo Go's exp:// link is
- * accepted for development; a production build needs a universal link instead.
- */
-const provider = new EIP1193Provider({
-  metadata: { name: 'Stokd', customScheme: Linking.createURL('/'), chainIds: [...new Set([CHAIN_ID, BASE_MAINNET])] },
-  wallet: Wallets.CoinbaseSmartWallet,
-});
+const CHAINS: Record<number, Chain> = { [base.id]: base, [baseSepolia.id]: baseSepolia };
+const RPC: Record<number, string> = { 8453: 'https://mainnet.base.org', 84532: 'https://sepolia.base.org' };
 
-/** True when the person closed the passkey sheet themselves (EIP-1193 code 4001). */
-export const isUserCancel = (err: unknown) => (err as { code?: number })?.code === 4001;
-
-type WalletConnectResult = {
-  accounts?: { address: string; capabilities?: { signInWithEthereum?: { message: string; signature: string } } }[];
+/** True when the person turned the request down themselves. */
+export const isUserCancel = (err: unknown) => {
+  const e = err as { code?: number | string; message?: string };
+  return e?.code === 4001 || e?.code === 'ACTION_REJECTED' || /user rejected|user denied/i.test(e?.message ?? '');
 };
-
-/** A short description of a reply's shape, for diagnostics: keys and lengths, never values. */
-function shapeOf(v: unknown): string {
-  if (Array.isArray(v)) return `array(${v.length})`;
-  if (v && typeof v === 'object') return `object{${Object.keys(v).join(',')}}`;
-  return typeof v;
-}
-
-/**
- * Signs in with the passkey and proves the address to the backend with Sign-In With Ethereum.
- *
- * First choice is ONE trip to the passkey sheet: `wallet_connect` connects and returns the signed
- * message together. If the wallet answers without a signature, or does not support that, it falls back
- * to connect then sign, keeping the connection it already has so the person is not asked to connect
- * twice. Either way it is needed once per device; afterwards the app opens with Face ID.
- */
-export async function signInWithBaseAccount(): Promise<Session> {
-  const nonce = await getSignInNonce();
-  let address: string | undefined;
-  try {
-    const result = (await provider.request({
-      method: 'wallet_connect',
-      params: [{ version: '1', capabilities: { signInWithEthereum: { nonce, chainId: `0x${CHAIN_ID.toString(16)}` } } }],
-    })) as WalletConnectResult;
-    address = result.accounts?.[0]?.address;
-    const siwe = result.accounts?.[0]?.capabilities?.signInWithEthereum;
-    reportAuthDiag('connect_reply', `${shapeOf(result)} siwe=${!!siwe?.signature}`);
-    if (siwe?.message && siwe.signature) {
-      try {
-        return await verifySignIn(siwe.message, siwe.signature);
-      } catch (err) {
-        reportAuthDiag('verify_failed', err instanceof Error ? err.message : String(err));
-        // Fall through: sign a message of our own on the connection that already exists.
-      }
-    }
-  } catch (err) {
-    if (isUserCancel(err)) throw err;
-    const e = err as { code?: number; message?: string };
-    reportAuthDiag('connect_error', `${e.code ?? ''} ${e.message ?? String(err)}`);
-  }
-
-  // Fallback: connect (instant when already connected), then sign the server's own message.
-  const [account] = address ? [address] : ((await provider.request({ method: 'eth_requestAccounts' })) as string[]);
-  const message = await getSignInMessage(account!);
-  const signature = (await provider.request({
-    method: 'personal_sign',
-    params: [`0x${Buffer.from(message, 'utf8').toString('hex')}`, account],
-  })) as string;
-  reportAuthDiag('fallback_signed');
-  return verifySignIn(message, signature);
-}
-
-export async function signOut() {
-  await Promise.all([provider.disconnect().catch(() => {}), endSession()]);
-}
 
 type Call = { to: string; data: string; value?: string };
 
@@ -96,29 +32,79 @@ function builderSuffix(): string | null {
   if (!code) return null;
   const codes = Buffer.from(code, 'utf8');
   const marker = '80218021802180218021802180218021';
-  return `0x${codes.toString('hex')}${codes.length.toString(16).padStart(2, '0')}00${marker}`;
+  return `${codes.toString('hex')}${codes.length.toString(16).padStart(2, '0')}00${marker}`;
+}
+
+/** Emails a one-time code. Step one of signing in. */
+export async function sendEmailCode(email: string) {
+  await waitFor((b) => b.ready, 15_000, 'Starting up');
+  await bridge().sendCode(email.trim());
 }
 
 /**
- * Sends a batch of calls on Base mainnet from the person's Base Account (all or nothing), through
- * the passkey sheet. Resolves with the wallet's call id once they approve; throws on cancel.
+ * Step two: the code signs the person in to their in-app wallet (created the first time), then the
+ * wallet signs the server's sign-in message so the backend knows which address is theirs. Nothing
+ * here opens another app. Needed once per device; afterwards the app opens with Face ID.
  */
-export async function sendBaseCalls(calls: Call[]): Promise<string> {
-  const [from] = (await provider.request({ method: 'eth_accounts' })) as string[];
-  await provider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: hex(BASE_MAINNET) }] }).catch(() => {});
+export async function signInWithEmailCode(email: string, code: string): Promise<Session> {
+  await waitFor((b) => b.ready, 15_000, 'Starting up');
+  await bridge().loginWithCode(email.trim(), code.trim());
+
+  // The wallet is made at sign-up; if it isn't there a moment later, ask for one.
+  let asked = false;
+  const wallet = await waitFor(
+    (b) => {
+      if (b.wallets[0]) return b.wallets[0];
+      if (!asked) {
+        asked = true;
+        void b.createWallet().catch(() => {});
+      }
+      return null;
+    },
+    30_000,
+    'Creating your wallet',
+  );
+
+  const provider = await wallet.getProvider();
+  const message = await getSignInMessage(wallet.address);
+  const signature = (await provider.request({ method: 'personal_sign', params: [message, wallet.address] })) as string;
+  return verifySignIn(message, signature);
+}
+
+/** The in-app wallet's address, once it is ready. */
+export async function walletAddress(): Promise<string> {
+  const wallet = await waitFor((b) => b.ready && b.signedIn && b.wallets[0], 20_000, 'Opening your wallet');
+  return wallet.address;
+}
+
+export async function signOut() {
+  await Promise.all([bridge().logout().catch(() => {}), endSession()]);
+}
+
+/**
+ * Sends calls one after another from the person's in-app wallet on `chainId`, waiting for each to
+ * land before the next (a swap needs its approval mined first). Resolves with the last transaction
+ * hash; throws if the person declines or a call fails.
+ */
+export async function sendBaseCalls(calls: Call[], chainId: number = BASE_MAINNET): Promise<string> {
+  const chain = CHAINS[chainId];
+  if (!chain) throw new Error('Unsupported network');
+  const wallet = await waitFor((b) => b.ready && b.signedIn && b.wallets[0], 20_000, 'Opening your wallet');
+  const provider = await wallet.getProvider();
+  await provider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: hex(chainId) }] });
+
+  const client = createPublicClient({ chain, transport: http(RPC[chainId]) });
   const suffix = builderSuffix();
-  const result = (await provider.request({
-    method: 'wallet_sendCalls',
-    params: [
-      {
-        version: '2.0.0',
-        chainId: hex(BASE_MAINNET),
-        from,
-        atomicRequired: true,
-        calls: calls.map((c) => ({ to: c.to, data: c.data, value: hex(c.value ?? '0') })),
-        ...(suffix && { capabilities: { dataSuffix: { value: suffix, optional: true } } }),
-      },
-    ],
-  })) as string | { id: string };
-  return typeof result === 'string' ? result : result.id;
+  let last = '';
+  for (let i = 0; i < calls.length; i++) {
+    const c = calls[i]!;
+    const data = suffix && i === calls.length - 1 ? `${c.data}${suffix}` : c.data;
+    last = (await provider.request({
+      method: 'eth_sendTransaction',
+      params: [{ from: wallet.address, to: c.to, data, value: hex(c.value ?? '0'), chainId: hex(chainId) }],
+    })) as string;
+    const receipt = await client.waitForTransactionReceipt({ hash: last as `0x${string}`, timeout: 90_000 });
+    if (receipt.status !== 'success') throw new Error('The transaction failed on the network. Nothing was spent beyond gas.');
+  }
+  return last;
 }

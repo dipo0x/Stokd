@@ -3,11 +3,12 @@ import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Share, StyleSheet, Text, View } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
+import Animated, { type SharedValue, Easing, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import QR from 'qrcode';
 import Svg, { Circle, Rect } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { DragSheet } from '@/components/DragSheet';
 import { GlassIconButton } from '@/components/GlassIconButton';
 import { Icon } from '@/components/Icon';
 import { Person } from '@/features/avatars/Person';
@@ -71,6 +72,17 @@ function Pulse({ color }: { color: string }) {
   return <Animated.View style={[{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }, style]} />;
 }
 
+/** Empty space that opens up as the sheet is pulled to full screen, so the content spreads out to fill it. */
+function Spread({ expand, by }: { expand: SharedValue<number>; by: number }) {
+  const style = useAnimatedStyle(() => ({ height: expand.value * by }));
+  return <Animated.View style={style} />;
+}
+
+/** The QR grows a little at full screen. */
+function useQrScale(expand: SharedValue<number>) {
+  return useAnimatedStyle(() => ({ transform: [{ scale: 1 + expand.value * 0.22 }], marginVertical: expand.value * 22 }));
+}
+
 const QR_SIZE = 188;
 const HOLE = 46;
 
@@ -112,14 +124,22 @@ export function ReceiveUsdc() {
   const network = 'Base';
 
   return (
-    <View style={styles.root}>
-      <Pressable accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={() => router.back()} />
-      <View style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>
+    <DragSheet
+      footer={() => (
+        <View style={[styles.footer, { paddingBottom: insets.bottom + 16 }]}>
+        <Pressable accessibilityRole="button" onPress={copy} style={({ pressed }) => [styles.copy, pressed && { opacity: 0.88 }]}>
+            <Icon name={copied ? 'check' : 'copy'} size={19} color={INK} />
+            <Text style={styles.copyText}>{copied ? 'Copied' : 'Copy address'}</Text>
+          </Pressable>
+        </View>
+      )}
+    >
+      {({ close, expand, extra }) => (
+      <View style={styles.sheet}>
         <View pointerEvents="none" style={styles.glow} />
-        <View style={styles.grab} />
 
         <View style={styles.head}>
-          <GlassIconButton icon="chevronLeft" size={42} accessibilityLabel="Back" onPress={() => router.back()} />
+          <GlassIconButton icon="chevronLeft" size={42} accessibilityLabel="Back" onPress={close} />
           <View style={{ alignItems: 'center' }}>
             <Text style={styles.title}>Deposit USDC</Text>
             <View style={styles.netPill}>
@@ -130,6 +150,8 @@ export function ReceiveUsdc() {
           <GlassIconButton icon="share" size={42} accessibilityLabel="Share address" onPress={() => address && Share.share({ message: address })} />
         </View>
 
+        <Spread expand={expand} by={extra * 0.16} />
+        <Animated.View style={useQrScale(expand)}>
         <View style={styles.qrCard}>
           {address ? (
             <View style={{ width: QR_SIZE, height: QR_SIZE }}>
@@ -142,7 +164,10 @@ export function ReceiveUsdc() {
             <View style={{ width: QR_SIZE, height: QR_SIZE }} />
           )}
         </View>
+        </Animated.View>
+        <Spread expand={expand} by={extra * 0.1} />
         {me?.handle && <Text style={styles.handle}>@{me.handle}</Text>}
+        <Spread expand={expand} by={extra * 0.1} />
 
         <Pressable onPress={copy} style={styles.addressCard}>
           <View style={{ flex: 1 }}>
@@ -154,6 +179,7 @@ export function ReceiveUsdc() {
           <Icon name={copied ? 'check' : 'copy'} size={20} color={copied ? colors.up : colors.mute} />
         </Pressable>
 
+        <Spread expand={expand} by={extra * 0.12} />
         {received ? (
           <View style={[styles.status, styles.statusOk]}>
             <Icon name="check" size={16} color={colors.up} />
@@ -166,36 +192,26 @@ export function ReceiveUsdc() {
           </View>
         )}
 
+        <Spread expand={expand} by={extra * 0.12} />
         <Text style={styles.note}>
           Only send <Text style={styles.strong}>USDC on {network}</Text>.{' '}
           Other networks can’t be recovered.
         </Text>
 
-        <Pressable accessibilityRole="button" onPress={copy} style={({ pressed }) => [styles.copy, pressed && { opacity: 0.88 }]}>
-          <Icon name={copied ? 'check' : 'copy'} size={19} color={INK} />
-          <Text style={styles.copyText}>{copied ? 'Copied' : 'Copy address'}</Text>
-        </Pressable>
       </View>
-    </View>
+      )}
+    </DragSheet>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.6)' },
   sheet: {
-    overflow: 'hidden',
     paddingHorizontal: 20,
-    paddingTop: 10,
     alignItems: 'center',
-    borderTopLeftRadius: 34,
-    borderTopRightRadius: 34,
-    backgroundColor: '#0B0B0A',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.14)',
   },
-  glow: { position: 'absolute', top: 0, left: 0, right: 0, height: 300, backgroundImage: 'linear-gradient(180deg, rgba(47,213,116,0.16), rgba(47,213,116,0))' },
-  grab: { width: 40, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.22)' },
-  head: { marginTop: 14, width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  glow: { position: 'absolute', top: -160, left: -20, right: -20, height: 460, backgroundImage: 'linear-gradient(180deg, rgba(47,213,116,0.16), rgba(47,213,116,0))' },
+  head: { marginTop: 4, width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   circle: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.08)' },
   title: { fontFamily: fonts.bold, fontSize: 17, color: colors.fg },
   netPill: { marginTop: 4, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.08)' },
@@ -218,6 +234,7 @@ const styles = StyleSheet.create({
   statusText: { fontFamily: fonts.semibold, fontSize: 13.5, color: colors.subtle },
   note: { marginTop: 12, textAlign: 'center', fontFamily: fonts.medium, fontSize: 13.5, color: colors.mute },
   strong: { fontFamily: fonts.bold, color: '#FFFFFF' },
+  footer: { paddingHorizontal: 20 },
   copy: { marginTop: 16, width: '100%', height: 54, borderRadius: 27, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: '#FFFFFF' },
   copyText: { fontFamily: fonts.bold, fontSize: 16.5, color: INK },
 });

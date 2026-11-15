@@ -37,6 +37,12 @@
         }
       ],
       "expo-font",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Stokd uses your location to show squads and people near you. Only a rough area is ever shared, and only if you turn Nearby on."
+        }
+      ],
       "expo-web-browser",
       [
         "expo-sensors",
@@ -55,7 +61,9 @@
         {
           "photosPermission": "Stokd uses your photos so you can pick a background for the cards you share."
         }
-      ]
+      ],
+      "expo-secure-store",
+      "react-native-quick-crypto"
     ],
     "experiments": {
       "typedRoutes": true

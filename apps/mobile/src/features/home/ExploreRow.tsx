@@ -1,3 +1,4 @@
+import { useStockIcons } from '@/features/stocks/useStockIcons';
 import * as Haptics from 'expo-haptics';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -9,6 +10,7 @@ import { paletteFor, TickerBadge } from './TickerBadge';
 
 export function ExploreRow({ squad, onPress }: { squad: OpenSquad; onPress: () => void }) {
   const ticker = tickerOf(squad);
+  const iconOf = useStockIcons();
   const p = paletteFor(ticker);
   return (
     <Pressable
@@ -24,7 +26,7 @@ export function ExploreRow({ squad, onPress }: { squad: OpenSquad; onPress: () =
         pressed && styles.pressed,
       ]}
     >
-      <TickerBadge ticker={ticker} size={44} />
+      <TickerBadge ticker={ticker} size={44} icon={iconOf(squad.stock.address)} />
       <View style={styles.middle}>
         <Text style={styles.title} numberOfLines={1}>
           {ticker}c squad

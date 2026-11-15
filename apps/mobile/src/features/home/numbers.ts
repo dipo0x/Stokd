@@ -45,10 +45,53 @@ export function marketStatus(now = new Date()): MarketStatus {
   if (weekday && minutes >= open && minutes < close) {
     return { open: true, label: 'US market open', detail: `Closes in ${span(close - minutes)}` };
   }
-  const nextDay = day === 'Fri' && minutes >= close ? 'Mon' : day === 'Sat' ? 'Mon' : day === 'Sun' ? 'Mon' : weekday && minutes >= close ? 'tomorrow' : 'today';
   return {
     open: false,
     label: 'US market closed',
-    detail: `Opens ${nextDay} 9:30 ET. Prices show the last NAV`,
+    detail: `Opens ${nextOpenLabel(now)}. Prices show the last NAV`,
   };
+}
+
+const NY = 'America/New_York';
+const nyParts = (d: Date) => {
+  const p = new Intl.DateTimeFormat('en-US', { timeZone: NY, year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', hour12: false, weekday: 'short' }).formatToParts(d);
+  const g = (t: string) => p.find((x) => x.type === t)?.value ?? '';
+  return { y: Number(g('year')), m: Number(g('month')), d: Number(g('day')), h: Number(g('hour')) % 24, min: Number(g('minute')), wd: g('weekday') };
+};
+
+/** The moment New York's clock next reads 9:30 on a weekday. */
+function nextOpenInstant(now: Date): Date {
+  for (let k = 0; k < 8; k++) {
+    const probe = new Date(now.getTime() + k * 86_400_000);
+    const { y, m, d, wd } = nyParts(probe);
+    if (wd === 'Sat' || wd === 'Sun') continue;
+    // 9:30 New York is 13:30 or 14:30 UTC depending on daylight saving; take the one that reads 9:30.
+    for (const utcHour of [13, 14]) {
+      const t = new Date(Date.UTC(y, m - 1, d, utcHour, 30));
+      const n = nyParts(t);
+      if (n.h === 9 && n.min === 30 && t.getTime() > now.getTime()) return t;
+    }
+  }
+  return now;
+}
+
+/** "tomorrow 2:30 PM WAT": the next open in the person's own time zone, not New York's. */
+function nextOpenLabel(now: Date): string {
+  const t = nextOpenInstant(now);
+  const dayKey = (d: Date) => d.toLocaleDateString('en-CA');
+  const tomorrow = new Date(now.getTime() + 86_400_000);
+  const day =
+    dayKey(t) === dayKey(now) ? 'today' : dayKey(t) === dayKey(tomorrow) ? 'tomorrow' : t.toLocaleDateString('en-US', { weekday: 'long' });
+  const time = t.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  const nameOf = (style: 'short' | 'long') =>
+    new Intl.DateTimeFormat('en-US', { timeZoneName: style }).formatToParts(t).find((x) => x.type === 'timeZoneName')?.value ?? '';
+  let zone = nameOf('short');
+  // Hermes prints Africa's zones as "GMT+1"; spell them the way people there do.
+  const long = nameOf('long');
+  if (/West Africa/i.test(long)) zone = 'WAT';
+  else if (/Central Africa/i.test(long)) zone = 'CAT';
+  else if (/East Africa/i.test(long)) zone = 'EAT';
+  else if (/South Africa/i.test(long)) zone = 'SAST';
+  else if (zone === 'GMT+1' && /^Africa\//.test(Intl.DateTimeFormat().resolvedOptions().timeZone ?? '')) zone = 'WAT';
+  return `${day} ${time} ${zone}`.trim();
 }

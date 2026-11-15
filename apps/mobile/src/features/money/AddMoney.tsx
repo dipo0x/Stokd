@@ -2,12 +2,15 @@ import { BlurView } from 'expo-blur';
 import * as Haptics from 'expo-haptics';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { router } from 'expo-router';
-import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import * as WebBrowser from 'expo-web-browser';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import Animated, { Easing, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GlassIconButton } from '@/components/GlassIconButton';
 import { Icon, type IconName } from '@/components/Icon';
+import { fetchOnrampReady, fetchOnrampUrl } from '@/lib/api';
 import { colors, fonts, tracking } from '@/theme';
 
 type Option = {
@@ -15,14 +18,16 @@ type Option = {
   title: string;
   note: string;
   route: '/add-money/receive' | '/add-money/bank' | '/add-money/card';
+  /** Opens a real checkout when switched on. */
+  checkout?: 'bank' | 'card';
   tint: string;
   soon?: boolean;
 };
 
 const options: Option[] = [
   { icon: 'qr', title: 'Crypto', note: 'USDC on Base, from any wallet', route: '/add-money/receive', tint: '#2FD574' },
-  { icon: 'bank', title: 'Bank transfer', note: 'Naira to USDC in minutes', route: '/add-money/bank', tint: '#7CC4FF', soon: true },
-  { icon: 'card', title: 'Debit card', note: 'Top up in your own currency', route: '/add-money/card', tint: '#FFB04D', soon: true },
+  { icon: 'bank', title: 'Bank transfer', note: 'Naira to USDC in minutes', route: '/add-money/bank', tint: '#7CC4FF', checkout: 'bank' },
+  { icon: 'card', title: 'Debit card', note: 'Top up in your own currency', route: '/add-money/card', tint: '#FFB04D', checkout: 'card' },
 ];
 
 const liquid = isLiquidGlassAvailable();
@@ -48,9 +53,50 @@ function SheetBody({ children, bottom }: { children: ReactNode; bottom: number }
 /** Where cash comes from: a small glass sheet with three choices. */
 export function AddMoney() {
   const insets = useSafeAreaInsets();
+  const { height: screenH } = useWindowDimensions();
+  // 0 = off the bottom of the screen, 1 = in place.
+  const shown = useSharedValue(0);
+  useEffect(() => {
+    shown.value = withSpring(1, { damping: 22, stiffness: 190, mass: 0.9 });
+  }, [shown]);
+  const leave = useCallback(() => router.back(), []);
+  const close = useCallback(() => {
+    shown.value = withTiming(0, { duration: 240, easing: Easing.in(Easing.cubic) }, (done) => {
+      if (done) runOnJS(leave)();
+    });
+  }, [leave, shown]);
+  const sheetStyle = useAnimatedStyle(() => ({ transform: [{ translateY: interpolate(shown.value, [0, 1], [screenH * 0.6, 0]) }], opacity: Math.min(1, shown.value * 2.5) }));
+  const scrimStyle = useAnimatedStyle(() => ({ opacity: shown.value }));
+
+  const [ready, setReady] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  useEffect(() => {
+    fetchOnrampReady().then(setReady).catch(() => setReady(false));
+  }, []);
+
+  const open = async (o: Option) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    // Not switched on yet: the "tell me when" page.
+    if (o.checkout && !ready) return router.push(o.route);
+    if (!o.checkout) return router.push(o.route);
+    setBusy(o.title);
+    try {
+      const url = await fetchOnrampUrl(o.checkout);
+      await WebBrowser.openBrowserAsync(url, { presentationStyle: WebBrowser.WebBrowserPresentationStyle.PAGE_SHEET });
+      close();
+    } catch {
+      Alert.alert('Couldn’t open checkout', 'Check your connection and try again.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
   return (
     <View style={styles.root}>
-      <Pressable accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={() => router.back()} />
+      <Animated.View style={[StyleSheet.absoluteFill, styles.scrim, scrimStyle]}>
+        <Pressable accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={close} />
+      </Animated.View>
+      <Animated.View style={sheetStyle}>
       <SheetBody bottom={insets.bottom + 18}>
         <View style={styles.grab} />
         <View style={styles.head}>
@@ -58,7 +104,7 @@ export function AddMoney() {
             <Text style={styles.title}>Add money</Text>
             <Text style={styles.sub}>Cash here is USDC on Base</Text>
           </View>
-          <GlassIconButton icon="close" size={44} accessibilityLabel="Close" onPress={() => router.back()} />
+          <GlassIconButton icon="close" size={44} accessibilityLabel="Close" onPress={close} />
         </View>
 
         <View style={styles.list}>
@@ -66,11 +112,9 @@ export function AddMoney() {
             <Pressable
               key={o.title}
               accessibilityRole="button"
-              onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                router.push(o.route);
-              }}
-              style={({ pressed }) => [styles.row, o.soon && { opacity: 0.62 }, pressed && { backgroundColor: 'rgba(255,255,255,0.12)' }]}
+              disabled={busy != null}
+              onPress={() => open(o)}
+              style={({ pressed }) => [styles.row, o.checkout && !ready && { opacity: 0.62 }, pressed && { backgroundColor: 'rgba(255,255,255,0.12)' }]}
             >
               <View style={[styles.tile, { backgroundColor: `${o.tint}26` }]}>
                 <Icon name={o.icon} size={25} color={o.tint} strokeWidth={1.9} />
@@ -81,17 +125,19 @@ export function AddMoney() {
                   {o.note}
                 </Text>
               </View>
-              {o.soon ? <Text style={styles.soon}>Soon</Text> : <Icon name="chevronRight" size={18} color={colors.mute} />}
+              {busy === o.title ? <ActivityIndicator color={colors.mute} /> : o.checkout && !ready ? <Text style={styles.soon}>Soon</Text> : <Icon name="chevronRight" size={18} color={colors.mute} />}
             </Pressable>
           ))}
         </View>
       </SheetBody>
+      </Animated.View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, justifyContent: 'flex-end', paddingHorizontal: 10, backgroundColor: 'rgba(0,0,0,0.28)' },
+  root: { flex: 1, justifyContent: 'flex-end', paddingHorizontal: 10 },
+  scrim: { backgroundColor: 'rgba(0,0,0,0.38)' },
   sheet: { overflow: 'hidden', paddingHorizontal: 16, paddingTop: 10, borderRadius: 38 },
   sheetFallback: { backgroundColor: 'rgba(24,24,26,0.6)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.16)' },
   grab: { alignSelf: 'center', width: 38, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.3)' },

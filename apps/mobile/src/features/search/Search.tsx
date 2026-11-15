@@ -1,3 +1,4 @@
+import { useStockIcons } from '@/features/stocks/useStockIcons';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -86,6 +87,7 @@ function PersonRow({
 
 function SquadRow({ squad }: { squad: OpenSquad }) {
   const ticker = tickerOf(squad);
+  const iconOf = useStockIcons();
   const p = paletteFor(ticker);
   return (
     <Pressable
@@ -97,7 +99,7 @@ function SquadRow({ squad }: { squad: OpenSquad }) {
         pressed && { opacity: 0.75 },
       ]}
     >
-      <TickerBadge ticker={ticker} size={46} />
+      <TickerBadge ticker={ticker} size={46} icon={iconOf(squad.stock.address)} />
       <View style={styles.rowText}>
         <Text style={styles.rowTitle}>{ticker}c squad</Text>
         <Text style={styles.rowNote}>

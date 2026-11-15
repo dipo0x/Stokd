@@ -157,10 +157,8 @@ export function TradeSheet({ visible, side, onClose, stock, usdc, held, onTraded
   const ink = buy ? colors.ink : '#FFFFFF';
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={busy ? undefined : onClose}>
-      <Pressable style={styles.scrim} onPress={busy ? undefined : onClose} />
-      <View style={[styles.sheet, { paddingBottom: insets.bottom + 14 }]}>
-        <View style={styles.grab} />
+    <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" onRequestClose={busy ? undefined : onClose}>
+      <View style={[styles.sheet, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 14 }]}>
 
         {phase === 'done' && result ? (
           <View style={styles.done}>
@@ -224,21 +222,23 @@ export function TradeSheet({ visible, side, onClose, stock, usdc, held, onTraded
                 ? [...BUY_CHIPS, 'max'].map((c) => {
                     const on = c !== 'max' && text === c;
                     return (
-                      <Liquid
+                      <Pressable
                         key={c}
-                        tint={on ? 'rgba(255,255,255,0.22)' : undefined}
-                        onPress={() => setText(c === 'max' ? (Math.floor(fromUnits(usdc, USDC_DECIMALS) * 100) / 100).toString() : c)}
+                        hitSlop={8}
+                        onPress={() => {
+                          Haptics.selectionAsync();
+                          setText(c === 'max' ? (Math.floor(fromUnits(usdc, USDC_DECIMALS) * 100) / 100).toString() : c);
+                        }}
                         style={styles.chip}
-                        haptic="light"
                       >
                         <Text style={[styles.chipText, on && { color: '#FFFFFF' }]}>{c === 'max' ? 'Max' : `$${c}`}</Text>
-                      </Liquid>
+                      </Pressable>
                     );
                   })
                 : SELL_CHIPS.map((c) => (
-                    <Liquid key={c} tint={pct === c ? 'rgba(255,255,255,0.22)' : undefined} onPress={() => setPct(c)} style={styles.chip}>
+                    <Pressable key={c} hitSlop={8} onPress={() => { Haptics.selectionAsync(); setPct(c); }} style={styles.chip}>
                       <Text style={[styles.chipText, pct === c && { color: '#FFFFFF' }]}>{c === 100 ? 'Max' : `${c}%`}</Text>
-                    </Liquid>
+                    </Pressable>
                   ))}
             </View>
 
@@ -339,38 +339,36 @@ function Stat({ label, value, warn }: { label: string; value: string; warn?: boo
 }
 
 const styles = StyleSheet.create({
-  scrim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.62)' },
-  sheet: { overflow: 'hidden', paddingHorizontal: 20, paddingTop: 10, backgroundColor: '#0E0E10', borderTopLeftRadius: 36, borderTopRightRadius: 36, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.12)', borderBottomWidth: 0 },
+  sheet: { flex: 1, paddingHorizontal: 20, backgroundColor: '#0E0E10' },
   aura: { position: 'absolute', left: 0, right: 0, top: 0, height: 300 },
-  grab: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.25)' },
   head: { marginTop: 16, flexDirection: 'row', alignItems: 'center', gap: 12 },
   kicker: { fontFamily: fonts.bold, fontSize: 11.5, letterSpacing: 1.4, color: colors.mute },
-  title: { marginTop: 1, fontFamily: fonts.extrabold, fontSize: 21, letterSpacing: tracking(-2, 21), color: '#FFFFFF' },
-  amountWrap: { marginTop: 8, alignItems: 'center' },
+  title: { marginTop: 1, fontFamily: fonts.extrabold, fontSize: 18, letterSpacing: tracking(-1.6, 18), color: '#FFFFFF' },
+  amountWrap: { flex: 1, minHeight: 130, justifyContent: 'center', alignItems: 'center' },
   amountRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'center', maxWidth: '100%' },
-  cur: { marginTop: 12, fontFamily: fonts.bold, fontSize: 28, color: colors.mute },
-  big: { fontFamily: fonts.extrabold, fontSize: 68, lineHeight: 78, letterSpacing: tracking(-5, 68), color: '#FFFFFF' },
-  estimate: { marginTop: 2, height: 34, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 14, borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.07)' },
-  estimateText: { fontFamily: fonts.semibold, fontSize: 14.5, color: colors.fg },
-  chips: { marginTop: 14, flexDirection: 'row', gap: 8 },
-  chip: { flex: 1, height: 42, borderRadius: 21 },
-  chipText: { fontFamily: fonts.bold, fontSize: 14.5, color: colors.mute },
+  cur: { marginTop: 8, fontFamily: fonts.bold, fontSize: 22, color: colors.mute },
+  big: { fontFamily: fonts.extrabold, fontSize: 52, lineHeight: 60, letterSpacing: tracking(-4, 52), color: '#FFFFFF' },
+  estimate: { marginTop: 4, height: 28, flexDirection: 'row', alignItems: 'center', gap: 7 },
+  estimateText: { fontFamily: fonts.semibold, fontSize: 13.5, color: colors.fg },
+  chips: { marginTop: 6, flexDirection: 'row', justifyContent: 'space-around' },
+  chip: { paddingVertical: 10, paddingHorizontal: 14 },
+  chipText: { fontFamily: fonts.bold, fontSize: 15, color: colors.mute },
   pad: { marginTop: 4, flexDirection: 'row', flexWrap: 'wrap' },
-  keyCell: { width: '33.33%', height: 54, alignItems: 'center', justifyContent: 'center' },
-  key: { width: 88, height: 50, borderRadius: 25 },
-  keyText: { fontFamily: fonts.bold, fontSize: 28, color: '#FFFFFF' },
+  keyCell: { width: '33.33%', height: 60, alignItems: 'center', justifyContent: 'center' },
+  key: { width: 96, height: 54, borderRadius: 27 },
+  keyText: { fontFamily: fonts.extrabold, fontSize: 26, letterSpacing: 1, color: '#FFFFFF' },
   review: { marginTop: 8, minHeight: 58, justifyContent: 'center' },
-  stats: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.1)' },
+  stats: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8 },
   stat: { flex: 1, alignItems: 'center', gap: 3, paddingHorizontal: 6 },
-  statLabel: { fontFamily: fonts.medium, fontSize: 11.5, color: colors.mute },
-  statValue: { fontFamily: fonts.extrabold, fontSize: 14.5, color: colors.fg },
+  statLabel: { fontFamily: fonts.medium, fontSize: 11, color: colors.mute },
+  statValue: { fontFamily: fonts.bold, fontSize: 13.5, color: colors.fg },
   sep: { width: StyleSheet.hairlineWidth, height: 26, backgroundColor: 'rgba(255,255,255,0.14)' },
-  hint: { textAlign: 'center', fontFamily: fonts.medium, fontSize: 13.5, lineHeight: 13.5 * 1.4, color: colors.mute },
-  cta: { marginTop: 10, height: 60, borderRadius: 30 },
-  ctaText: { fontFamily: fonts.extrabold, fontSize: 17.5 },
+  hint: { textAlign: 'center', fontFamily: fonts.medium, fontSize: 12.5, lineHeight: 12.5 * 1.4, color: colors.mute },
+  cta: { marginTop: 10, height: 54, borderRadius: 27 },
+  ctaText: { fontFamily: fonts.extrabold, fontSize: 16 },
   busy: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   fine: { marginTop: 10, textAlign: 'center', fontFamily: fonts.medium, fontSize: 11.5, color: colors.dim },
-  done: { alignItems: 'center', paddingTop: 30, paddingBottom: 6, gap: 10 },
+  done: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingTop: 0, paddingBottom: 6, gap: 10 },
   burst: { width: 96, height: 96, alignItems: 'center', justifyContent: 'center' },
   wave: { position: 'absolute', width: 76, height: 76, borderRadius: 38, borderWidth: 2 },
   doneIcon: { width: 76, height: 76, borderRadius: 38, alignItems: 'center', justifyContent: 'center' },

@@ -10,6 +10,7 @@ import { GlassIconButton } from '@/components/GlassIconButton';
 import { Icon, type IconName } from '@/components/Icon';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { Person } from '@/features/avatars/Person';
+import { BoostCard } from '@/features/boost/BoostCard';
 import { ExploreRow } from '@/features/home/ExploreRow';
 import { marketStatus } from '@/features/home/numbers';
 import { tickerOfStock } from '@/features/home/StockCards';
@@ -144,6 +145,7 @@ export function StockDetail() {
   const navigation = useNavigation();
   const watching = useWatching(addr);
   const holdersQuery = useQuery(queries.stockHolders(addr));
+  const boostsQuery = useQuery(queries.boosts(addr));
   const holders = holdersQuery.data ?? null;
   const [alerts, setAlerts] = useState<PriceAlert[]>([]);
   const [alertSheet, setAlertSheet] = useState(false);
@@ -176,7 +178,7 @@ export function StockDetail() {
   const [copied, setCopied] = useState(false);
 
   const load = async () => {
-    await Promise.all([detailQuery.refresh(), squadsQuery.refresh(), rangeQuery.refresh(), holdersQuery.refresh(), loadAlerts()]);
+    await Promise.all([detailQuery.refresh(), squadsQuery.refresh(), rangeQuery.refresh(), holdersQuery.refresh(), boostsQuery.refresh(), loadAlerts()]);
   };
 
   useEffect(() => {
@@ -361,6 +363,7 @@ export function StockDetail() {
         <AlertsSheet
           visible={alertSheet}
           ticker={ticker}
+          icon={stock.icon}
           address={addr}
           price={quote?.nav ?? null}
           alerts={alerts}
@@ -368,6 +371,8 @@ export function StockDetail() {
           onClose={() => setAlertSheet(false)}
         />
         <ChartSettingsSheet visible={sheet} settings={settings} onChange={changeSettings} onClose={() => setSheet(false)} />
+
+        <BoostCard pools={boostsQuery.data?.pools ?? []} ticker={ticker} />
 
         {/* ---------------------------------------------------------- key stats */}
         <Section title="Key stats">

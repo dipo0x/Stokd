@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AccessibilityInfo, PanResponder, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 
 /**
@@ -17,19 +17,52 @@ export function Marquee({ children, speed = 38, gap = 8 }: { children: ReactNode
     AccessibilityInfo.isReduceMotionEnabled().then(setStill).catch(() => {});
   }, []);
 
+  const wrap = useCallback((v: number) => (copy ? ((v % copy) - copy) % copy : 0), [copy]);
+
+  /** Keep sliding from wherever it is now, so a drag hands control back smoothly. */
+  const run = useCallback(() => {
+    if (!copy || still) return;
+    const from = wrap(x.value);
+    x.value = from;
+    x.value = withTiming(-copy, { duration: ((copy + from) / speed) * 1000, easing: Easing.linear }, (done) => {
+      if (done) {
+        x.value = 0;
+        x.value = withRepeat(withTiming(-copy, { duration: (copy / speed) * 1000, easing: Easing.linear }), -1, false);
+      }
+    });
+  }, [copy, speed, still, wrap, x]);
+
   useEffect(() => {
     cancelAnimation(x);
     x.value = 0;
-    if (!copy || still) return;
-    x.value = withRepeat(withTiming(-copy, { duration: (copy / speed) * 1000, easing: Easing.linear }), -1, false);
+    run();
     return () => cancelAnimation(x);
-  }, [copy, speed, still, x]);
+  }, [run, x]);
+
+  const start = useRef(0);
+  const pan = useMemo(
+    () =>
+      PanResponder.create({
+        // Only take over for a sideways drag, so taps on chips still work.
+        onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 6 && Math.abs(g.dx) > Math.abs(g.dy),
+        onPanResponderGrant: () => {
+          cancelAnimation(x);
+          start.current = x.value;
+        },
+        onPanResponderMove: (_, g) => {
+          x.value = wrap(start.current + g.dx);
+        },
+        onPanResponderRelease: () => run(),
+        onPanResponderTerminate: () => run(),
+      }),
+    [run, wrap, x],
+  );
 
   const style = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
   const copies = copy > 0 && copy < width ? 3 : 2;
 
   return (
-    <View style={styles.clip}>
+    <View style={styles.clip} {...pan.panHandlers}>
       <Animated.View style={[styles.row, style]}>
         {Array.from({ length: copies }, (_, i) => (
           <View

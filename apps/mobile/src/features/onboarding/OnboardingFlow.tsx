@@ -7,12 +7,12 @@ import { Ambient, topGlows } from '@/components/Ambient';
 import { restoreSession, type Session } from '@/lib/api';
 import { preloadHome } from '@/lib/preload';
 import { unlockWithBiometrics } from '@/lib/unlock';
-import { isUserCancel, signInWithBaseAccount } from '@/lib/wallet';
+import { sendEmailCode, signInWithEmailCode } from '@/lib/wallet';
 import { ease } from '@/motion';
 import { colors } from '@/theme';
 
 import { OnboardingHeader } from './OnboardingHeader';
-import { Passkey } from './Passkey';
+import { EmailLogin } from './EmailLogin';
 import { Profile } from './Profile';
 import { Splash } from './Splash';
 import { Welcome } from './Welcome';
@@ -87,22 +87,12 @@ export function OnboardingFlow() {
     if (await unlockWithBiometrics()) finish();
   };
 
-  // Same passkey sheet for both buttons: it creates a new passkey or uses an existing one.
-  const signIn = async (from: 'create' | 'signIn') => {
-    setPending(from);
-    setAuthError(null);
-    try {
-      const next = await signInWithBaseAccount();
-      setSession(next);
-      if (next.user?.handle) finish();
-      else setStep(2);
-    } catch (err) {
-      if (!isUserCancel(err)) {
-        setAuthError({ from, message: err instanceof Error ? err.message : 'Something went wrong' });
-      }
-    } finally {
-      setPending(null);
-    }
+  // Email code sign-in: signs in (and creates the wallet the first time), then goes on to the profile.
+  const verify = async (email: string, code: string) => {
+    const next = await signInWithEmailCode(email, code);
+    setSession(next);
+    if (next.user?.handle) finish();
+    else setStep(2);
   };
 
   return (
@@ -113,19 +103,14 @@ export function OnboardingFlow() {
         <Welcome
           active={started && step === 0}
           onContinue={() => setStep(1)}
-          onSignIn={restored === 'locked' ? unlock : () => signIn('signIn')}
+          onSignIn={restored === 'locked' ? unlock : () => setStep(1)}
           signInLabel={restored === 'locked' ? 'Unlock with Face ID' : undefined}
           signingIn={pending === 'signIn'}
           error={authError?.from === 'signIn' ? authError.message : null}
         />
       </Layer>
       <Layer visible={step === 1}>
-        <Passkey
-          active={started && step === 1}
-          onCreate={() => signIn('create')}
-          creating={pending === 'create'}
-          error={authError?.from === 'create' ? authError.message : null}
-        />
+        <EmailLogin active={started && step === 1} onSendCode={sendEmailCode} onVerify={verify} error={null} />
       </Layer>
       <Layer visible={step === 2}>
         <Profile active={started && step === 2} session={session} onDone={finish} />

@@ -1,3 +1,4 @@
+import { useStockIcons } from '@/features/stocks/useStockIcons';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
@@ -24,6 +25,7 @@ export function SquadDetail() {
   const load = squadQuery.refresh;
   const [refreshing, setRefreshing] = useState(false);
   const [invited, setInvited] = useState<string[]>([]);
+  const iconOf = useStockIcons();
 
   if (!data) {
     return (
@@ -41,6 +43,7 @@ export function SquadDetail() {
 
   const { squad, members } = data;
   const ticker = (squad.stock.symbol ?? '?').replace(/c$/, '');
+  const stockIcon = iconOf(squad.stock.address);
   const p = paletteFor(ticker);
   const filled = squad.status === 'filled';
   const pot = BigInt(squad.seatPrice) * BigInt(squad.seats);
@@ -85,7 +88,7 @@ export function SquadDetail() {
 
         <View style={[styles.hero, { backgroundImage: `linear-gradient(160deg, ${p.from}55, ${p.to}22 45%, #1A1917 85%)` }]}>
           <View style={styles.heroTop}>
-            <TickerBadge ticker={ticker} size={58} />
+            <TickerBadge ticker={ticker} size={58} icon={stockIcon} />
             <View style={styles.heroText}>
               <Text style={styles.heroTitle}>{squad.stock.name ?? ticker}</Text>
               <Text style={styles.heroSub}>{squad.stock.symbol}</Text>

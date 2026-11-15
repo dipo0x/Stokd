@@ -1,5 +1,7 @@
 import {
   fetchBalance,
+  fetchBoosts,
+  fetchWalletBoosts,
   fetchStockMarket,
   fetchWallet,
   fetchMe,
@@ -57,6 +59,18 @@ export const queries = {
       key: `stock:${address}:squads`,
       staleMs: 30 * SECOND,
       fetch: (priority, signal) => fetchStockSquads(address, { priority, signal }),
+    }) satisfies Query<unknown>,
+  boosts: (stock?: string) =>
+    ({
+      key: `boosts:${stock ?? 'all'}`,
+      staleMs: 30 * SECOND,
+      fetch: (priority, signal) => fetchBoosts(stock, { priority, signal }),
+    }) satisfies Query<unknown>,
+  walletBoosts: (address: string) =>
+    ({
+      key: `wallet:${address}:boosts`,
+      staleMs: 30 * SECOND,
+      fetch: (priority, signal) => fetchWalletBoosts(address, { priority, signal }),
     }) satisfies Query<unknown>,
   stockHolders: (address: string) =>
     ({

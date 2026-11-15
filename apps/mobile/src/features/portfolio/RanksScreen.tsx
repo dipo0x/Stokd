@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { GlassIconButton } from '@/components/GlassIconButton';
 import { Person } from '@/features/avatars/Person';
 import { useQuery } from '@/lib/cache';
 import { queries } from '@/lib/queries';
@@ -22,6 +23,9 @@ export function RanksScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: 32 }}
       >
+        <View style={styles.back}>
+          <GlassIconButton icon="chevronLeft" size={40} accessibilityLabel="Back" onPress={() => router.back()} />
+        </View>
         <Text style={styles.title}>Ranks</Text>
         <Text style={styles.sub}>Most active members, by squads joined</Text>
         <View style={styles.list}>
@@ -51,7 +55,8 @@ export function RanksScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#0B0A12' },
-  tint: { position: 'absolute', top: 0, left: 0, right: 0, height: 360, backgroundImage: 'linear-gradient(180deg, rgba(255,122,200,0.35), rgba(255,122,200,0))' },
+  back: { paddingHorizontal: 20, marginBottom: 6, alignItems: 'flex-start' },
+  tint: { display: 'none' },
   title: { marginHorizontal: 20, fontFamily: fonts.extrabold, fontSize: 32, letterSpacing: tracking(-4, 32), color: colors.fg },
   sub: { marginHorizontal: 20, marginTop: 2, fontFamily: fonts.medium, fontSize: 14, color: 'rgba(237,235,230,0.65)' },
   list: { marginHorizontal: 20, marginTop: 16, gap: 8 },
