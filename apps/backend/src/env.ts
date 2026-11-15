@@ -46,6 +46,11 @@ const schema = z.object({
   /** Shared cache (stock list, prices, charts, squads). Without it each process caches in memory. */
   REDIS_URL: optionalString,
 
+  /** Onramper (bank transfer and card top-ups). Both must be set to turn top-ups on. */
+  ONRAMPER_API_KEY: optionalString,
+  /** Ed25519 private key (PEM) registered with Onramper for signing checkout links. \n is allowed. */
+  ONRAMPER_SIGNING_KEY: optionalString,
+
   CDP_PAYMASTER_URL: optionalString,
   EXPO_ACCESS_TOKEN: optionalString,
 
