@@ -29,6 +29,8 @@ const schema = z.object({
 
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
   SIWE_DOMAIN: z.string().min(1),
+  /** Other domains a wallet may put in the sign-in message it writes itself (comma separated). */
+  SIWE_EXTRA_DOMAINS: z.string().default('keys.coinbase.com'),
 
   /** Stokd runs on Base mainnet only. Any other value (an old deploy setting, say) is read as 8453. */
   CHAIN_ID: z.coerce.number().int().default(8453).transform((): 8453 => 8453),

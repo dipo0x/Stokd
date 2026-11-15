@@ -32,6 +32,10 @@ const verifyBody = z.object({
   signature: z.string().regex(/^0x[0-9a-fA-F]*$/),
 });
 
+const allowedDomains = new Set(
+  [env.SIWE_DOMAIN, ...env.SIWE_EXTRA_DOMAINS.split(',')].map((d) => d.trim()).filter(Boolean),
+);
+
 export async function authRoutes(app: FastifyInstance) {
   app.get('/v1/auth/nonce', async (req) => {
     const { address } = parse(z.object({ address: addressParam.optional() }), req.query);
@@ -62,7 +66,13 @@ export async function authRoutes(app: FastifyInstance) {
 
     const fields = parseSiweMessage(message);
     if (!fields.address || !fields.nonce) throw new HttpError(400, 'invalid_message', 'Not a SIWE message');
-    if (fields.domain !== env.SIWE_DOMAIN) throw new HttpError(400, 'invalid_message', 'Wrong domain');
+    // A message the wallet writes itself (one-trip sign-in) names the wallet's own domain. Only Stokd's
+    // domain and the listed wallet domains are accepted: an unknown site must not be able to collect
+    // a signature on a message it got from us and replay it here.
+    if (!fields.domain || !allowedDomains.has(fields.domain)) {
+      req.log.warn({ domain: fields.domain }, 'sign-in message with an unexpected domain');
+      throw new HttpError(400, 'invalid_message', 'Wrong domain');
+    }
     if (fields.chainId !== env.CHAIN_ID) throw new HttpError(400, 'invalid_message', 'Wrong chain');
 
     // Consume the nonce first so a signature can never be replayed, even if it fails to verify.
@@ -75,7 +85,7 @@ export async function authRoutes(app: FastifyInstance) {
     const valid = await publicClient.verifySiweMessage({
       message,
       signature: signature as Hex,
-      domain: env.SIWE_DOMAIN,
+      domain: fields.domain,
       nonce: fields.nonce,
     });
     if (!valid) throw new HttpError(401, 'invalid_signature', 'Signature does not match the message');
@@ -89,6 +99,14 @@ export async function authRoutes(app: FastifyInstance) {
       /** null means the app should show the "Make it yours" profile step. */
       user: user ? toUser(user) : null,
     };
+  });
+
+  // What the wallet answered during sign-in, so a flow that falls back to two steps can be diagnosed from the
+  // server log. Shapes and short error codes only: never addresses, signatures or tokens.
+  app.post('/v1/diag/auth', async (req, reply) => {
+    const { event, detail } = parse(z.object({ event: z.string().max(40), detail: z.string().max(240).default('') }), req.body);
+    req.log.info({ diag: 'auth', event, detail }, 'app sign-in diagnostic');
+    return reply.code(204).send();
   });
 
   // Sliding session: the app swaps its token for a fresh 30-day one on every launch, so anyone who

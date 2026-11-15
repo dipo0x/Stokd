@@ -4,10 +4,10 @@ import { EIP1193Provider, Wallets } from '@mobile-wallet-protocol/client';
 import { Buffer } from 'buffer';
 import * as Linking from 'expo-linking';
 
-import { getSignInMessage, signOut as endSession, verifySignIn, type Session } from './api';
+import { getSignInMessage, getSignInNonce, reportAuthDiag, signOut as endSession, verifySignIn, type Session } from './api';
 
-/** 84532 = Base Sepolia (demo), 8453 = Base mainnet. Must match the backend's CHAIN_ID. */
-const CHAIN_ID = Number(process.env.EXPO_PUBLIC_CHAIN_ID ?? 84532);
+/** Base mainnet. */
+const CHAIN_ID = 8453;
 /** Tokenized stocks and their markets live here, whichever chain the squads run on. */
 const BASE_MAINNET = 8453;
 
@@ -24,18 +24,58 @@ const provider = new EIP1193Provider({
 /** True when the person closed the passkey sheet themselves (EIP-1193 code 4001). */
 export const isUserCancel = (err: unknown) => (err as { code?: number })?.code === 4001;
 
+type WalletConnectResult = {
+  accounts?: { address: string; capabilities?: { signInWithEthereum?: { message: string; signature: string } } }[];
+};
+
+/** A short description of a reply's shape, for diagnostics: keys and lengths, never values. */
+function shapeOf(v: unknown): string {
+  if (Array.isArray(v)) return `array(${v.length})`;
+  if (v && typeof v === 'object') return `object{${Object.keys(v).join(',')}}`;
+  return typeof v;
+}
+
 /**
- * Creates the passkey (or signs in with an existing one), then proves the address to the
- * backend with Sign-In With Ethereum: connect, then sign. Only needed once; after that the app
- * remembers the session and opens with Face ID.
+ * Signs in with the passkey and proves the address to the backend with Sign-In With Ethereum.
+ *
+ * First choice is ONE trip to the passkey sheet: `wallet_connect` connects and returns the signed
+ * message together. If the wallet answers without a signature, or does not support that, it falls back
+ * to connect then sign, keeping the connection it already has so the person is not asked to connect
+ * twice. Either way it is needed once per device; afterwards the app opens with Face ID.
  */
 export async function signInWithBaseAccount(): Promise<Session> {
-  const [address] = (await provider.request({ method: 'eth_requestAccounts' })) as string[];
-  const message = await getSignInMessage(address);
+  const nonce = await getSignInNonce();
+  let address: string | undefined;
+  try {
+    const result = (await provider.request({
+      method: 'wallet_connect',
+      params: [{ version: '1', capabilities: { signInWithEthereum: { nonce, chainId: `0x${CHAIN_ID.toString(16)}` } } }],
+    })) as WalletConnectResult;
+    address = result.accounts?.[0]?.address;
+    const siwe = result.accounts?.[0]?.capabilities?.signInWithEthereum;
+    reportAuthDiag('connect_reply', `${shapeOf(result)} siwe=${!!siwe?.signature}`);
+    if (siwe?.message && siwe.signature) {
+      try {
+        return await verifySignIn(siwe.message, siwe.signature);
+      } catch (err) {
+        reportAuthDiag('verify_failed', err instanceof Error ? err.message : String(err));
+        // Fall through: sign a message of our own on the connection that already exists.
+      }
+    }
+  } catch (err) {
+    if (isUserCancel(err)) throw err;
+    const e = err as { code?: number; message?: string };
+    reportAuthDiag('connect_error', `${e.code ?? ''} ${e.message ?? String(err)}`);
+  }
+
+  // Fallback: connect (instant when already connected), then sign the server's own message.
+  const [account] = address ? [address] : ((await provider.request({ method: 'eth_requestAccounts' })) as string[]);
+  const message = await getSignInMessage(account!);
   const signature = (await provider.request({
     method: 'personal_sign',
-    params: [`0x${Buffer.from(message, 'utf8').toString('hex')}`, address],
+    params: [`0x${Buffer.from(message, 'utf8').toString('hex')}`, account],
   })) as string;
+  reportAuthDiag('fallback_signed');
   return verifySignIn(message, signature);
 }
 

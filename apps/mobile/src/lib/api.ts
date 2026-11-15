@@ -3,6 +3,7 @@ import { AppState } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 
 import { forgetAccount, getCached, setCached } from './cache';
+import { assertSafeSwapCalls } from './swapGuard';
 
 /** EXPO_PUBLIC_API_URL wins; in development the API runs on the machine serving Metro. */
 function resolveBaseUrl() {
@@ -178,6 +179,21 @@ async function rememberUser(user: User | null) {
 export async function cachedUser(): Promise<User | null> {
   const raw = await SecureStore.getItemAsync(USER_KEY);
   return raw ? (JSON.parse(raw) as User) : null;
+}
+
+/** A fresh single-use nonce for the wallet to put in the sign-in message it writes itself. */
+export async function getSignInNonce() {
+  const res = await request<{ nonce: string }>('/v1/auth/nonce');
+  return res.nonce;
+}
+
+/** Tells the server what the wallet answered during sign-in (shapes only, never secrets). Never throws. */
+export function reportAuthDiag(event: string, detail = '') {
+  fetch(`${API_URL}/v1/diag/auth`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ event: event.slice(0, 40), detail: detail.slice(0, 240) }),
+  }).catch(() => {});
 }
 
 /** The SIWE message for this address, written by the server around a fresh nonce. */
@@ -583,8 +599,19 @@ export const fetchStockMarket = (address: string, opts: ReadOptions = {}) =>
 export const fetchSwapQuote = (address: string, side: TradeSide, amount: string, signal?: AbortSignal) =>
   request<{ quote: SwapQuote }>(`/v1/stocks/${address}/quote?side=${side}&amount=${amount}`, { signal, timeoutMs: 12_000 }).then((r) => r.quote);
 
-export const fetchSwapCalls = (address: string, side: TradeSide, amount: string) =>
-  request<{ quote: SwapQuote; calls: WalletCall[] }>(`/v1/stocks/${address}/swap?side=${side}&amount=${amount}`, { timeoutMs: 15_000 });
+/**
+ * The wallet calls for a swap. They are checked against values built into the app before they go
+ * anywhere near the passkey sheet (see swapGuard), so a faulty or hacked server cannot get a bad
+ * transaction signed: anything that is not exactly the swap asked for throws and nothing is sent.
+ */
+export async function fetchSwapCalls(address: string, side: TradeSide, amount: string) {
+  const res = await request<{ quote: SwapQuote; calls: WalletCall[] }>(`/v1/stocks/${address}/swap?side=${side}&amount=${amount}`, {
+    timeoutMs: 15_000,
+  });
+  const taker = (await readSecure(ADDRESS_KEY)) ?? (token ? addressFromToken(token) : null);
+  assertSafeSwapCalls({ calls: res.calls, quote: res.quote, side, stock: address, amountIn: amount, taker });
+  return res;
+}
 
 /** USDC and (optionally) one stock's balance for the signed-in wallet, live from Base mainnet. Base units. */
 export const fetchWallet = (stock?: string, opts: ReadOptions = {}) =>
