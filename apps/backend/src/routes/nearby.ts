@@ -22,6 +22,8 @@ const FRESH_MS = 6 * 3600_000;
 const snap = (v: number) => Math.round(v / CELL) * CELL;
 
 const coords = z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) });
+/** Query strings arrive as text, so the GET route coerces them. */
+const queryCoords = z.object({ lat: z.coerce.number().min(-90).max(90), lng: z.coerce.number().min(-180).max(180) });
 
 function meters(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
   const R = 6371000;
@@ -59,7 +61,7 @@ export async function nearbyRoutes(app: FastifyInstance) {
   });
 
   app.get('/v1/nearby', { preHandler: requireAuth }, async (req) => {
-    const q = parse(coords.extend({ radiusKm: z.coerce.number().min(1).max(100).default(25) }), req.query);
+    const q = parse(queryCoords.extend({ radiusKm: z.coerce.number().min(1).max(100).default(25) }), req.query);
     const user = await me(req.address);
     const here = { lat: snap(q.lat), lng: snap(q.lng) };
     const radius = q.radiusKm * 1000;
