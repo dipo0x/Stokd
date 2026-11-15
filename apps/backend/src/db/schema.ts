@@ -223,6 +223,24 @@ export const seats = pgTable(
   ],
 );
 
+// ---------------------------------------------------------------- portfolio history
+
+/**
+ * A person's portfolio value at a moment, recorded by the worker and whenever their portfolio is
+ * read. Only written when every holding had a live price, so a point is never a guess. Amounts are
+ * USDC base units. The chart on the portfolio screen is these rows, nothing else.
+ */
+export const portfolioSnapshots = pgTable(
+  'portfolio_snapshots',
+  {
+    userId: uuid().notNull().references(() => users.id, { onDelete: 'cascade' }),
+    at: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    value: uint().notNull(),
+    invested: uint().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.at] }), index().on(t.userId, t.at)],
+);
+
 // ---------------------------------------------------------------- boosts
 
 export const boostPools = pgTable(

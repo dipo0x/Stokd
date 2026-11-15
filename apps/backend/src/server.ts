@@ -11,6 +11,7 @@ import { nearbyRoutes } from './routes/nearby.js';
 import { stockExtraRoutes } from './routes/stockExtras.js';
 import { paymasterRoutes } from './routes/paymaster.js';
 import { squadRoutes } from './routes/squads.js';
+import { historyRoutes } from './routes/history.js';
 import { onrampRoutes } from './routes/onramp.js';
 import { tradeRoutes } from './routes/trade.js';
 import { userRoutes } from './routes/users.js';
@@ -55,6 +56,7 @@ export async function buildServer() {
   await app.register(nearbyRoutes);
   await app.register(tradeRoutes);
   await app.register(onrampRoutes);
+  await app.register(historyRoutes);
   await app.register(paymasterRoutes);
 
   return app;
