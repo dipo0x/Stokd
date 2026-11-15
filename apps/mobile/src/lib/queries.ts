@@ -48,7 +48,7 @@ export const queries = {
     ({ key: `squad:${id}`, staleMs: 30 * SECOND, fetch: (priority, signal) => fetchSquad(id, { priority, signal }) }) satisfies Query<unknown>,
   stockDetail: (address: string) =>
     ({
-      key: `stock:${address}`,
+      key: `stock:v2:${address}`,
       staleMs: 5 * MINUTE,
       fetch: (priority, signal) => fetchStockDetail(address, { priority, signal }),
     }) satisfies Query<unknown>,

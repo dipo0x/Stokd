@@ -17,7 +17,6 @@ import { signOut } from '@/lib/wallet';
 import { colors, fonts, tracking, vivid } from '@/theme';
 
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
-const CHAIN_ID = Number(process.env.EXPO_PUBLIC_CHAIN_ID ?? 84532);
 const PREFS_KEY = 'stokd.prefs';
 
 type Prefs = { squadAlerts: boolean; boostAlerts: boolean };
@@ -214,8 +213,8 @@ export function SettingsScreen() {
             icon="globe"
             tint="#B24BF3"
             title="Network"
-            note={CHAIN_ID === 8453 ? 'Real money' : 'Test funds only'}
-            value={CHAIN_ID === 8453 ? 'Base' : 'Base Sepolia'}
+            note="Real money"
+            value="Base"
             last
           />
         </Group>

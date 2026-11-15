@@ -63,6 +63,8 @@ export function TickerBadge({ ticker, size, icon }: { ticker: string; size: numb
 
 const styles = StyleSheet.create({
   badge: { alignItems: 'center', justifyContent: 'center' },
-  iconWrap: { overflow: 'hidden', backgroundColor: '#FFFFFF' },
+  // No backing colour: Coinbase's icons are opaque squares (many are black), and a white backing
+  // shows as a thin white ring where the circle's edge is anti-aliased.
+  iconWrap: { overflow: 'hidden' },
   letter: { fontFamily: fonts.extrabold },
 });

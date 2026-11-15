@@ -13,6 +13,7 @@ type Props = {
   size?: number;
   color?: string;
   strokeWidth?: number;
+  filled?: boolean;
 };
 
 // Real iOS 26 Liquid Glass when the system has it, a frosted blur everywhere else.
@@ -22,9 +23,9 @@ const liquid = isLiquidGlassAvailable();
  * Round icon button. On iOS 26 it is a native glass view that lenses what's behind it and
  * stretches and brightens under your finger, like the system's own buttons.
  */
-export function GlassIconButton({ icon, onPress, accessibilityLabel, size = 46, color = colors.fg, strokeWidth }: Props) {
+export function GlassIconButton({ icon, onPress, accessibilityLabel, size = 46, color = colors.fg, strokeWidth, filled }: Props) {
   const shape = { width: size, height: size, borderRadius: size / 2 };
-  const glyph = <Icon name={icon} size={Math.round(size * 0.48)} color={color} strokeWidth={strokeWidth} />;
+  const glyph = <Icon name={icon} size={Math.round(size * 0.48)} color={color} strokeWidth={strokeWidth} filled={filled} />;
 
   if (liquid) {
     return (

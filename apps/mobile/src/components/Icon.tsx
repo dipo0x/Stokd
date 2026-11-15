@@ -56,6 +56,16 @@ const icons = {
   star: { box: 24, d: 'M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z' },
   chart: { box: 24, d: 'M23 6l-9.5 9.5-5-5L1 18 M17 6h6v6' },
   chevronRight: { box: 20, d: 'M7.5 15L12.5 10L7.5 5' },
+  download: { box: 24, d: 'M12 3v13 M6.5 10.5L12 16l5.5-5.5 M4 21h16' },
+  candles: { box: 24, d: 'M7 3v3 M7 18v3 M4.5 6h5v12h-5z M17 6v2 M17 16v4 M14.5 8h5v8h-5z' },
+  sliders: { box: 24, d: 'M21 4h-7 M10 4H3 M21 12h-9 M8 12H3 M21 20h-5 M12 20H3 M14 2v4 M8 10v4 M16 18v4' },
+  eye: { box: 24, d: 'M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z M12 15a3 3 0 100-6 3 3 0 000 6z' },
+  percent: { box: 24, d: 'M19 5L5 19 M6.5 9a2.5 2.5 0 100-5 2.5 2.5 0 000 5z M17.5 20a2.5 2.5 0 100-5 2.5 2.5 0 000 5z' },
+  dollar: { box: 24, d: 'M12 1v22 M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6' },
+  layers: { box: 24, d: 'M12 2l10 5-10 5L2 7l10-5z M2 12l10 5 10-5 M2 17l10 5 10-5' },
+  span: { box: 24, d: 'M3 12h18 M7 8l-4 4 4 4 M17 8l4 4-4 4' },
+  coins: { box: 24, d: 'M9 14a7 3 0 100-6 7 3 0 000 6z M2 11v4c0 1.7 3.1 3 7 3s7-1.3 7-3v-4 M16 6.3C19 6.6 22 7.8 22 9.5v4c0 1.2-1.5 2.2-3.5 2.7' },
+  receipt: { box: 24, d: 'M5 2h14v20l-3-2-2 2-2-2-2 2-2-2-3 2V2z M9 8h6 M9 12h6' },
   backspace: { box: 24, d: 'M20 5H9l-7 7 7 7h11a2 2 0 002-2V7a2 2 0 00-2-2z M18 9l-6 6 M12 9l6 6' },
 } as const;
 
@@ -66,15 +76,17 @@ type Props = {
   size?: number;
   color: string;
   strokeWidth?: number;
+  /** Fills the shape with `color` as well as outlining it, e.g. a switched-on star. */
+  filled?: boolean;
 };
 
-export function Icon({ name, size = 20, color, strokeWidth = 2.2 }: Props) {
+export function Icon({ name, size = 20, color, strokeWidth = 2.2, filled = false }: Props) {
   const { box, d } = icons[name];
   // Keep the stroke weight from the Figma frame size it was drawn at.
   const stroke = (strokeWidth * box) / size;
   return (
     <Svg width={size} height={size} viewBox={`0 0 ${box} ${box}`} fill="none">
-      <Path d={d} stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d={d} fill={filled ? color : 'none'} stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" />
     </Svg>
   );
 }

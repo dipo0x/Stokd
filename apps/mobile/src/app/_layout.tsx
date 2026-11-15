@@ -47,7 +47,10 @@ export default function RootLayout() {
       >
         <Stack.Screen name="settings" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
         <Stack.Screen name="search" options={{ animation: 'slide_from_bottom' }} />
-        <Stack.Screen name="add-money/index" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+        <Stack.Screen
+          name="add-money/index"
+          options={{ presentation: 'transparentModal', animation: 'slide_from_bottom', contentStyle: { backgroundColor: 'transparent' } }}
+        />
         <Stack.Screen
           name="add-money/receive"
           options={{ presentation: 'transparentModal', animation: 'slide_from_bottom', contentStyle: { backgroundColor: 'transparent' } }}

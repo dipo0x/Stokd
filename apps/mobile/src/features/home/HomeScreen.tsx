@@ -117,12 +117,9 @@ export function HomeScreen() {
             </View>
 
             <View style={styles.breakdown}>
-              <View style={styles.pill}>
-                <Text style={styles.pillText}>{dollars(cash)} cash</Text>
-              </View>
-              <View style={styles.pill}>
-                <Text style={styles.pillText}>{dollars(invested)} in stocks</Text>
-              </View>
+              <Text style={styles.pillText}>{dollars(cash)} cash</Text>
+              <Text style={styles.dotSep}>·</Text>
+              <Text style={styles.pillText}>{dollars(invested)} in stocks</Text>
               {perf?.dayChangePct != null && <Change pct={perf.dayChangePct} suffix="today" size={13} />}
             </View>
           </View>
@@ -230,39 +227,40 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    height: 460,
-    backgroundImage: 'linear-gradient(180deg, rgba(120,100,80,0.55), rgba(107,91,74,0))',
+    height: 520,
+    backgroundImage:
+      'radial-gradient(85% 50% at 88% 0%, rgba(184,140,92,0.42), rgba(184,140,92,0) 72%), radial-gradient(70% 40% at 0% 18%, rgba(110,84,66,0.3), rgba(110,84,66,0) 75%), linear-gradient(180deg, rgba(104,84,66,0.42), rgba(96,80,66,0) 85%)',
   },
   top: { marginHorizontal: 20, marginTop: 4, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   topRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
 
-  hero: { marginHorizontal: 20, marginTop: 26, gap: 10 },
+  hero: { marginHorizontal: 20, marginTop: 20, gap: 6 },
   balanceRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  amount: { flexShrink: 1, fontFamily: fonts.extrabold, fontSize: 52, letterSpacing: tracking(-5, 52), color: '#FFFFFF' },
-  cents: { fontFamily: fonts.bold, fontSize: 28, letterSpacing: tracking(-2.5, 28), color: colors.mute },
+  amount: { flexShrink: 1, fontFamily: fonts.extrabold, fontSize: 38, letterSpacing: tracking(-4, 38), color: '#FFFFFF' },
+  cents: { fontFamily: fonts.bold, fontSize: 22, letterSpacing: tracking(-2, 22), color: colors.mute },
   addMoney: {
-    height: 46,
-    paddingHorizontal: 20,
-    borderRadius: 23,
+    height: 38,
+    paddingHorizontal: 16,
+    borderRadius: 19,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundImage: 'linear-gradient(180deg, #FFFFFF, #E4E0D6)',
   },
-  addMoneyText: { fontFamily: fonts.bold, fontSize: 16, color: colors.ink },
-  breakdown: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-  pill: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.09)' },
-  pillText: { fontFamily: fonts.semibold, fontSize: 12.5, color: colors.subtle },
+  addMoneyText: { fontFamily: fonts.bold, fontSize: 14, color: colors.ink },
+  breakdown: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
+  pillText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.subtle },
+  dotSep: { fontFamily: fonts.bold, fontSize: 13, color: colors.dim },
 
-  sectionHead: { marginHorizontal: 20, marginTop: 30, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
-  h2: { fontFamily: fonts.extrabold, fontSize: 25, letterSpacing: tracking(-3, 25), color: colors.fg },
-  sub: { marginTop: 2, fontFamily: fonts.medium, fontSize: 14.5, color: colors.mute },
+  sectionHead: { marginHorizontal: 20, marginTop: 24, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
+  h2: { fontFamily: fonts.extrabold, fontSize: 19, letterSpacing: tracking(-2, 19), color: colors.fg },
+  sub: { marginTop: 2, fontFamily: fonts.medium, fontSize: 13, color: colors.mute },
   seeAll: { fontFamily: fonts.semibold, fontSize: 14, color: colors.goldSoft },
 
   carousel: { paddingHorizontal: 20, paddingTop: 14, gap: 12 },
   strip: { paddingTop: 22 },
 
   tabs: { marginHorizontal: 20, marginTop: 14, flexDirection: 'row', gap: 8 },
-  tabChip: { overflow: 'hidden', height: 40, lineHeight: 40, paddingHorizontal: 18, borderRadius: 20, fontFamily: fonts.bold, fontSize: 15 },
+  tabChip: { overflow: 'hidden', height: 34, lineHeight: 34, paddingHorizontal: 15, borderRadius: 17, fontFamily: fonts.bold, fontSize: 13.5 },
   tabOn: { backgroundColor: colors.pill, color: colors.ink },
   tabOff: { backgroundColor: 'rgba(255,255,255,0.08)', color: colors.fg },
 

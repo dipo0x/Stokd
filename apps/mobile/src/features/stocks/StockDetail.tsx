@@ -7,7 +7,7 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimen
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GlassIconButton } from '@/components/GlassIconButton';
-import { Icon } from '@/components/Icon';
+import { Icon, type IconName } from '@/components/Icon';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { Person } from '@/features/avatars/Person';
 import { ExploreRow } from '@/features/home/ExploreRow';
@@ -37,6 +37,7 @@ import { useWatching } from './detail/useWatching';
 import { ChartSettingsSheet } from './detail/ChartSettingsSheet';
 import { DEFAULT_SETTINGS, loadChartSettings, saveChartSettings, type ChartSettings } from './detail/chartSettings';
 import { PriceChart } from './detail/PriceChart';
+import { RangeBar } from './detail/RangeBar';
 import { useLive } from './detail/useLive';
 import { QuarterBars } from './detail/QuarterBars';
 import { TradeBar, TRADE_BAR_HEIGHT } from './trade/TradeBar';
@@ -220,7 +221,7 @@ export function StockDetail() {
               accessibilityLabel={watched ? 'Remove from watchlist' : 'Add to watchlist'}
               onPress={toggleWatch}
               color={watched ? '#FFC857' : colors.fg}
-              strokeWidth={watched ? 0 : 2}
+              filled={watched}
             />
           </View>
         )
@@ -286,17 +287,17 @@ export function StockDetail() {
               <Text style={styles.name} numberOfLines={1}>
                 {company?.name ?? stock.name}
               </Text>
-              <Text style={styles.ticker}>{stock.symbol} · Tokenized on Base</Text>
+              <Text style={styles.ticker}>{stock.symbol}</Text>
             </View>
+            {watching != null && watching > 0 && (
+              <View style={styles.eye}>
+                <Icon name="eye" size={16} color={colors.up} strokeWidth={2} />
+                <Text style={styles.liveText}>{watching}</Text>
+              </View>
+            )}
           </View>
 
           <Text style={[styles.price, !active && liveOk && live.tick && { color: live.tick === 'up' ? colors.up : colors.down }]}>{usd(shownPrice)}</Text>
-          {watching != null && watching > 0 && (
-            <View style={styles.live}>
-              <View style={styles.liveDot} />
-              <Text style={styles.liveText}>{watching === 1 ? '1 person watching' : `${watching} people watching`}</Text>
-            </View>
-          )}
           {quote ? (
             <View style={styles.moveRow}>
               {movePct != null && <Icon name={movePct >= 0 ? 'arrowUp' : 'arrowDown'} size={16} color={tone(movePct)} strokeWidth={2.6} />}
@@ -334,12 +335,25 @@ export function StockDetail() {
               </View>
             )}
             <View style={styles.rangeRow}>
-              <View style={styles.rangeLine}>
-                <Chips items={RANGES.filter((r) => r.id !== 'LIVE' || tradable).map((r) => ({ id: r.id, label: r.label }))} value={range} onChange={(r) => { pickedRange.current = true; setScrub(null); setRange(r); }} />
-                <Text accessibilityRole="button" onPress={() => setSheet(true)} style={styles.tune}>
-                  Chart
-                </Text>
-              </View>
+              <RangeBar
+                items={RANGES.filter((r) => r.id !== 'LIVE' || tradable).map((r) => ({ id: r.id, label: r.label, live: r.id === 'LIVE' }))}
+                value={range}
+                onChange={(r) => {
+                  pickedRange.current = true;
+                  setScrub(null);
+                  setRange(r);
+                }}
+                tools={[
+                  { icon: 'bell', label: 'Price alerts', onPress: () => setAlertSheet(true), color: waiting ? '#FFC857' : undefined },
+                  {
+                    icon: 'candles',
+                    label: settings.type === 'candles' ? 'Show line chart' : 'Show candles',
+                    on: settings.type === 'candles',
+                    onPress: () => changeSettings({ ...settings, type: settings.type === 'candles' ? 'area' : 'candles' }),
+                  },
+                  { icon: 'sliders', label: 'Chart settings', onPress: () => setSheet(true) },
+                ]}
+              />
             </View>
           </View>
         )}
@@ -358,20 +372,24 @@ export function StockDetail() {
         {/* ---------------------------------------------------------- key stats */}
         <Section title="Key stats">
           <View style={styles.statGrid}>
-            {[
-              ['Previous close', usd(quote?.previous)],
-              ['Day range', quote?.day ? `${usd(quote.day.low)} – ${usd(quote.day.high)}` : '—'],
-              ['Since listing', quote?.sinceListing ? `${usd(quote.sinceListing.low)} – ${usd(quote.sinceListing.high)}` : '—'],
-              ['Market cap', bigUsd(stats.marketCap)],
-              ['P/E ratio', ratio(stats.peRatio)],
-              ['Dividend yield', stats.dividendYield != null ? `${stats.dividendYield.toFixed(2)}%` : '—'],
-              ['EPS (TTM)', usd(f?.ttm.eps)],
-              ['Revenue (TTM)', bigUsd(f?.ttm.revenue)],
-              ['Net income (TTM)', bigUsd(f?.ttm.netIncome)],
-              ['Shares outstanding', bigNumber(f?.sharesOutstanding?.value)],
-            ].map(([label, value]) => (
+            {([
+              ['clock', 'Prev close', usd(quote?.previous)],
+              ['span', 'Day', quote?.day ? `${usd(quote.day.low)} – ${usd(quote.day.high)}` : '—'],
+              ['chart', 'Since listing', quote?.sinceListing ? `${usd(quote.sinceListing.low)} – ${usd(quote.sinceListing.high)}` : '—'],
+              ['coins', 'Mkt cap', bigUsd(stats.marketCap)],
+              ['pie', 'P/E', ratio(stats.peRatio)],
+              ['percent', 'Yield', stats.dividendYield != null ? `${stats.dividendYield.toFixed(2)}%` : '—'],
+              ['dollar', 'EPS', usd(f?.ttm.eps)],
+              ['receipt', 'Revenue', bigUsd(f?.ttm.revenue)],
+              ['arrowUp', 'Net income', bigUsd(f?.ttm.netIncome)],
+              ['layers', 'Shares', bigNumber(f?.sharesOutstanding?.value)],
+            ] as [IconName, string, string][])
+              .map(([icon, label, value]) => (
               <View key={label} style={styles.stat}>
-                <Text style={styles.statLabel}>{label}</Text>
+                <View style={styles.statHead}>
+                  <Icon name={icon} size={13} color={colors.mute} strokeWidth={2} />
+                  <Text style={styles.statLabel}>{label}</Text>
+                </View>
                 <Text style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit>
                   {value}
                 </Text>
@@ -593,6 +611,7 @@ const styles = StyleSheet.create({
   move: { fontFamily: fonts.bold, fontSize: 16 },
   moveCaption: { marginLeft: 4, fontFamily: fonts.medium, fontSize: 14.5, color: colors.mute },
   headerActions: { flexDirection: 'row', gap: 8 },
+  eye: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.08)' },
   live: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.up },
   liveText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.up },
@@ -619,8 +638,8 @@ const styles = StyleSheet.create({
 
   chips: { flexDirection: 'row', gap: 8, marginTop: 12 },
   chip: { overflow: 'hidden', height: 34, lineHeight: 34, paddingHorizontal: 16, borderRadius: 17, fontFamily: fonts.bold, fontSize: 14 },
-  chipOn: { backgroundColor: colors.pill, color: colors.ink },
-  chipOff: { backgroundColor: 'rgba(255,255,255,0.08)', color: colors.fg },
+  chipOn: { backgroundColor: 'rgba(255,255,255,0.1)', color: '#FFFFFF' },
+  chipOff: { backgroundColor: 'transparent', color: colors.mute },
 
   statGrid: { marginTop: 12, flexDirection: 'row', flexWrap: 'wrap', rowGap: 10, columnGap: 10 },
   stat: {
@@ -633,6 +652,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(255,255,255,0.08)',
   },
+  statHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   statLabel: { fontFamily: fonts.medium, fontSize: 12.5, color: colors.mute },
   statValue: { fontFamily: fonts.extrabold, fontSize: 17, letterSpacing: tracking(-1, 17), color: colors.fg },
 

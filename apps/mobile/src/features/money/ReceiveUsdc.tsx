@@ -16,8 +16,6 @@ import { useQuery } from '@/lib/cache';
 import { queries } from '@/lib/queries';
 import { colors, fonts, tracking } from '@/theme';
 
-const CHAIN_ID = Number(process.env.EXPO_PUBLIC_CHAIN_ID ?? 84532);
-const testnet = CHAIN_ID !== 8453;
 
 const INK = '#0E0D0C';
 
@@ -111,7 +109,7 @@ export function ReceiveUsdc() {
   };
 
   const cut = address ? Math.ceil(address.length / 2) : 0;
-  const network = testnet ? 'Base Sepolia' : 'Base';
+  const network = 'Base';
 
   return (
     <View style={styles.root}>
@@ -170,7 +168,7 @@ export function ReceiveUsdc() {
 
         <Text style={styles.note}>
           Only send <Text style={styles.strong}>USDC on {network}</Text>.{' '}
-          {testnet ? 'Test money, no real value.' : 'Other networks can’t be recovered.'}
+          Other networks can’t be recovered.
         </Text>
 
         <Pressable accessibilityRole="button" onPress={copy} style={({ pressed }) => [styles.copy, pressed && { opacity: 0.88 }]}>

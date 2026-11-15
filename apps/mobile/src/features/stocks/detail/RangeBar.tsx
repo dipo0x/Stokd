@@ -1,0 +1,116 @@
+import * as Haptics from 'expo-haptics';
+import { useEffect, useRef, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+
+import { Icon, type IconName } from '@/components/Icon';
+import { colors, fonts } from '@/theme';
+
+type Item<T extends string> = { id: T; label: string; live?: boolean };
+
+type Props<T extends string> = {
+  items: Item<T>[];
+  value: T;
+  onChange: (v: T) => void;
+  /** Tools to the right of the divider. */
+  tools: { icon: IconName; label: string; onPress: () => void; on?: boolean; color?: string }[];
+};
+
+/**
+ * Time ranges as plain text, with one soft pill that slides to whichever is selected, then a divider
+ * and icon tools for the chart. Nothing has a background except the selection.
+ */
+export function RangeBar<T extends string>({ items, value, onChange, tools }: Props<T>) {
+  const [boxes, setBoxes] = useState<Record<string, { x: number; w: number }>>({});
+  const x = useSharedValue(0);
+  const w = useSharedValue(0);
+  const placed = useRef(false);
+
+  const box = boxes[value];
+  useEffect(() => {
+    if (!box) return;
+    if (!placed.current) {
+      // First placement jumps; after that it glides.
+      x.value = box.x;
+      w.value = box.w;
+      placed.current = true;
+      return;
+    }
+    x.value = withSpring(box.x, { damping: 20, stiffness: 260, mass: 0.7 });
+    w.value = withSpring(box.w, { damping: 20, stiffness: 260, mass: 0.7 });
+  }, [box, x, w]);
+
+  const pill = useAnimatedStyle(() => ({ width: w.value, transform: [{ translateX: x.value }] }));
+
+  return (
+    <View style={styles.row}>
+      <View style={styles.ranges}>
+        <Animated.View pointerEvents="none" style={[styles.pill, pill]} />
+        {items.map((it) => {
+          const on = it.id === value;
+          return (
+            <Pressable
+              key={it.id}
+              accessibilityRole="button"
+              accessibilityState={{ selected: on }}
+              onLayout={(e) => {
+                const { x: lx, width } = e.nativeEvent.layout;
+                setBoxes((b) => (b[it.id]?.x === lx && b[it.id]?.w === width ? b : { ...b, [it.id]: { x: lx, w: width } }));
+              }}
+              onPress={() => {
+                Haptics.selectionAsync();
+                onChange(it.id);
+              }}
+              style={({ pressed }) => [styles.tab, pressed && { opacity: 0.6 }]}
+            >
+              {it.live && <LiveDot />}
+              <Text style={[styles.tabText, on && styles.tabTextOn]}>{it.label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      <View style={styles.divider} />
+      <View style={styles.tools}>
+        {tools.map((t) => (
+          <Pressable
+            key={t.label}
+            accessibilityRole="button"
+            accessibilityLabel={t.label}
+            hitSlop={6}
+            onPress={() => {
+              Haptics.selectionAsync();
+              t.onPress();
+            }}
+            style={({ pressed }) => [styles.tool, t.on && styles.toolOn, pressed && { opacity: 0.6 }]}
+          >
+            <Icon name={t.icon} size={19} color={t.color ?? (t.on ? colors.fg : colors.mute)} strokeWidth={1.9} />
+          </Pressable>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+/** A small dot that breathes, to say this range is moving. */
+function LiveDot() {
+  const o = useSharedValue(1);
+  useEffect(() => {
+    o.value = withRepeat(withSequence(withTiming(0.35, { duration: 900 }), withTiming(1, { duration: 900 })), -1);
+  }, [o]);
+  const style = useAnimatedStyle(() => ({ opacity: o.value }));
+  return <Animated.View style={[styles.dot, style]} />;
+}
+
+const styles = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', marginTop: 10 },
+  ranges: { flexDirection: 'row', alignItems: 'center' },
+  pill: { position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.1)' },
+  tab: { height: 34, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  tabText: { fontFamily: fonts.bold, fontSize: 14, color: colors.mute },
+  tabTextOn: { color: '#FFFFFF' },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.up },
+  divider: { width: StyleSheet.hairlineWidth, height: 18, marginHorizontal: 6, backgroundColor: 'rgba(255,255,255,0.22)' },
+  tools: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end' },
+  tool: { width: 36, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  toolOn: { backgroundColor: 'rgba(255,255,255,0.1)' },
+});

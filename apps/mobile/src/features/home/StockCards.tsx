@@ -29,7 +29,7 @@ export function MovePill({ pct }: { pct: number | null | undefined }) {
   );
 }
 
-export const HOT_CARD_WIDTH = 300;
+export const HOT_CARD_WIDTH = 264;
 
 /** Hot card, Desk-style: logo, ticker and price on top, the 24h move as a pill, squad activity below. */
 export function HotStockCard({ stock, onPress }: { stock: Stock; onPress: () => void }) {
@@ -153,7 +153,7 @@ export function StockRow({
           }}
           style={styles.star}
         >
-          <Icon name="star" size={18} color={watched ? '#FFC857' : 'rgba(255,255,255,0.3)'} strokeWidth={watched ? 0 : 2} />
+          <Icon name="star" size={18} color={watched ? '#FFC857' : 'rgba(255,255,255,0.3)'} filled={watched} />
         </Pressable>
       )}
     </Pressable>
@@ -175,7 +175,7 @@ const styles = StyleSheet.create({
   },
   hotTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   hotText: { flex: 1, gap: 2 },
-  hotSymbol: { fontFamily: fonts.extrabold, fontSize: 20, letterSpacing: tracking(-1.5, 20), color: colors.fg },
+  hotSymbol: { fontFamily: fonts.extrabold, fontSize: 17, letterSpacing: tracking(-1.5, 17), color: colors.fg },
   hotPrice: { fontFamily: fonts.semibold, fontSize: 15, color: colors.faint },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(255,255,255,0.12)' },
   hotFoot: { flexDirection: 'row', alignItems: 'center', gap: 8 },

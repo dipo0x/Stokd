@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stokd — buy stocks together, on Base</title>
+<meta name="description" content="Stokd is coming soon. Buy tokenized US stocks with your people, on Base.">
+<meta property="og:title" content="Stokd — buy stocks together, on Base">
+<meta property="og:description" content="Pool up with friends and own tokenized stocks on Base. Coming soon.">
+<meta property="og:image" content="https://stokdapp.xyz/logo.png">
+<link rel="icon" href="logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#0C0B0A;--ink:#EDEBE6;--mute:#8F8B83;--up:#2FD574;--line:rgba(255,255,255,.09)}
+  *{box-sizing:border-box;margin:0}
+  html{background:var(--bg)}
+  body{font-family:'Plus Jakarta Sans',system-ui,sans-serif;color:var(--ink);min-height:100vh;overflow-x:hidden;
+    background:radial-gradient(900px 520px at 78% -8%,rgba(184,120,60,.38),transparent 70%),radial-gradient(600px 400px at 0% 40%,rgba(47,213,116,.08),transparent 70%),var(--bg)}
+  .wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+  nav{display:flex;align-items:center;justify-content:space-between;height:76px}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:20px;letter-spacing:-.04em}
+  .brand img{width:34px;height:34px;border-radius:10px}
+  .soon{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:var(--ink);padding:8px 14px;border-radius:99px;background:rgba(255,255,255,.07)}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--up);animation:pulse 1.8s ease-in-out infinite}
+  @keyframes pulse{50%{opacity:.3;transform:scale(.8)}}
+  .hero{display:grid;grid-template-columns:1.1fr .9fr;gap:48px;align-items:center;padding:56px 0 72px}
+  h1{font-size:clamp(44px,7vw,84px);line-height:.98;font-weight:800;letter-spacing:-.055em}
+  h1 em{font-style:normal;color:var(--up)}
+  .lede{margin-top:22px;max-width:460px;font-size:18px;line-height:1.5;color:var(--mute);font-weight:500}
+  .row{display:flex;gap:12px;margin-top:34px;flex-wrap:wrap}
+  .btn{display:inline-flex;align-items:center;gap:10px;height:52px;padding:0 22px;border-radius:26px;font:700 15px 'Plus Jakarta Sans';text-decoration:none}
+  .btn.main{background:var(--ink);color:#121110}
+  .btn.ghost{background:rgba(255,255,255,.07);color:var(--ink)}
+  .btn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  /* phone */
+  .stage{position:relative;display:flex;justify-content:center}
+  .phone{width:300px;border-radius:40px;padding:22px 20px 24px;background:#141311;border:1px solid var(--line);box-shadow:0 40px 90px rgba(0,0,0,.6),0 0 0 8px rgba(255,255,255,.03);transform:rotate(3deg)}
+  .ph-top{display:flex;align-items:center;justify-content:space-between}
+  .tk{display:flex;align-items:center;gap:10px}
+  .tk i{width:38px;height:38px;border-radius:50%;background:linear-gradient(135deg,#2FD574,#0f6b3a)}
+  .tk b{display:block;width:70px;height:10px;border-radius:5px;background:rgba(255,255,255,.85)}
+  .tk s{display:block;width:44px;height:8px;border-radius:4px;background:rgba(255,255,255,.18);margin-top:7px}
+  .eye{display:flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:14px;background:rgba(255,255,255,.08);color:var(--up);font-size:12px;font-weight:700}
+  .eye svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .bigp{margin-top:22px;width:150px;height:34px;border-radius:10px;background:rgba(255,255,255,.9)}
+  .chg{margin-top:12px;display:flex;align-items:center;gap:8px;color:var(--up)}
+  .chg svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+  .chg b{width:90px;height:9px;border-radius:5px;background:currentColor;opacity:.7}
+  .chart{margin:18px -4px 0;height:130px}
+  .chart path{fill:none;stroke:var(--up);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:900;stroke-dashoffset:900;animation:draw 2.6s .3s ease-out forwards}
+  .chart .area{stroke:none;fill:url(#g);opacity:0;animation:fade 1s 2.2s forwards}
+  @keyframes draw{to{stroke-dashoffset:0}}@keyframes fade{to{opacity:1}}
+  .tabs{display:flex;align-items:center;margin-top:10px;font-size:12px;font-weight:700;color:var(--mute)}
+  .tabs span{padding:7px 10px;border-radius:99px}
+  .tabs .on{background:rgba(255,255,255,.1);color:#fff}
+  .buy{margin-top:16px;height:50px;border-radius:25px;background:var(--up);display:flex;align-items:center;justify-content:center;color:#06210f;font-weight:800;font-size:15px}
+  .chip{position:absolute;display:flex;align-items:center;gap:8px;padding:10px 14px;border-radius:18px;background:#1b1a18;border:1px solid var(--line);font-size:13px;font-weight:700;box-shadow:0 18px 40px rgba(0,0,0,.5);animation:float 6s ease-in-out infinite}
+  .chip svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .c1{left:-6px;top:70px;color:#FFC857}.c2{right:-10px;bottom:120px;color:#7AA2FF;animation-delay:-3s}
+  @keyframes float{50%{transform:translateY(-10px)}}
+  /* features */
+  .feats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;padding-bottom:72px}
+  .f{padding:24px;border-radius:26px;background:rgba(255,255,255,.04);border:1px solid var(--line)}
+  .f svg{width:26px;height:26px;fill:none;stroke:var(--up);stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+  .f h3{margin-top:16px;font-size:20px;letter-spacing:-.03em}
+  .f p{margin-top:8px;color:var(--mute);font-size:15px;line-height:1.5;font-weight:500}
+  footer{border-top:1px solid var(--line);padding:26px 0 40px;color:var(--mute);font-size:12.5px;line-height:1.6;font-weight:500}
+  @media(max-width:860px){.hero{grid-template-columns:1fr;padding-top:24px}.feats{grid-template-columns:1fr}.phone{transform:none}.c1{left:0}.c2{right:0}}
+  @media(prefers-reduced-motion:reduce){*{animation:none!important}.chart path{stroke-dashoffset:0}.chart .area{opacity:1}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav>
+    <div class="brand"><img src="logo.png" alt="">Stokd</div>
+    <div class="soon"><span class="dot"></span>Coming soon</div>
+  </nav>
+
+  <section class="hero">
+    <div>
+      <h1>Own stocks.<br>With your <em>people.</em></h1>
+      <p class="lede">Pool up with friends, split one purchase, and hold real tokenized US stocks in your own wallet. Built on Base.</p>
+      <div class="row">
+        <span class="btn main">
+          <svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg>iOS &amp; Android soon
+        </span>
+        <a class="btn ghost" href="https://base.org" rel="noopener">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Built on Base
+        </a>
+      </div>
+    </div>
+
+    <div class="stage" aria-hidden="true">
+      <div class="phone">
+        <div class="ph-top">
+          <div class="tk"><i></i><div><b></b><s></s></div></div>
+          <div class="eye"><svg viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>•••</div>
+        </div>
+        <div class="bigp"></div>
+        <div class="chg"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg><b></b></div>
+        <svg class="chart" viewBox="0 0 260 130" preserveAspectRatio="none">
+          <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2FD574" stop-opacity=".28"/><stop offset="1" stop-color="#2FD574" stop-opacity="0"/></linearGradient></defs>
+          <path class="area" d="M0 100 L22 92 L44 98 L66 80 L88 86 L110 62 L132 70 L154 48 L176 56 L198 30 L220 38 L260 14 L260 130 L0 130Z"/>
+          <path d="M0 100 L22 92 L44 98 L66 80 L88 86 L110 62 L132 70 L154 48 L176 56 L198 30 L220 38 L260 14"/>
+        </svg>
+        <div class="tabs"><span class="on">Live</span><span>1D</span><span>1W</span><span>1Y</span></div>
+        <div class="buy">Buy</div>
+      </div>
+      <div class="chip c1"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Your wallet</div>
+      <div class="chip c2"><svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8zM23 21v-2a4 4 0 00-3-3.9M16 3.1a4 4 0 010 7.8"/></svg>Squad</div>
+    </div>
+  </section>
+
+  <section class="feats">
+    <div class="f"><svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8zM23 21v-2a4 4 0 00-3-3.9M16 3.1a4 4 0 010 7.8"/></svg><h3>Squads</h3><p>Start a squad, invite your people, split one purchase. Everyone's shares land in their own wallet.</p></div>
+    <div class="f"><svg viewBox="0 0 24 24"><path d="M23 6l-9.5 9.5-5-5L1 18M17 6h6v6"/></svg><h3>Live on Base</h3><p>Real tokenized stocks, priced and traded on Base, with a chart that moves while you watch.</p></div>
+    <div class="f"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg><h3>Yours</h3><p>Sign in with a passkey. No seed phrase. Your shares stay in a wallet only you control.</p></div>
+  </section>
+
+  <footer>
+    Tokenized stocks track a company's price. They give no ownership or voting rights in the company, and nothing here is investment advice.
+    <br>© Stokd
+  </footer>
+</div>
+</body>
+</html>
