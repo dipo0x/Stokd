@@ -14,6 +14,7 @@ import { addressParam, HttpError, parse, uintString } from '../http.js';
 import { BASE_USDC, dexMarket, dexMarkets } from '../market/dex.js';
 import { liveSeries } from '../market/live.js';
 import { buildSwap, quoteSwap } from '../market/swap.js';
+import { recentTrades } from '../market/trades.js';
 import { MARKET_CHAIN_ID } from '../market/sync.js';
 
 const params = z.object({ address: addressParam });
@@ -54,6 +55,19 @@ export async function tradeRoutes(app: FastifyInstance) {
     if (!market) return { dex: null, points: null, price: null };
     const live = await liveSeries(market.pair);
     return { dex: market.dex, ...live, updatedAt: new Date().toISOString() };
+  });
+
+  // Everyone's latest buys and sells of this stock on Base, newest first.
+  app.get('/v1/stocks/:address/trades', async (req) => {
+    const { address } = parse(params, req.params);
+    const market = await dexMarket(address);
+    if (!market) return { dex: null, trades: [] };
+    try {
+      return { dex: market.dex, trades: await recentTrades(market.pair, address) };
+    } catch (err) {
+      req.log.warn({ err }, 'trades feed unavailable');
+      return { dex: market.dex, trades: [] };
+    }
   });
 
   app.get('/v1/stocks/:address/quote', async (req) => {
