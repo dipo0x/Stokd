@@ -21,7 +21,7 @@ import { emailSquad, type SquadMailKind } from '../email/squadMail.js';
 import { notifyUsers, type PushMessage } from '../push/expo.js';
 
 const CURSOR = 'stokd-core';
-const MAX_RANGE = 2_000n; // blocks per getLogs call; stay under public RPC limits
+const MAX_RANGE = 200n; // blocks per getLogs call; the public Base Sepolia RPC rejects anything wider
 const IDLE_MS = 2_000; // Base produces a block every 2s
 
 const abi = [...squadAbi, ...boostAbi];
