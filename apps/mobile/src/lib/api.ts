@@ -422,6 +422,18 @@ export type Portfolio = {
   performance: { value: string; pnl: string; pnlPct: number | null; dayChange: string | null; dayChangePct: number | null } | null;
 };
 
+export type HistoryRange = '24h' | '7d' | '30d' | 'all';
+export type HistoryPoint = { t: number; value: number; invested: number };
+
+/** Portfolio value and what was put in, over time, from the points the server records. */
+export async function fetchPortfolioHistory(handle: string, range: HistoryRange, opts: ReadOptions = {}) {
+  const { points } = await request<{ range: HistoryRange; points: HistoryPoint[] }>(
+    `/v1/users/${encodeURIComponent(handle)}/portfolio/history?range=${range}`,
+    opts,
+  );
+  return points;
+}
+
 export function fetchPortfolio(handle: string, opts: ReadOptions = {}) {
   return request<Portfolio>(`/v1/users/${encodeURIComponent(handle)}/portfolio`, opts);
 }
@@ -699,6 +711,8 @@ export type AppConfig = {
   squad: string | null;
   boost: string | null;
   usdc: string | null;
+  /** The one router the squad contract swaps through. */
+  router: string | null;
   /** Testnet only: the stand-in token for each stock symbol. */
   testStocks: Record<string, string> | null;
 };

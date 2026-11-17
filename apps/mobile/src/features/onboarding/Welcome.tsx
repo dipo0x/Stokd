@@ -1,4 +1,4 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -15,7 +15,9 @@ type Props = {
   onContinue: () => void;
   /** Signs in with an existing passkey. */
   onSignIn: () => void;
-  signingIn?: boolean;
+  /** Secondary: sign in with an emailed code instead. */
+  onEmail?: () => void;
+  busy?: boolean;
   error?: string | null;
   /** Replaces "I already have an account", e.g. when a remembered session only needs Face ID. */
   signInLabel?: string;
@@ -30,7 +32,7 @@ function useRiseIn(start: number, end: number, active: boolean) {
   }));
 }
 
-export function Welcome({ active, onContinue, onSignIn, signingIn, error, signInLabel }: Props) {
+export function Welcome({ active, onContinue, onSignIn, onEmail, busy, error, signInLabel }: Props) {
   const insets = useSafeAreaInsets();
   const copyStyle = useRiseIn(0.6, 1.3, active);
   const actionsStyle = useRiseIn(0.9, 1.6, active);
@@ -56,7 +58,9 @@ export function Welcome({ active, onContinue, onSignIn, signingIn, error, signIn
           <PrimaryButton
             compact
             layout="center"
-            label="Continue with email"
+            style={{ minWidth: 300, height: 62, borderRadius: 31, paddingLeft: 9 }}
+            label="Continue with passkey"
+            loading={busy}
             onPress={onContinue}
             leading={
               <View style={styles.keyDisc}>
@@ -66,19 +70,15 @@ export function Welcome({ active, onContinue, onSignIn, signingIn, error, signIn
             trailing={<Icon name="arrowRight" size={18} color={colors.ink} />}
           />
           {error && <Text style={styles.error}>{error}</Text>}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ busy: signingIn }}
-            disabled={signingIn}
-            hitSlop={10}
-            onPress={onSignIn}
-            style={styles.signIn}
-          >
-            {signingIn && <ActivityIndicator size="small" color={colors.subtle} />}
-            <Text style={styles.secondary}>{signingIn ? 'Signing in' : (signInLabel ?? 'I already have an account')}</Text>
-          </Pressable>
-          {!signInLabel && (
-            <Text style={styles.hint}>Coinbase may open twice the first time: once to connect, once to confirm. After that, just Face ID.</Text>
+          {signInLabel && (
+            <Pressable accessibilityRole="button" hitSlop={10} onPress={onSignIn} style={styles.signIn}>
+              <Text style={styles.secondary}>{signInLabel}</Text>
+            </Pressable>
+          )}
+          {onEmail && (
+            <Pressable accessibilityRole="button" hitSlop={10} onPress={onEmail} style={styles.signIn}>
+              <Text style={styles.secondary}>Use email instead</Text>
+            </Pressable>
           )}
         </Animated.View>
       </View>

@@ -7,6 +7,8 @@ import {
   fetchMe,
   fetchOpenSquads,
   fetchPortfolio,
+  fetchPortfolioHistory,
+  type HistoryRange,
   fetchSquad,
   fetchHolders,
   fetchStockChart,
@@ -45,6 +47,12 @@ export const queries = {
       key: `portfolio:${handle.toLowerCase()}`,
       staleMs: MINUTE,
       fetch: (priority, signal) => fetchPortfolio(handle, { priority, signal }),
+    }) satisfies Query<unknown>,
+  portfolioHistory: (handle: string, range: HistoryRange) =>
+    ({
+      key: `portfolio:${handle.toLowerCase()}:history:${range}`,
+      staleMs: 2 * MINUTE,
+      fetch: (priority, signal) => fetchPortfolioHistory(handle, range, { priority, signal }),
     }) satisfies Query<unknown>,
   squad: (id: string) =>
     ({ key: `squad:${id}`, staleMs: 30 * SECOND, fetch: (priority, signal) => fetchSquad(id, { priority, signal }) }) satisfies Query<unknown>,

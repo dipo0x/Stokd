@@ -45,6 +45,7 @@ export function ShareCard() {
   };
 
   const holdings = data?.holdings ?? [];
+  const day = data?.performance?.dayChangePct ?? null;
   const squads = holdings.reduce((n, h) => n + h.squads, 0);
 
   return (
@@ -100,6 +101,13 @@ export function ShareCard() {
               <View style={styles.stat}>
                 <Text style={styles.statValue}>{holdings.length}</Text>
                 <Text style={styles.statLabel}>STOCKS</Text>
+              </View>
+              <View style={styles.divider} />
+              <View style={styles.stat}>
+                <Text style={[styles.statValue, day !== null && { color: day >= 0 ? '#6EE7B7' : '#FF8A80' }]}>
+                  {day === null ? '—' : `${day >= 0 ? '+' : '−'}${Math.abs(day).toFixed(1)}%`}
+                </Text>
+                <Text style={styles.statLabel}>LAST 24H</Text>
               </View>
             </View>
           </View>
@@ -166,7 +174,7 @@ const styles = StyleSheet.create({
   handleText: { fontFamily: fonts.bold, fontSize: 16, color: '#FFFFFF' },
   big: { marginTop: 18, fontFamily: fonts.extrabold, fontSize: 50, letterSpacing: tracking(-5, 50), color: '#FFFFFF' },
   bigLabel: { fontFamily: fonts.medium, fontSize: 14, color: 'rgba(255,255,255,0.72)' },
-  statRow: { marginTop: 24, flexDirection: 'row', alignItems: 'center', gap: 28 },
+  statRow: { marginTop: 24, flexDirection: 'row', alignItems: 'center', gap: 20 },
   stat: { alignItems: 'center', gap: 3 },
   statValue: { fontFamily: fonts.extrabold, fontSize: 24, color: '#FFFFFF' },
   statLabel: { fontFamily: fonts.semibold, fontSize: 11.5, letterSpacing: 1, color: 'rgba(255,255,255,0.65)' },

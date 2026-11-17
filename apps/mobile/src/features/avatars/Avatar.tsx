@@ -21,8 +21,12 @@ export const avatarBg = (id: AvatarId) => avatars[id].bg;
 /** A Stokd profile picture on its coloured tile, clipped to a rounded square. */
 export function Avatar({ id, size, style }: { id: AvatarId; size: number; style?: StyleProp<ViewStyle> }) {
   return (
-    <View style={[styles.clip, { width: size, height: size, borderRadius: size * 0.28 }, style]}>
-      <SvgXml xml={tile[id]} width={size} height={size} />
+    // The tile colour sits under the picture and the picture bleeds a pixel past the edge, so no
+    // hairline of white shows where the pixel art meets the rounded or circular clip.
+    <View style={[styles.clip, { width: size, height: size, borderRadius: size * 0.28, backgroundColor: avatarBg(id) }, style]}>
+      <View style={{ position: 'absolute', top: -1, left: -1 }}>
+        <SvgXml xml={tile[id]} width={size + 2} height={size + 2} />
+      </View>
     </View>
   );
 }

@@ -1,10 +1,13 @@
 import { useEmbeddedEthereumWallet, useLoginWithEmail, usePrivy } from '@privy-io/expo';
+import { useLoginWithPasskey, useSignupWithPasskey } from '@privy-io/expo/passkey';
 
 type Bridge = {
   ready: boolean;
   signedIn: boolean;
   sendCode: (email: string) => Promise<unknown>;
   loginWithCode: (email: string, code: string) => Promise<unknown>;
+  signup: (relyingParty: string) => Promise<unknown>;
+  login: (relyingParty: string) => Promise<unknown>;
   logout: () => Promise<void>;
   wallets: ReturnType<typeof useEmbeddedEthereumWallet>['wallets'];
   createWallet: () => Promise<unknown>;
@@ -19,12 +22,16 @@ const ref: { current: Bridge | null } = { current: null };
 export function PrivyBridge() {
   const { user, isReady, logout } = usePrivy();
   const email = useLoginWithEmail();
+  const { signupWithPasskey } = useSignupWithPasskey();
+  const { loginWithPasskey } = useLoginWithPasskey();
   const { wallets, create } = useEmbeddedEthereumWallet();
   ref.current = {
     ready: isReady,
     signedIn: !!user,
     sendCode: (address) => email.sendCode({ email: address }),
     loginWithCode: (address, code) => email.loginWithCode({ email: address, code }),
+    signup: (relyingParty) => signupWithPasskey({ relyingParty }),
+    login: (relyingParty) => loginWithPasskey({ relyingParty }),
     logout: () => logout(),
     wallets,
     createWallet: () => create(),

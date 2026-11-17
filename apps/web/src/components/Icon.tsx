@@ -1,0 +1,17 @@
+const P: Record<string, string> = {
+  home: 'M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4v-5h-6v5H5a1 1 0 0 1-1-1z',
+  chart: 'M4 19V5M4 19h16M8 15l3-4 3 2 5-6',
+  users: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 19c0-3 2.7-5 6-5s6 2 6 5M16 5.5a3 3 0 0 1 0 5.5M18 14.3c1.8.7 3 2.2 3 4.7',
+  pie: 'M12 4v8h8M12 4a8 8 0 1 0 8 8',
+  bolt: 'M13 3 5 13h6l-1 8 8-10h-6z',
+  out: 'M10 5H6a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h4M15 8l4 4-4 4M19 12H9',
+  search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4',
+  back: 'M15 6l-6 6 6 6',
+};
+export function Icon({ name, size = 19 }: { name: keyof typeof P | string; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d={P[name]} />
+    </svg>
+  );
+}

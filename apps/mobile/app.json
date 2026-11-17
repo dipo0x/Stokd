@@ -11,7 +11,8 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "xyz.stokd.app",
-      "appleTeamId": "6ZX9ZQP57L"
+      "appleTeamId": "YCKKUWB4WD",
+      "associatedDomains": ["webcredentials:www.stokdapp.xyz"]
     },
     "android": {
       "package": "xyz.stokd.app",

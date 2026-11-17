@@ -49,8 +49,11 @@ export function ShareFrame({ children, footer, message }: Props) {
                 Haptics.selectionAsync();
                 bg.choosePreset(i);
               }}
-              style={[styles.swatch, { backgroundImage: p.card }, !bg.photoUri && i === bg.presetIndex && styles.swatchOn]}
-            />
+              style={[styles.swatch, !bg.photoUri && i === bg.presetIndex && styles.swatchOn]}
+            >
+              {/* The colour is its own full circle inside the ring, so no edge or box shows around it. */}
+              <View style={[styles.swatchFill, { backgroundImage: p.card }]} />
+            </Pressable>
           ))}
           <Pressable
             accessibilityRole="button"
@@ -105,7 +108,8 @@ const styles = StyleSheet.create({
   glow: { position: 'absolute', top: 120, left: -40, right: -40, height: 360, borderRadius: 200, opacity: 0.7, filter: 'blur(90px)' },
   top: { paddingHorizontal: 20, flexDirection: 'row' },
   swatches: { position: 'absolute', left: 20, right: 20, bottom: 112, flexDirection: 'row', justifyContent: 'center', gap: 10 },
-  swatch: { width: 40, height: 40, borderRadius: 20, borderWidth: 2, borderColor: 'transparent' },
+  swatch: { width: 44, height: 44, borderRadius: 22, borderWidth: 2, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
+  swatchFill: { width: 34, height: 34, borderRadius: 17 },
   swatchOn: { borderColor: '#FFFFFF' },
   photoSwatch: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.14)', borderColor: 'rgba(255,255,255,0.35)' },
   photoThumb: { width: '100%', height: '100%' },

@@ -12,6 +12,7 @@ import { Person } from '@/features/avatars/Person';
 import { dollars, formatShares, memberSince } from '@/features/home/numbers';
 import { Change } from '@/features/home/Change';
 import { Sparkline } from '@/features/home/Sparkline';
+import { PortfolioHistory } from '@/features/portfolio/PortfolioHistory';
 import { TickerBadge } from '@/features/home/TickerBadge';
 import { useStocks } from '@/features/stocks/useStocks';
 import { useQuery } from '@/lib/cache';
@@ -131,6 +132,8 @@ export function PortfolioView({ handle, own }: Props) {
             <Text style={styles.pnlNote}>Invested across {holdings.length} {holdings.length === 1 ? 'stock' : 'stocks'}</Text>
           )}
         </View>
+
+        {data?.user.handle && <PortfolioHistory handle={data.user.handle} />}
 
         {holdings.length > 1 && totalInvested > 0 && (
           <View style={styles.allocBar}>

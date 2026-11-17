@@ -1,7 +1,8 @@
 import { useStockIcons } from '@/features/stocks/useStockIcons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert, StyleSheet, Switch, Text, View } from 'react-native';
+import * as Haptics from 'expo-haptics';
+import { Alert, Linking, StyleSheet, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/Icon';
@@ -10,6 +11,11 @@ import { ScreenHeader } from '@/components/ScreenHeader';
 import { dollars } from '@/features/home/numbers';
 import { splitDollars, tickerOf } from '@/features/home/format';
 import { paletteFor, TickerBadge } from '@/features/home/TickerBadge';
+import { useSquadWallet } from '@/features/squads/useSquadWallet';
+import { pickPeople } from '@/features/search/picker';
+import { searchUsers } from '@/lib/api';
+import { joinCalls } from '@/lib/squadChain';
+import { isUserCancel, sendBaseCalls } from '@/lib/wallet';
 import { useQuery } from '@/lib/cache';
 import { queries } from '@/lib/queries';
 import { unlockWithBiometrics } from '@/lib/unlock';
@@ -20,7 +26,8 @@ export function JoinSquad() {
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
   const squadQuery = useQuery(queries.squad(String(id)));
-  const balanceQuery = useQuery(queries.balance());
+  const { cfg, address, balance: chainBalance, refresh: refreshWallet } = useSquadWallet();
+  const [friend, setFriend] = useState<{ handle: string; address: string } | null>(null);
   const iconOf = useStockIcons();
   const [cover, setCover] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -40,16 +47,40 @@ export function JoinSquad() {
   const stockIcon = iconOf(squad.stock.address);
   const seats = cover ? 2n : 1n;
   const pay = splitDollars((BigInt(squad.seatPrice) * seats).toString());
-  const balance = balanceQuery.data ?? null;
-  const short = balance !== null && BigInt(balance) < BigInt(squad.seatPrice) * seats;
+  const balance = chainBalance === null ? null : chainBalance.toString();
+  const short = chainBalance !== null && chainBalance < BigInt(squad.seatPrice) * seats;
+
+  // Covering a seat needs the friend's wallet: pick them on the search screen and look up their address.
+  const toggleCover = (on: boolean) => {
+    if (!on) {
+      setCover(false);
+      setFriend(null);
+      return;
+    }
+    pickPeople(async (handles) => {
+      const handle = handles[0];
+      if (!handle) return;
+      const found = (await searchUsers(handle).catch(() => [])).find((u) => u.handle?.toLowerCase() === handle.toLowerCase());
+      if (!found) return Alert.alert('Couldn’t find them', `@${handle} has no wallet on Stokd yet.`);
+      setFriend({ handle, address: found.address });
+      setCover(true);
+    });
+    router.push({ pathname: '/search', params: { mode: 'pick' } });
+  };
 
   const confirm = async () => {
+    if (busy || !cfg || !address) return;
     if (!(await unlockWithBiometrics())) return;
     setBusy(true);
     try {
-      // TODO(api): join the squad on Base: approve USDC + SquadVault.join(id, seats), through
-      // sendBaseCalls. Then go to the "Squad filled" / success screen.
-      Alert.alert('Almost there', 'Joining goes live as soon as the squad contract is connected.');
+      const calls = await joinCalls(cfg, address, squad.id, BigInt(squad.seatPrice), cover ? friend?.address : undefined);
+      await sendBaseCalls(calls, cfg.squadChainId);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      await Promise.all([squadQuery.refresh(), refreshWallet()]);
+      Alert.alert('You’re in', cover && friend ? `You and @${friend.handle} have seats.` : 'Your seat is paid. You’ll get your stock when the squad fills.');
+      router.replace({ pathname: '/squad/[id]', params: { id: squad.id } });
+    } catch (err) {
+      if (!isUserCancel(err)) Alert.alert('Couldn’t join', err instanceof Error ? err.message : 'Nothing was spent beyond network fees.');
     } finally {
       setBusy(false);
     }
@@ -70,6 +101,11 @@ export function JoinSquad() {
           {balance === null ? ' ' : `Balance ${splitDollars(balance).whole}.${splitDollars(balance).cents} USDC`}
           {short ? ' · not enough' : ''}
         </Text>
+        {short && cfg?.testnet && (
+          <Text style={styles.faucet} onPress={() => Linking.openURL('https://faucet.circle.com')}>
+            Get free test USDC at faucet.circle.com (pick Base Sepolia)
+          </Text>
+        )}
 
         <View style={styles.card}>
           <Line label="You get" value={`${ticker}c, split from the squad’s buy`} />
@@ -84,9 +120,9 @@ export function JoinSquad() {
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.coverTitle}>Cover a friend’s seat</Text>
-            <Text style={styles.coverSub}>They claim it with a new wallet</Text>
+            <Text style={styles.coverSub}>{friend ? `For @${friend.handle}` : 'Pick a friend and pay for their seat'}</Text>
           </View>
-          <Switch value={cover} onValueChange={setCover} trackColor={{ true: colors.up, false: 'rgba(255,255,255,0.14)' }} />
+          <Switch value={cover} onValueChange={toggleCover} trackColor={{ true: colors.up, false: 'rgba(255,255,255,0.14)' }} />
         </View>
       </View>
 
@@ -95,7 +131,7 @@ export function JoinSquad() {
           label="Confirm with Face ID"
           layout="center"
           leading={<Icon name="faceId" size={22} color={colors.ink} strokeWidth={1.8} />}
-          disabled={short || busy}
+          disabled={short || busy || !cfg || !address || (cover && !friend)}
           loading={busy}
           onPress={confirm}
         />
@@ -126,6 +162,7 @@ const styles = StyleSheet.create({
   youPay: { marginTop: 10, fontFamily: fonts.medium, fontSize: 16, color: colors.mute },
   amount: { marginTop: 4, fontFamily: fonts.extrabold, fontSize: 68, letterSpacing: tracking(-5, 68), color: colors.fg },
   cents: { color: colors.dim },
+  faucet: { marginTop: -16, marginBottom: 18, fontFamily: fonts.bold, fontSize: 13, color: colors.goldSoft },
   balance: { marginTop: 4, marginBottom: 24, fontFamily: fonts.medium, fontSize: 14, color: colors.mute },
   card: { alignSelf: 'stretch', paddingHorizontal: 18, borderRadius: 24, backgroundColor: colors.card },
   line: { height: 54, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

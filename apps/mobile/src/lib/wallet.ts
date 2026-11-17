@@ -35,21 +35,11 @@ function builderSuffix(): string | null {
   return `${codes.toString('hex')}${codes.length.toString(16).padStart(2, '0')}00${marker}`;
 }
 
-/** Emails a one-time code. Step one of signing in. */
-export async function sendEmailCode(email: string) {
-  await waitFor((b) => b.ready, 15_000, 'Starting up');
-  await bridge().sendCode(email.trim());
-}
+/** The domain the passkey belongs to (it serves the apple-app-site-association file). */
+const RELYING_PARTY = 'https://www.stokdapp.xyz';
 
-/**
- * Step two: the code signs the person in to their in-app wallet (created the first time), then the
- * wallet signs the server's sign-in message so the backend knows which address is theirs. Nothing
- * here opens another app. Needed once per device; afterwards the app opens with Face ID.
- */
-export async function signInWithEmailCode(email: string, code: string): Promise<Session> {
-  await waitFor((b) => b.ready, 15_000, 'Starting up');
-  await bridge().loginWithCode(email.trim(), code.trim());
-
+/** Makes sure the wallet exists, then has it sign the server's sign-in message. */
+async function finishSignIn(): Promise<Session> {
   // The wallet is made at sign-up; if it isn't there a moment later, ask for one.
   let asked = false;
   const wallet = await waitFor(
@@ -64,11 +54,39 @@ export async function signInWithEmailCode(email: string, code: string): Promise<
     30_000,
     'Creating your wallet',
   );
-
   const provider = await wallet.getProvider();
   const message = await getSignInMessage(wallet.address);
   const signature = (await provider.request({ method: 'personal_sign', params: [message, wallet.address] })) as string;
   return verifySignIn(message, signature);
+}
+
+/**
+ * Main sign-in: one "Continue with passkey". If the person already has a passkey for Stokd it logs
+ * them in; if none is found it creates the passkey and the account. Face ID either way, and nothing
+ * opens another app.
+ */
+export async function continueWithPasskey(): Promise<Session> {
+  await waitFor((b) => b.ready, 15_000, 'Starting up');
+  try {
+    await bridge().login(RELYING_PARTY);
+  } catch (e) {
+    if (isUserCancel(e)) throw e;
+    await bridge().signup(RELYING_PARTY);
+  }
+  return finishSignIn();
+}
+
+/** Secondary sign-in, step one: emails a one-time code. */
+export async function sendEmailCode(email: string) {
+  await waitFor((b) => b.ready, 15_000, 'Starting up');
+  await bridge().sendCode(email.trim());
+}
+
+/** Secondary sign-in, step two: the code signs in to the same kind of in-app wallet. */
+export async function signInWithEmailCode(email: string, code: string): Promise<Session> {
+  await waitFor((b) => b.ready, 15_000, 'Starting up');
+  await bridge().loginWithCode(email.trim(), code.trim());
+  return finishSignIn();
 }
 
 /** The in-app wallet's address, once it is ready. */
@@ -107,4 +125,14 @@ export async function sendBaseCalls(calls: Call[], chainId: number = BASE_MAINNE
     if (receipt.status !== 'success') throw new Error('The transaction failed on the network. Nothing was spent beyond gas.');
   }
   return last;
+}
+
+/** True when this device is signed in to Privy and has its in-app wallet. */
+export async function hasInAppWallet(): Promise<boolean> {
+  try {
+    await waitFor((b) => b.ready, 15_000, 'Starting up');
+    return await waitFor((b) => b.signedIn && !!b.wallets[0], 4_000, 'Wallet').then(() => true);
+  } catch {
+    return false;
+  }
 }

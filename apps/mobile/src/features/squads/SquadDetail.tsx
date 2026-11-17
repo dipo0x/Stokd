@@ -2,7 +2,7 @@ import { useStockIcons } from '@/features/stocks/useStockIcons';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/Icon';
@@ -12,7 +12,12 @@ import { dollars, formatShares } from '@/features/home/numbers';
 import { timeLeft } from '@/features/home/format';
 import { paletteFor, TickerBadge } from '@/features/home/TickerBadge';
 import { pickPeople } from '@/features/search/picker';
+import { PrimaryButton } from '@/components/PrimaryButton';
+import { useSquadWallet } from '@/features/squads/useSquadWallet';
 import { useQuery } from '@/lib/cache';
+import { fillCall, refundCall } from '@/lib/squadChain';
+import { isUserCancel, sendBaseCalls } from '@/lib/wallet';
+import { unlockWithBiometrics } from '@/lib/unlock';
 import { queries } from '@/lib/queries';
 import { colors, fonts, tracking, vivid } from '@/theme';
 
@@ -26,6 +31,9 @@ export function SquadDetail() {
   const [refreshing, setRefreshing] = useState(false);
   const [invited, setInvited] = useState<string[]>([]);
   const iconOf = useStockIcons();
+  const { cfg, address } = useSquadWallet();
+  const stocksQuery = useQuery(queries.stocks());
+  const [acting, setActing] = useState(false);
 
   if (!data) {
     return (
@@ -49,6 +57,40 @@ export function SquadDetail() {
   const pot = BigInt(squad.seatPrice) * BigInt(squad.seats);
   const openSeats = Math.max(0, squad.seats - members.length);
 
+  const mine = !!address && members.some((m) => m.address.toLowerCase() === address.toLowerCase());
+  const deadlinePassed = new Date(squad.deadline).getTime() < Date.now();
+  const isFull = squad.seatsTaken >= squad.seats;
+  const canJoin = squad.status === 'open' && !mine && !isFull && !deadlinePassed;
+  const canFill = squad.status === 'open' && isFull && mine;
+  const canRefund = squad.status === 'open' && deadlinePassed && members.length > 0;
+
+  const act = async (job: () => Promise<void>, done: string) => {
+    if (acting || !cfg) return;
+    if (!(await unlockWithBiometrics())) return;
+    setActing(true);
+    try {
+      await job();
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      await load();
+      Alert.alert('Done', done);
+    } catch (err) {
+      if (!isUserCancel(err)) Alert.alert('That didn’t go through', err instanceof Error ? err.message : 'Nothing was spent beyond network fees.');
+    } finally {
+      setActing(false);
+    }
+  };
+
+  const fill = () =>
+    act(async () => {
+      // On the testnet each stock is a stand-in token; price it from the real stock with the same symbol.
+      const symbol = Object.entries(cfg?.testStocks ?? {}).find(([, a]) => a.toLowerCase() === squad.stock.address.toLowerCase())?.[0];
+      const real = (stocksQuery.data ?? []).find((x) => x.symbol === (symbol ?? squad.stock.symbol));
+      const price = Number(real?.price?.value);
+      await sendBaseCalls([fillCall(cfg!, squad.id, squad.stock.address, pot, squad.stock.decimals ?? 18, price)], cfg!.squadChainId);
+    }, 'The squad bought its stock and sent everyone their share.');
+
+  const refund = () => act(() => sendBaseCalls([refundCall(cfg!, squad.id)], cfg!.squadChainId).then(() => undefined), 'Everyone’s seat was paid back.');
+
   const invite = () => {
     pickPeople((handles) => setInvited(handles), invited);
     router.push({ pathname: '/search', params: { mode: 'pick' } });
@@ -69,7 +111,7 @@ export function SquadDetail() {
             }}
           />
         }
-        contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
+        contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}
       >
         <ScreenHeader
           title={`${ticker}c squad`}
@@ -167,6 +209,20 @@ export function SquadDetail() {
             ))}
         </View>
       </ScrollView>
+
+      {(canJoin || canFill || canRefund) && (
+        <View style={[styles.actionBar, { paddingBottom: insets.bottom + 12 }]}>
+          {canJoin && (
+            <PrimaryButton
+              layout="center"
+              label={`Join for ${dollars(squad.seatPrice)}`}
+              onPress={() => router.push({ pathname: '/squad/join/[id]', params: { id: squad.id } })}
+            />
+          )}
+          {canFill && <PrimaryButton layout="center" label="Buy now for the squad" loading={acting} onPress={fill} />}
+          {canRefund && !canFill && <PrimaryButton layout="center" label="Pay everyone back" loading={acting} onPress={refund} />}
+        </View>
+      )}
     </View>
   );
 }
@@ -174,6 +230,7 @@ export function SquadDetail() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   center: { marginTop: 80, textAlign: 'center', fontFamily: fonts.medium, fontSize: 15, color: colors.mute },
+  actionBar: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 20, paddingTop: 12, backgroundColor: colors.bg },
   retry: { marginTop: 14, textAlign: 'center', fontFamily: fonts.bold, fontSize: 15, color: vivid.violet },
   iconBtn: {
     width: 46,

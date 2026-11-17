@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import type { ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { colors, fonts, tracking } from '@/theme';
 
@@ -16,6 +16,8 @@ type Props = {
   disabled?: boolean;
   /** Swaps the trailing icon (or the leading one, when there is none) for a spinner. */
   loading?: boolean;
+  /** Extra layout, such as a minimum width. */
+  style?: StyleProp<ViewStyle>;
 };
 
 export function PrimaryButton({
@@ -27,6 +29,7 @@ export function PrimaryButton({
   compact,
   disabled,
   loading,
+  style,
 }: Props) {
   const spinner = <ActivityIndicator size="small" color={colors.ink} />;
   const lead = loading && !trailing ? spinner : leading;
@@ -47,6 +50,7 @@ export function PrimaryButton({
         compact && styles.compact,
         pressed && styles.pressed,
         disabled && styles.disabled,
+        style,
       ]}
     >
       {layout === 'between' ? <View style={styles.slot}>{lead}</View> : lead}

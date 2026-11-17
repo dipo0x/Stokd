@@ -189,7 +189,18 @@ export function CreateSquad() {
         </View>
       </ScrollView>
       <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
-        <PrimaryButton label="Create and invite" trailing={<Icon name="arrowRight" size={20} color={colors.ink} strokeWidth={2} />} disabled={!ready || busy} onPress={create} />
+        {!ready && !busy && (
+          <Text style={styles.hint}>
+            {!chosenStock ? 'Pick a stock to continue' : !seatsOk ? `Seats: ${MIN_SEATS} to ${MAX_SEATS}` : !priceOk ? 'Set a price per seat' : 'Pick a closing time at least 5 minutes from now'}
+          </Text>
+        )}
+        <PrimaryButton
+          label={busy ? 'Creating your squad…' : 'Create and invite'}
+          trailing={<Icon name="arrowRight" size={20} color={colors.ink} strokeWidth={2} />}
+          disabled={!ready || busy}
+          loading={busy}
+          onPress={create}
+        />
       </View>
     </View>
   );
@@ -357,5 +368,6 @@ const styles = StyleSheet.create({
   rule: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.1)' },
   toggleTitle: { fontFamily: fonts.bold, fontSize: 16, color: colors.fg },
   toggleSub: { marginTop: 2, fontFamily: fonts.medium, fontSize: 13, color: colors.mute },
+  hint: { marginBottom: 10, textAlign: 'center', fontFamily: fonts.medium, fontSize: 13, color: colors.mute },
   footer: { paddingHorizontal: 20 },
 });

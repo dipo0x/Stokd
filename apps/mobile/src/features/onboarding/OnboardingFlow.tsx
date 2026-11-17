@@ -7,13 +7,13 @@ import { Ambient, topGlows } from '@/components/Ambient';
 import { restoreSession, type Session } from '@/lib/api';
 import { preloadHome } from '@/lib/preload';
 import { unlockWithBiometrics } from '@/lib/unlock';
-import { sendEmailCode, signInWithEmailCode } from '@/lib/wallet';
+import { hasInAppWallet, isUserCancel, sendEmailCode, signInWithEmailCode, continueWithPasskey, signOut } from '@/lib/wallet';
 import { ease } from '@/motion';
 import { colors } from '@/theme';
 
 import { OnboardingHeader } from './OnboardingHeader';
-import { EmailLogin } from './EmailLogin';
 import { Profile } from './Profile';
+import { EmailLogin } from './EmailLogin';
 import { Splash } from './Splash';
 import { Welcome } from './Welcome';
 
@@ -51,9 +51,16 @@ export function OnboardingFlow() {
       .catch(() => ({ status: 'signed-out' }) as const)
       .then((result) => {
         if (result.status === 'ready') {
-          // Fill Home while the splash and Face ID are still up.
-          preloadHome(result.user);
-          return setRestored('home');
+          // A login from before the in-app wallet has no wallet behind it: start over with email.
+          return hasInAppWallet().then(async (ok) => {
+            if (!ok) {
+              await signOut().catch(() => {});
+              return setRestored('onboarding');
+            }
+            // Fill Home while the splash and Face ID are still up.
+            preloadHome(result.user);
+            setRestored('home');
+          });
         }
         if (result.status === 'needs-profile') {
           setSession(result.session);
@@ -87,12 +94,21 @@ export function OnboardingFlow() {
     if (await unlockWithBiometrics()) finish();
   };
 
-  // Email code sign-in: signs in (and creates the wallet the first time), then goes on to the profile.
-  const verify = async (email: string, code: string) => {
-    const next = await signInWithEmailCode(email, code);
-    setSession(next);
-    if (next.user?.handle) finish();
-    else setStep(2);
+  // Passkey: signs in if there is a passkey, creates one if not, then on to the profile.
+  const authenticate = async () => {
+    if (pending) return;
+    setPending('create');
+    setAuthError(null);
+    try {
+      const next = await continueWithPasskey();
+      setSession(next);
+      if (next.user?.handle) finish();
+      else setStep(2);
+    } catch (e) {
+      if (!isUserCancel(e)) setAuthError({ from: 'create', message: e instanceof Error ? e.message : 'Couldn’t sign in. Try again.' });
+    } finally {
+      setPending(null);
+    }
   };
 
   return (
@@ -102,15 +118,25 @@ export function OnboardingFlow() {
       <Layer visible={step === 0}>
         <Welcome
           active={started && step === 0}
-          onContinue={() => setStep(1)}
-          onSignIn={restored === 'locked' ? unlock : () => setStep(1)}
+          onContinue={authenticate}
+          busy={pending === 'create'}
+          onSignIn={unlock}
           signInLabel={restored === 'locked' ? 'Unlock with Face ID' : undefined}
-          signingIn={pending === 'signIn'}
-          error={authError?.from === 'signIn' ? authError.message : null}
+          onEmail={() => setStep(1)}
+          error={authError?.message ?? null}
         />
       </Layer>
       <Layer visible={step === 1}>
-        <EmailLogin active={started && step === 1} onSendCode={sendEmailCode} onVerify={verify} error={null} />
+        <EmailLogin
+          active={started && step === 1}
+          onSendCode={sendEmailCode}
+          onVerify={async (email, code) => {
+            const next = await signInWithEmailCode(email, code);
+            setSession(next);
+            if (next.user?.handle) finish();
+            else setStep(2);
+          }}
+        />
       </Layer>
       <Layer visible={step === 2}>
         <Profile active={started && step === 2} session={session} onDone={finish} />
