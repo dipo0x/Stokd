@@ -7,51 +7,59 @@ import type { LSquad, LStock } from '@/lib/landing';
 
 import { Phone } from './Phone';
 
-const STEPS = [
-  { kicker: 'SQUADS', title: 'Own stocks.\nWith your people.', body: 'Start a squad, send one link, and split one purchase. Everyone’s shares land in their own wallet.' },
-  { kicker: 'STOCKS', title: 'Real stocks.\nReal prices.', body: 'Tokenized US stocks on Base, priced from live feeds. Pick a stock and buy on its own or with a squad.' },
-  { kicker: 'PORTFOLIO', title: 'Yours.\nNo seed phrase.', body: 'Sign in with a passkey. Your shares stay in a wallet only you control, and the proof is on-chain.' },
-];
+const STEPS = ['Squads', 'Stocks', 'Portfolio'];
+const EVERY_MS = 4_500;
+const HOLD_MS = 12_000;
 
-export function Hero({ stocks, squads }: { stocks: LStock[]; squads: LSquad[] }) {
+export function Hero({ stocks, squads, testnet }: { stocks: LStock[]; squads: LSquad[]; testnet: boolean }) {
   const [step, setStep] = useState(0);
-  const marks = useRef<(HTMLDivElement | null)[]>([]);
+  // After someone picks a step, leave it alone for a while before the tour moves on.
+  const hold = useRef(0);
 
   useEffect(() => {
-    const io = new IntersectionObserver(
-      (entries) => entries.forEach((e) => e.isIntersecting && setStep(Number((e.target as HTMLElement).dataset.step))),
-      { rootMargin: '-45% 0px -45% 0px' },
-    );
-    marks.current.forEach((m) => m && io.observe(m));
-    return () => io.disconnect();
+    const t = setInterval(() => {
+      if (Date.now() < hold.current || document.hidden) return;
+      setStep((s) => (s + 1) % STEPS.length);
+    }, EVERY_MS);
+    return () => clearInterval(t);
   }, []);
 
-  const s = STEPS[step]!;
+  const pick = (i: number) => {
+    hold.current = Date.now() + HOLD_MS;
+    setStep(i);
+  };
+
   return (
-    <section className="lp-hero" data-step={step}>
-      <div className="lp-track">
-        {STEPS.map((_, i) => (
-          <div key={i} data-step={i} ref={(el) => { marks.current[i] = el; }} className="lp-mark" />
-        ))}
-      </div>
-      <div className="lp-stage">
-        <div className="lp-panel">
-          <div className="lp-copy">
-            <div className="lp-kicker"><i />{s.kicker}</div>
-            <h1 key={step}>{s.title.split('\n').map((l, i) => <span key={i}>{l}</span>)}</h1>
-            <p key={`p${step}`}>{s.body}</p>
-            <div className="lp-cta">
-              <Link href="/dashboard" className="lp-btn dark">Open web app</Link>
-              <span className="lp-btn ghost">iOS app: coming soon</span>
-            </div>
-            <small className="lp-fine">Tokenized stocks track a company’s price. They give no ownership or voting rights in the company.</small>
+    <section className="lp-panel gold lp-hero">
+      <div className="lp-panel-in">
+        <div className="lp-copy">
+          <div className="lp-eyebrow"><span>{testnet ? 'Tokenized stocks on Base · squads on the test network' : 'Tokenized stocks on Base'}</span></div>
+          <h1><span>Own stocks.</span><span>With your people.</span></h1>
+          <p className="lp-lead">
+            Start a squad, send one link, and split one stock purchase. Everyone’s shares land in their own wallet, and
+            the proof is on Base.
+          </p>
+          <div className="lp-cta">
+            <Link href="/dashboard" className="lp-btn solid">Open web app</Link>
+            <a href="#how" className="lp-btn ghost">See how it works</a>
           </div>
+          <small className="lp-fine">
+            Tokenized stocks track a company’s price. They give no ownership or voting rights in the company. Not investment advice.
+          </small>
+        </div>
+        <div className="lp-visual">
           <Phone step={step} stocks={stocks} squads={squads} />
-          <div className="lp-dots">
-            {STEPS.map((_, i) => <i key={i} className={i === step ? 'on' : ''}>{`0${i + 1}`}</i>)}
-          </div>
         </div>
       </div>
+      <ol className="lp-marks" aria-label="App tour">
+        {STEPS.map((name, i) => (
+          <li key={name} className={i === step ? 'on' : ''}>
+            <button type="button" onClick={() => pick(i)} aria-current={i === step ? 'step' : undefined}>
+              <b>{`0${i + 1}`}</b><span>{name}</span>
+            </button>
+          </li>
+        ))}
+      </ol>
     </section>
   );
 }

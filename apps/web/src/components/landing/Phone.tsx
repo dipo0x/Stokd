@@ -55,7 +55,7 @@ function SquadsScreen({ squads }: { squads: LSquad[] }) {
           <div key={q.id} className="lp-card" style={{ ['--h' as string]: colorOf(t) }}>
             <div className="lp-card-top">
               <span className="lp-logo" style={{ background: `hsl(${colorOf(t)} 60% 38%)` }}>{t[0]}</span>
-              <div><b>{t}c squad</b><small>{dollarsFromUnits(q.seatPrice)} a seat</small></div>
+              <div><b>{t} squad</b><small>{dollarsFromUnits(q.seatPrice)} a seat</small></div>
               <em>{left(q.deadline).replace(' left', '')}</em>
             </div>
             <div className="lp-bar"><i style={{ width: `${Math.max(6, (q.seatsTaken / q.seats) * 100)}%` }} /></div>
@@ -100,7 +100,21 @@ function PortfolioScreen() {
   );
 }
 
-/** A phone built in HTML from the real API data, so it never goes out of date. */
+function LockScreen() {
+  return (
+    <div className="lp-lock">
+      <i className="lp-mark" />
+      <b>Sign in to Stokd</b>
+      <small>Face ID makes your wallet. Nothing to write down.</small>
+      <span className="lp-faceid">
+        <svg viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 012-2h2M16 4h2a2 2 0 012 2v2M4 16v2a2 2 0 002 2h2M16 20h2a2 2 0 002-2v-2M9 9v1M15 9v1M12 9v4h-1M9 15.5c.8.7 1.8 1 3 1s2.2-.3 3-1" /></svg>
+        Continue with Face ID
+      </span>
+    </div>
+  );
+}
+
+/** A phone built in HTML from the real API data, so it never goes out of date. Steps 0–2 are the tour; 3 is the sign-in screen. */
 export function Phone({ step, stocks, squads }: { step: number; stocks: LStock[]; squads: LSquad[] }) {
   return (
     <div className="lp-phone" aria-hidden="true">
@@ -109,8 +123,9 @@ export function Phone({ step, stocks, squads }: { step: number; stocks: LStock[]
         <div className={`lp-pane ${step === 0 ? 'on' : ''}`}><SquadsScreen squads={squads} /></div>
         <div className={`lp-pane ${step === 1 ? 'on' : ''}`}><StocksScreen stocks={stocks} /></div>
         <div className={`lp-pane ${step === 2 ? 'on' : ''}`}><PortfolioScreen /></div>
+        <div className={`lp-pane ${step === 3 ? 'on' : ''}`}><LockScreen /></div>
       </div>
-      <Tabs active={step} />
+      {step < 3 && <Tabs active={step} />}
     </div>
   );
 }

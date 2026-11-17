@@ -29,23 +29,43 @@ async function get<T>(path: string, revalidate = 30): Promise<T | null> {
   }
 }
 
+type LConfig = { squadChainId: number; testnet: boolean; squad: string; testStocks?: Record<string, string> };
+
 export async function landingData() {
-  const [stocks, squads] = await Promise.all([
+  const [stocks, squads, config] = await Promise.all([
     get<{ stocks: LStock[] }>('/v1/stocks'),
     get<{ squads: LSquad[] }>('/v1/squads?status=open&limit=6'),
+    get<LConfig>('/v1/config', 300),
   ]);
   const all = stocks?.stocks ?? [];
   const priced = all.filter((s) => s.price && s.price.change24hPct != null);
   // Biggest movers first, like "Hot stocks" in the app.
   const hot = [...priced].sort((a, b) => Math.abs(b.price!.change24hPct!) - Math.abs(a.price!.change24hPct!));
+  // Squads on the test network hold stand-in tokens the stock list does not name; the config does.
+  const byAddress = new Map<string, string>();
+  for (const [symbol, address] of Object.entries(config?.testStocks ?? {})) byAddress.set(address.toLowerCase(), symbol);
+  for (const s of all) byAddress.set(s.address.toLowerCase(), s.symbol);
+  const names = new Map(all.map((s) => [s.symbol, s.name]));
+  const open = (squads?.squads ?? []).map((q) => {
+    const symbol = q.stock.symbol ?? byAddress.get(q.stock.address.toLowerCase()) ?? null;
+    return { ...q, stock: { ...q.stock, symbol, name: q.stock.name ?? (symbol ? names.get(symbol) ?? null : null) } };
+  });
+  const updatedAt = priced.reduce<string | null>((m, s) => {
+    const t = (s.price as { updatedAt?: string }).updatedAt;
+    return t && (!m || t > m) ? t : m;
+  }, null);
   return {
     ok: !!stocks,
     listed: all.length,
     tradable: all.filter((s) => s.market).length,
     hot,
-    squads: squads?.squads ?? [],
+    squads: open,
+    seatsOpen: open.reduce((n, q) => n + q.seatsLeft, 0),
+    updatedAt,
+    chain: { id: config?.squadChainId ?? 8453, testnet: config?.testnet ?? false, squad: config?.squad ?? null },
   };
 }
+export type LandingData = Awaited<ReturnType<typeof landingData>>;
 
 export async function squadById(id: string) {
   return get<{ squad: LSquad & { status: 'open' | 'filled' | 'refunded' }; members: { address: string; handle: string | null; avatar: string | null }[] }>(
