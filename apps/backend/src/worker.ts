@@ -8,6 +8,7 @@ import { closeCache } from './cache.js';
 import { sqlClient } from './db/client.js';
 import { env } from './env.js';
 import { notifyBoostUnlocks } from './indexer/boostUnlocks.js';
+import { sendWeeklyDigests } from './email/digest.js';
 import { runIndexer } from './indexer/indexer.js';
 import { snapshotAll } from './market/portfolioHistory.js';
 
@@ -25,6 +26,9 @@ const unlockTimer = setInterval(() => {
 const snapshotTimer = setInterval(() => {
   snapshotAll(log).catch((err) => log.error({ err }, 'portfolio snapshots failed'));
 }, 30 * 60_000);
+const digestTimer = setInterval(() => {
+  sendWeeklyDigests(log).catch((err) => log.error({ err }, 'weekly digest failed'));
+}, 60 * 60_000);
 setTimeout(() => snapshotAll(log).catch(() => {}), 20_000);
 
 await runIndexer(log, controller.signal);
@@ -36,5 +40,6 @@ if (!controller.signal.aborted) {
 
 clearInterval(unlockTimer);
 clearInterval(snapshotTimer);
+clearInterval(digestTimer);
 await Promise.all([sqlClient.end(), closeCache()]);
 log.info('worker stopped');

@@ -17,6 +17,7 @@ import { boostAbi, squadAbi } from '../chain/abi.js';
 import { publicClient } from '../chain/client.js';
 import { db, schema, type Tx } from '../db/client.js';
 import { env } from '../env.js';
+import { emailSquad, type SquadMailKind } from '../email/squadMail.js';
 import { notifyUsers, type PushMessage } from '../push/expo.js';
 
 const CURSOR = 'stokd-core';
@@ -32,7 +33,7 @@ async function fetchLogs(contracts: Address[], fromBlock: bigint, toBlock: bigin
 }
 type IndexedLog = Awaited<ReturnType<typeof fetchLogs>>[number];
 
-type Push = { key: string; addresses: string[]; message: PushMessage };
+type Push = { key: string; addresses: string[]; message: PushMessage; email?: { kind: SquadMailKind; squadId: string } };
 
 const { squads, seats, boostPools, boostGrants } = schema;
 const chainId = env.SQUAD_CHAIN_ID;
@@ -89,6 +90,7 @@ async function apply(tx: Tx, log: IndexedLog, blockTime: Date): Promise<Push[]> 
             key: `squad:${squadId}:one-left`,
             addresses: await squadAddresses(tx, squadId, squad.creator),
             message: { title: 'One seat left', body: 'Your squad is one seat from buying.', data: { squadId } },
+            email: { kind: 'one-left', squadId },
           },
         ];
       }
@@ -115,6 +117,7 @@ async function apply(tx: Tx, log: IndexedLog, blockTime: Date): Promise<Push[]> 
           key: `squad:${squadId}:filled`,
           addresses: await squadAddresses(tx, squadId, squad.creator),
           message: { title: 'Squad filled', body: 'The buy went through. Your shares are in your wallet.', data: { squadId } },
+          email: { kind: 'filled', squadId },
         },
       ];
     }
@@ -140,7 +143,16 @@ async function apply(tx: Tx, log: IndexedLog, blockTime: Date): Promise<Push[]> 
         .update(seats)
         .set({ refunded: true })
         .where(and(eq(seats.chainId, chainId), eq(seats.squadId, squadId)));
-      return [];
+      const refunded = await tx.query.squads.findFirst({ where: and(eq(squads.chainId, chainId), eq(squads.squadId, squadId)) });
+      if (!refunded) return [];
+      return [
+        {
+          key: `squad:${squadId}:refunded`,
+          addresses: await squadAddresses(tx, squadId, refunded.creator),
+          message: { title: 'Squad refunded', body: 'It did not fill in time. Your seat money is back in your wallet.', data: { squadId } },
+          email: { kind: 'refunded', squadId },
+        },
+      ];
     }
 
     case 'PoolFunded': {
@@ -253,6 +265,17 @@ async function sendPushes(pushes: Push[], log: Logger) {
       );
     } catch (err) {
       log.warn({ err, key: push.key }, 'push failed');
+    }
+    if (push.email) {
+      try {
+        const users = await db.query.users.findMany({
+          columns: { id: true },
+          where: (u, { inArray }) => inArray(u.address, push.addresses),
+        });
+        await emailSquad(push.email.kind, chainId, push.email.squadId, users.map((u) => u.id));
+      } catch (err) {
+        log.warn({ err, key: push.key }, 'email failed');
+      }
     }
   }
 }

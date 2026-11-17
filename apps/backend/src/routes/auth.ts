@@ -23,6 +23,7 @@ import { publicClient } from '../chain/client.js';
 import { marketClient } from '../chain/market.js';
 import { db, schema } from '../db/client.js';
 import { env } from '../env.js';
+import { syncEmail } from '../email/privy.js';
 import { addressParam, HttpError, parse } from '../http.js';
 import { toUser } from './users.js';
 
@@ -97,6 +98,7 @@ export async function authRoutes(app: FastifyInstance) {
     const address = fields.address.toLowerCase() as Address;
     const user = await db.query.users.findFirst({ where: eq(schema.users.address, address) });
 
+    if (user) void syncEmail(address, req.log);
     return {
       token: await issueSession(address),
       address,

@@ -9,6 +9,7 @@ import { authRoutes } from './routes/auth.js';
 import { marketRoutes } from './routes/market.js';
 import { nearbyRoutes } from './routes/nearby.js';
 import { stockExtraRoutes } from './routes/stockExtras.js';
+import { emailRoutes } from './routes/email.js';
 import { paymasterRoutes } from './routes/paymaster.js';
 import { squadRoutes } from './routes/squads.js';
 import { historyRoutes } from './routes/history.js';
@@ -58,6 +59,7 @@ export async function buildServer() {
   await app.register(onrampRoutes);
   await app.register(historyRoutes);
   await app.register(paymasterRoutes);
+  await app.register(emailRoutes);
 
   return app;
 }

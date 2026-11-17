@@ -48,6 +48,10 @@ export const users = pgTable(
     avatar: text(),
     /** ISO 3166-1 alpha-2. Used for the geogate (B20 stocks are Reg S, no US). */
     country: text(),
+    /** Verified by Privy (never typed in the app). Lowercased. Null until synced or if the person signed up with a passkey only. */
+    email: text(),
+    /** Squad, receipt and digest email. Off after an unsubscribe. */
+    emailOptIn: boolean().notNull().default(true),
     createdAt: createdAt(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },

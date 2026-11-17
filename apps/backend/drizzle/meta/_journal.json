@@ -36,6 +36,13 @@
       "when": 1794759328161,
       "tag": "0004_charming_ser_duncan",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1794895954287,
+      "tag": "0005_user_email",
+      "breakpoints": true
     }
   ]
 }

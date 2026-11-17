@@ -59,6 +59,18 @@ const schema = z.object({
   CDP_PAYMASTER_URL: optionalString,
   EXPO_ACCESS_TOKEN: optionalString,
 
+  /** Resend API key. With no key, email is switched off: nothing is sent and nothing breaks. */
+  RESEND_API_KEY: optionalString,
+  /** Sender. The domain must be verified in Resend (DKIM/SPF) before real mail leaves. */
+  EMAIL_FROM: z.string().trim().default('Stokd <hello@stokdapp.xyz>'),
+  /** Where emails link to. */
+  APP_URL: z.string().trim().default('https://www.stokdapp.xyz'),
+  /** Public base of this API, for the one-click unsubscribe link. */
+  API_PUBLIC_URL: z.string().trim().default('https://api-production-e68c2eb6.up.railway.app'),
+  /** Privy server credentials, used only to read the verified email behind a wallet. */
+  PRIVY_APP_ID: optionalString,
+  PRIVY_APP_SECRET: optionalString,
+
   /** Enables POST /v1/auth/dev, a stand-in for passkey sign-in. Never in production. */
   DEV_AUTH: z.stringbool().default(false),
 }).refine((e) => !(e.DEV_AUTH && e.NODE_ENV === 'production'), {

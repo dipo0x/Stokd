@@ -11,6 +11,7 @@ import { BASE_USDC } from '../market/dex.js';
 import { forget, shared } from '../cache.js';
 import { db, schema } from '../db/client.js';
 import { env } from '../env.js';
+import { syncEmail } from '../email/privy.js';
 import { HttpError, handleParam, limitParam, parse } from '../http.js';
 
 /**
@@ -260,6 +261,7 @@ export async function userRoutes(app: FastifyInstance) {
             set: { ...body, updatedAt: new Date() },
           })
           .returning();
+        void syncEmail(req.address, req.log);
         await forgetPeople();
         const created = user!.createdAt.getTime() === user!.updatedAt.getTime();
         return reply.code(created ? 201 : 200).send({ user: toUser(user!) });
