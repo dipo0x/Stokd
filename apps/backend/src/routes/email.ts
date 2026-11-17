@@ -7,6 +7,7 @@ import { marketClient } from '../chain/market.js';
 import { publicClient } from '../chain/client.js';
 import { db, schema } from '../db/client.js';
 import { emailUsers, readUnsubscribeToken } from '../email/send.js';
+import { checkEmail } from '../email/validate.js';
 import { receipt } from '../email/templates.js';
 import { HttpError, parse, uintString } from '../http.js';
 
@@ -23,6 +24,18 @@ const receiptBody = z.object({
 });
 
 export async function emailRoutes(app: FastifyInstance) {
+  // Is this address worth sending a code to? The app asks before it has Privy send one.
+  app.post(
+    '/v1/auth/email-check',
+    { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
+    async (req) => {
+      const { email } = parse(z.object({ email: z.string().min(1).max(320) }), req.body);
+      const result = await checkEmail(email);
+      if (!result.ok) throw new HttpError(422, 'invalid_email', result.reason);
+      return { ok: true, email: result.email };
+    },
+  );
+
   // One-click unsubscribe (also the target of the List-Unsubscribe header).
   const off = async (token: string | undefined) => {
     const userId = token ? readUnsubscribeToken(token) : null;
@@ -30,14 +43,14 @@ export async function emailRoutes(app: FastifyInstance) {
     await db.update(schema.users).set({ emailOptIn: false }).where(eq(schema.users.id, userId));
     return true;
   };
-  app.get('/v1/email/unsubscribe', async (req, reply) => {
+  app.get('/v1/email/unsubscribe', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req, reply) => {
     const ok = await off((req.query as { t?: string }).t);
     return reply
       .type('text/html')
       .code(ok ? 200 : 400)
       .send(page(ok ? '<p>You are unsubscribed. We will not email you again.</p>' : '<p>That link is not valid.</p>'));
   });
-  app.post('/v1/email/unsubscribe', async (req, reply) => {
+  app.post('/v1/email/unsubscribe', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req, reply) => {
     const ok = await off((req.query as { t?: string }).t);
     return reply.code(ok ? 204 : 400).send();
   });
@@ -59,7 +72,7 @@ export async function emailRoutes(app: FastifyInstance) {
     });
 
     // Receipt for a trade the person just made. The transaction must exist on Base and come from their wallet.
-    authed.post('/v1/me/receipts', async (req, reply) => {
+    authed.post('/v1/me/receipts', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
       const body = parse(receiptBody, req.body);
       const hash = body.txHash as `0x${string}`;
       let found: { chainId: number; status: string; from: string } | null = null;

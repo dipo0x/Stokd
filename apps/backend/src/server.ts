@@ -1,4 +1,5 @@
 import cors from '@fastify/cors';
+import rateLimit from '@fastify/rate-limit';
 import { sql } from 'drizzle-orm';
 import Fastify from 'fastify';
 
@@ -27,6 +28,16 @@ export async function buildServer() {
   });
 
   await app.register(cors, { origin: env.CORS_ORIGINS, credentials: false });
+  // Off by default; sensitive routes opt in with `config: { rateLimit: { max, timeWindow } }`. Counted per client IP
+  // (trustProxy is on, so that is the real caller behind Railway).
+  await app.register(rateLimit, {
+    global: false,
+    errorResponseBuilder: (_req, ctx) => ({
+      statusCode: 429,
+      error: 'rate_limited',
+      message: `Too many tries. Wait ${Math.max(1, Math.ceil(ctx.ttl / 1000))} seconds and try again.`,
+    }),
+  });
 
   app.setErrorHandler((err, req, reply) => {
     if (err instanceof HttpError) {

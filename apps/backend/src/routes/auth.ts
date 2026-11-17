@@ -39,7 +39,7 @@ const allowedDomains = new Set(
 );
 
 export async function authRoutes(app: FastifyInstance) {
-  app.get('/v1/auth/nonce', async (req) => {
+  app.get('/v1/auth/nonce', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
     const { address } = parse(z.object({ address: addressParam.optional() }), req.query);
     const nonce = generateSiweNonce();
     const expiresAt = new Date(Date.now() + NONCE_TTL_MS);
@@ -63,7 +63,7 @@ export async function authRoutes(app: FastifyInstance) {
     return { nonce, chainId: env.CHAIN_ID, message };
   });
 
-  app.post('/v1/auth/verify', async (req) => {
+  app.post('/v1/auth/verify', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
     const { message, signature } = parse(verifyBody, req.body);
 
     const fields = parseSiweMessage(message);
@@ -109,7 +109,7 @@ export async function authRoutes(app: FastifyInstance) {
 
   // What the wallet answered during sign-in, so a flow that falls back to two steps can be diagnosed from the
   // server log. Shapes and short error codes only: never addresses, signatures or tokens.
-  app.post('/v1/diag/auth', async (req, reply) => {
+  app.post('/v1/diag/auth', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req, reply) => {
     const { event, detail } = parse(z.object({ event: z.string().max(40), detail: z.string().max(240).default('') }), req.body);
     req.log.info({ diag: 'auth', event, detail }, 'app sign-in diagnostic');
     return reply.code(204).send();
