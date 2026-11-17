@@ -9,6 +9,8 @@ import { z } from 'zod';
 
 import { MARKET_CHAIN_ID } from '../market/sync.js';
 import { readNav, readSeries } from '../chain/nav.js';
+import { publicClient } from '../chain/client.js';
+import { parseAbi } from 'viem';
 
 import { shared } from '../cache.js';
 import { dexMarkets } from '../market/dex.js';
@@ -285,7 +287,19 @@ export async function squadRoutes(app: FastifyInstance) {
     } catch {
       testStocks = null;
     }
+    // The one router the squad contract is allowed to swap through (a mock on the testnet).
+    let router: string | null = null;
+    if (env.SQUAD_ADDRESS) {
+      try {
+        router = await shared('config:router', 3600, () =>
+          publicClient.readContract({ address: env.SQUAD_ADDRESS as Address, abi: parseAbi(['function router() view returns (address)']), functionName: 'router' }),
+        );
+      } catch {
+        router = null;
+      }
+    }
     return {
+      router,
       squadChainId: env.SQUAD_CHAIN_ID,
       testnet: env.SQUAD_CHAIN_ID !== 8453,
       squad: env.SQUAD_ADDRESS ?? null,
