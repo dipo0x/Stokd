@@ -15,9 +15,8 @@ so the squad and boost tables can be rebuilt by replaying it.
 From the repo root (see the root README for the whole workspace):
 
 ```bash
-cp apps/backend/.env.example apps/backend/.env   # then set JWT_SECRET (openssl rand -hex 32)
+cp apps/backend/.env.example apps/backend/.env   # then set JWT_SECRET (openssl rand -hex 32) and DATABASE_URL (the Railway Postgres DATABASE_PUBLIC_URL)
 pnpm install
-pnpm db:up                      # Postgres 17 in Docker on 127.0.0.1:5434
 pnpm db:migrate
 pnpm dev                        # API on :4000 and the worker (idles until contract addresses are set)
 ```

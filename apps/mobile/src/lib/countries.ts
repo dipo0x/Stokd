@@ -47,6 +47,12 @@ export const countries: Country[] = RAW.split('|')
 
 const byCode = new Map(countries.map((c) => [c.code, c]));
 
+/** Flag emoji for an ISO 3166-1 alpha-2 code: each letter becomes its regional-indicator symbol. */
+export const flagOf = (code: string | null | undefined) =>
+  code && /^[A-Za-z]{2}$/.test(code)
+    ? String.fromCodePoint(...[...code.toUpperCase()].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65))
+    : '🌐';
+
 export const countryByCode = (code: string | null | undefined) => (code ? byCode.get(code.toUpperCase()) : undefined);
 
 /**

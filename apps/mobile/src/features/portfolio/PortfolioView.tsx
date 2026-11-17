@@ -9,15 +9,16 @@ import { GlassIconButton } from '@/components/GlassIconButton';
 import { Icon } from '@/components/Icon';
 import { BoostVault } from '@/features/boost/BoostVault';
 import { Person } from '@/features/avatars/Person';
-import { dollars, formatShares, memberSince } from '@/features/home/numbers';
+import { formatShares, memberSince } from '@/features/home/numbers';
 import { Change } from '@/features/home/Change';
 import { Sparkline } from '@/features/home/Sparkline';
 import { PortfolioHistory } from '@/features/portfolio/PortfolioHistory';
 import { TickerBadge } from '@/features/home/TickerBadge';
 import { useStocks } from '@/features/stocks/useStocks';
 import { useQuery } from '@/lib/cache';
+import { localMoney, localMoneyUnits, useCurrency } from '@/lib/currency';
 import { queries } from '@/lib/queries';
-import { countryByCode } from '@/lib/countries';
+import { countryByCode, flagOf } from '@/lib/countries';
 import { colors, fonts, tracking, vivid } from '@/theme';
 
 type Props = {
@@ -36,7 +37,8 @@ export function PortfolioView({ handle, own }: Props) {
   const [refreshing, setRefreshing] = useState(false);
   const [copied, setCopied] = useState(false);
   const perf = data?.performance ?? null;
-  const money = (n: number) => n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+  useCurrency();
+  const money = localMoney;
   const headline = perf ? Number(perf.value) / 1e6 : data ? Number(data.invested) / 1e6 : 0;
   const [whole, cents] = money(headline).split('.');
   const pnl = perf ? Number(perf.pnl) / 1e6 : 0;
@@ -105,7 +107,7 @@ export function PortfolioView({ handle, own }: Props) {
           </View>
         </View>
         <Text style={styles.meta}>
-          {[countryByCode(data?.user.country)?.name, data ? `Since ${memberSince(data.user.joinedAt)}` : null].filter(Boolean).join('  ·  ')}
+          {[data?.user.country ? `${flagOf(data.user.country)} ${countryByCode(data.user.country)?.name ?? ''}`.trim() : null, data ? `Since ${memberSince(data.user.joinedAt)}` : null].filter(Boolean).join('  ·  ')}
         </Text>
         <Text style={styles.facts}>
           <Text style={styles.factNum}>{holdings.length}</Text> {holdings.length === 1 ? 'stock' : 'stocks'}
@@ -149,7 +151,7 @@ export function PortfolioView({ handle, own }: Props) {
             <Pressable accessibilityRole="button" onPress={() => router.push('/add-money')} style={styles.balanceRow}>
               <Icon name="wallet" size={18} color={colors.goldSoft} strokeWidth={1.9} />
               <Text style={styles.balanceLabel}>Cash</Text>
-              <Text style={styles.balanceValue}>{cash != null ? dollars(cash) : '…'}</Text>
+              <Text style={styles.balanceValue}>{cash != null ? localMoneyUnits(cash) : '…'}</Text>
               <Text style={styles.addFunds}>Add funds</Text>
               <Icon name="chevronRight" size={16} color={colors.goldSoft} />
             </Pressable>
@@ -197,7 +199,7 @@ export function PortfolioView({ handle, own }: Props) {
                 </View>
                 {spark && spark.length > 1 && <Sparkline data={spark} width={54} height={26} fill={false} />}
                 <View style={styles.holdingRight}>
-                  <Text style={styles.holdingValue}>{dollars(h.invested)}</Text>
+                  <Text style={styles.holdingValue}>{localMoneyUnits(h.invested)}</Text>
                   <Text style={styles.holdingNote}>invested</Text>
                 </View>
               </Pressable>

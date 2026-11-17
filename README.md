@@ -13,16 +13,15 @@ and nothing here is investment advice.
 | `apps/backend` | Node API and chain worker: SIWE sessions, profiles, squad and boost read model, paymaster proxy |
 | `docs` | The PRD (`Stokd-PRD.html` is the source; `Stokd-PRD.pdf` is printed from it) |
 | `tools/expo` | Lets `npx expo …` run from the repo root by forwarding to the app's Expo CLI |
-| `docker-compose.yml` | Local Postgres for the backend |
 
 ## Run it
 
-Needs Node 22+, pnpm 10 and Docker.
+Needs Node 22+ and pnpm 10. The database is the hosted Railway Postgres; no Docker.
 
 ```bash
 pnpm install
-cp apps/backend/.env.example apps/backend/.env   # then set JWT_SECRET (openssl rand -hex 32)
-pnpm db:up && pnpm db:migrate
+cp apps/backend/.env.example apps/backend/.env   # then set JWT_SECRET (openssl rand -hex 32) and DATABASE_URL (Railway DATABASE_PUBLIC_URL)
+pnpm db:migrate
 pnpm dev        # API on :4000 and the worker
 pnpm mobile     # Expo dev server; open it in Expo Go
 ```
@@ -35,7 +34,6 @@ The app finds the API on the machine running Metro, port 4000. Set `EXPO_PUBLIC_
 | `pnpm api` / `pnpm worker` | One backend process |
 | `pnpm mobile` | Expo dev server (`npx expo start` from the root does the same, via `tools/expo`) |
 | `pnpm typecheck` | Typechecks every app |
-| `pnpm db:up` / `pnpm db:down` | Starts or stops Postgres (data is kept) |
 | `pnpm db:migrate` / `pnpm db:generate` / `pnpm db:studio` | Drizzle migrations and studio |
 
 ## Docs

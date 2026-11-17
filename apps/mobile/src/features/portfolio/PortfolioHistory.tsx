@@ -1,10 +1,12 @@
 import * as Haptics from 'expo-haptics';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import Svg, { Line } from 'react-native-svg';
 
 import { Sparkline } from '@/features/home/Sparkline';
 import { type HistoryRange } from '@/lib/api';
 import { useQuery } from '@/lib/cache';
+import { localMoney as money, useCurrency } from '@/lib/currency';
 import { queries } from '@/lib/queries';
 import { colors, fonts, tracking } from '@/theme';
 
@@ -15,10 +17,10 @@ const RANGES: { key: HistoryRange; label: string }[] = [
   { key: 'all', label: 'All' },
 ];
 
-const money = (n: number) => n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 
 /** Value (or profit and loss) over time. Fills in as the server records more points for this wallet. */
 export function PortfolioHistory({ handle }: { handle: string }) {
+  useCurrency();
   const { width } = useWindowDimensions();
   const [range, setRange] = useState<HistoryRange>('7d');
   const [mode, setMode] = useState<'value' | 'pnl'>('value');
@@ -61,9 +63,9 @@ export function PortfolioHistory({ handle }: { handle: string }) {
         {series.length > 1 ? (
           <Sparkline data={series} width={width - 40} height={150} />
         ) : (
-          <Text style={styles.empty}>
-            {points === null ? ' ' : 'Your chart starts here. It fills in as the app records your portfolio through the day.'}
-          </Text>
+          <Svg width={width - 40} height={150}>
+            <Line x1={0} y1={75} x2={width - 40} y2={75} stroke={colors.mute} strokeWidth={1.8} strokeDasharray="2 7" strokeLinecap="round" />
+          </Svg>
         )}
       </View>
 
@@ -95,7 +97,6 @@ const styles = StyleSheet.create({
   off: { color: colors.mute },
   change: { fontFamily: fonts.bold, fontSize: 14.5 },
   chart: { height: 150, justifyContent: 'center' },
-  empty: { textAlign: 'center', paddingHorizontal: 24, fontFamily: fonts.medium, fontSize: 13.5, lineHeight: 19, color: colors.mute },
   ranges: { flexDirection: 'row', justifyContent: 'space-between' },
   range: { flex: 1, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: 17 },
   rangeOn: { backgroundColor: 'rgba(255,255,255,0.09)' },

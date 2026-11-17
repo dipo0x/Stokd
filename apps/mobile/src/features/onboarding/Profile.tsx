@@ -8,7 +8,7 @@ import { PrimaryButton } from '@/components/PrimaryButton';
 import { Avatar, avatarName, isAvatarId, type AvatarId } from '@/features/avatars/Avatar';
 import { AvatarPicker } from '@/features/avatars/AvatarPicker';
 import { ApiError, checkHandle, saveProfile, type Session, type User } from '@/lib/api';
-import { countryByCode, detectCountry, deviceCountry, isRestricted, type Country } from '@/lib/countries';
+import { countryByCode, detectCountry, flagOf, deviceCountry, isRestricted, type Country } from '@/lib/countries';
 import { ease, useKeyframes } from '@/motion';
 import { colors, fonts, tracking } from '@/theme';
 
@@ -196,7 +196,7 @@ export function Profile({ active, session, onDone }: Props) {
         style={({ pressed }) => [styles.region, pressed && styles.regionPressed]}
       >
         <View style={styles.regionIcon}>
-          <Icon name="globe" size={22} color={colors.goldSoft} />
+          {country ? <Text style={{ fontSize: 24 }}>{flagOf(country.code)}</Text> : <Icon name="globe" size={22} color={colors.goldSoft} />}
         </View>
         <View style={styles.regionText}>
           <Text style={styles.regionName} numberOfLines={1}>

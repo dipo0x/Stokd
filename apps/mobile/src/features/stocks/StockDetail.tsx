@@ -37,8 +37,10 @@ import { AlertsSheet } from './detail/AlertsSheet';
 import { useWatching } from './detail/useWatching';
 import { ChartSettingsSheet } from './detail/ChartSettingsSheet';
 import { DEFAULT_SETTINGS, loadChartSettings, saveChartSettings, type ChartSettings } from './detail/chartSettings';
+import { FullscreenChart } from './detail/FullscreenChart';
 import { PriceChart } from './detail/PriceChart';
 import { RangeBar } from './detail/RangeBar';
+import { LiveTrades } from './detail/LiveTrades';
 import { useLive } from './detail/useLive';
 import { QuarterBars } from './detail/QuarterBars';
 import { TradeBar, TRADE_BAR_HEIGHT } from './trade/TradeBar';
@@ -141,6 +143,7 @@ export function StockDetail() {
   // Live only takes over the chart once it has real data; until then (or if it can't load) the day chart shows.
   const liveOk = range === 'LIVE' && !!live.points && live.points.length > 1;
   const [settings, setSettings] = useState<ChartSettings>(DEFAULT_SETTINGS);
+  const [full, setFull] = useState(false);
   const [sheet, setSheet] = useState(false);
   const navigation = useNavigation();
   const watching = useWatching(addr);
@@ -252,6 +255,13 @@ export function StockDetail() {
   // Headline numbers follow the finger on the chart, otherwise the latest NAV and the range's move.
   const active = scrub != null && points ? points[scrub] : null;
   const shownPrice = active?.v ?? (liveOk ? live.price : null) ?? quote?.nav ?? null;
+
+  const rangeItems = RANGES.filter((r) => r.id !== 'LIVE' || tradable).map((r) => ({ id: r.id, label: r.label, live: r.id === 'LIVE' }));
+  const pickRange = (r: Range) => {
+    pickedRange.current = true;
+    setScrub(null);
+    setRange(r);
+  };
   const rangeSummary = chart?.summary ?? null;
   const move = active && points ? active.v - points[0]!.v : rangeSummary?.change ?? null;
   const movePct = active && points ? ((active.v - points[0]!.v) / points[0]!.v) * 100 : rangeSummary?.changePct ?? null;
@@ -338,14 +348,11 @@ export function StockDetail() {
             )}
             <View style={styles.rangeRow}>
               <RangeBar
-                items={RANGES.filter((r) => r.id !== 'LIVE' || tradable).map((r) => ({ id: r.id, label: r.label, live: r.id === 'LIVE' }))}
+                items={rangeItems}
                 value={range}
-                onChange={(r) => {
-                  pickedRange.current = true;
-                  setScrub(null);
-                  setRange(r);
-                }}
+                onChange={pickRange}
                 tools={[
+                  { icon: 'expand', label: 'Full screen chart', onPress: () => setFull(true) },
                   { icon: 'bell', label: 'Price alerts', onPress: () => setAlertSheet(true), color: waiting ? '#FFC857' : undefined },
                   {
                     icon: 'candles',
@@ -360,6 +367,19 @@ export function StockDetail() {
           </View>
         )}
 
+        <FullscreenChart
+          visible={full}
+          onClose={() => setFull(false)}
+          ticker={ticker}
+          price={usd(shownPrice)}
+          change={quote ? <Text style={[styles.move, { color: tone(movePct) }]}>{signedUsd(move)} ({signedPct(movePct)})</Text> : null}
+          fmt={{ usd, signedUsd, signedPct, time: marketTime, tone }}
+          caption={caption}
+          points={points}
+          settings={settings}
+          baseline={range === '1D' || (range === 'LIVE' && !liveOk) ? quote?.previous : null}
+          rangeBar={<RangeBar items={rangeItems} value={range} onChange={pickRange} tools={[]} />}
+        />
         <AlertsSheet
           visible={alertSheet}
           ticker={ticker}
@@ -407,6 +427,12 @@ export function StockDetail() {
             </Text>
           )}
         </Section>
+
+        {tradable && (
+          <Section title="Live trades">
+            <LiveTrades address={addr} />
+          </Section>
+        )}
 
         {/* ---------------------------------------------------------- about */}
         {company && (

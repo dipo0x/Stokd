@@ -1,18 +1,22 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Application from 'expo-application';
 import * as Clipboard from 'expo-clipboard';
 import Constants from 'expo-constants';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { ActionSheetIOS, Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon, type IconName } from '@/components/Icon';
 import { dollars } from '@/features/home/numbers';
 import { deleteAccount } from '@/lib/api';
 import { useQuery } from '@/lib/cache';
+import { setViewNetwork, useCash } from '@/lib/network';
+import { CURRENCIES, localMoneyUnits, setCurrency, useCurrency } from '@/lib/currency';
+import { CurrencyPicker } from './CurrencyPicker';
 import { queries } from '@/lib/queries';
-import { countryByCode } from '@/lib/countries';
+import { countryByCode, flagOf } from '@/lib/countries';
 import { signOut } from '@/lib/wallet';
 import { colors, fonts, tracking, vivid } from '@/theme';
 
@@ -86,9 +90,28 @@ function Row({
 export function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const user = useQuery(queries.me()).data ?? null;
-  const balance = useQuery(queries.balance()).data ?? null;
+  const { network, cash } = useCash();
+  const balance = cash !== null ? cash.toString() : null;
   const [prefs, setPrefs] = useState<Prefs>({ squadAlerts: true, boostAlerts: true });
   const [copied, setCopied] = useState(false);
+  const currency = useCurrency();
+
+  const choose = (title: string, options: string[], onPick: (i: number) => void) => {
+    if (Platform.OS === 'ios') {
+      ActionSheetIOS.showActionSheetWithOptions({ title, options: [...options, 'Cancel'], cancelButtonIndex: options.length }, (i) => i < options.length && onPick(i));
+    } else {
+      Alert.alert(title, undefined, options.slice(0, 3).map((text, i) => ({ text, onPress: () => onPick(i) })));
+    }
+  };
+
+  const [currencyOpen, setCurrencyOpen] = useState(false);
+  const activeCurrency = CURRENCIES.find((c) => c.code === currency);
+
+  const pickNetwork = () =>
+    choose('Network', [`Testnet · Base Sepolia${network === 'testnet' ? '  ✓' : ''}`, `Mainnet · Base${network === 'mainnet' ? '  ✓' : ''}`], (i) => {
+      Haptics.selectionAsync();
+      setViewNetwork(i === 0 ? 'testnet' : 'mainnet');
+    });
 
   useEffect(() => {
     AsyncStorage.getItem(PREFS_KEY)
@@ -142,7 +165,10 @@ export function SettingsScreen() {
       ],
     );
 
-  const version = Constants.expoConfig?.version ?? '1.0.0';
+  // The installed build's own version and build number, not the number written in app.json.
+  const appVersion = Application.nativeApplicationVersion ?? Constants.expoConfig?.version ?? '';
+  const build = Application.nativeBuildVersion;
+  const version = build && build !== appVersion ? `${appVersion} (${build})` : appVersion;
 
   return (
     <View style={styles.root}>
@@ -163,7 +189,7 @@ export function SettingsScreen() {
           <View style={styles.walletText}>
             <Text style={styles.walletLabel}>ACTIVE WALLET</Text>
             <Text style={styles.walletAddress}>{user ? short(user.address) : '…'}</Text>
-            <Text style={styles.walletNote}>{balance !== null ? `${dollars(balance)} USDC` : 'Loading balance…'}</Text>
+            <Text style={styles.walletNote}>{balance !== null ? `${dollars(balance)} USDC${currency !== 'USD' ? ` · ${localMoneyUnits(balance)}` : ''}` : 'Loading balance…'}</Text>
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel="Copy address" onPress={copy} hitSlop={10}>
             <Icon name={copied ? 'check' : 'copy'} size={22} color={copied ? vivid.mint : colors.fg} />
@@ -187,14 +213,14 @@ export function SettingsScreen() {
             icon="at"
             tint="#B24BF3"
             title={user?.handle ? `@${user.handle}` : 'Your handle'}
-            note={[countryByCode(user?.country)?.name, 'View your portfolio'].filter(Boolean).join('  ·  ')}
+            note={[[flagOf(user?.country), countryByCode(user?.country)?.name].filter((x) => x && user?.country).join(' '), 'View your portfolio'].filter(Boolean).join('  ·  ')}
             onPress={user?.handle ? () => router.push({ pathname: '/u/[handle]', params: { handle: user.handle! } }) : undefined}
             last
           />
         </Group>
 
         <Group title="PREFERENCES">
-          <Row icon="wallet" tint="#2FBF71" title="Currency" note="Balances and totals" value="USD" />
+          <Row icon="wallet" tint="#2FBF71" title="Currency" note="Balances and totals" value={`${flagOf(activeCurrency?.country)} ${currency}`} onPress={() => setCurrencyOpen(true)} />
           <Row
             icon="users"
             tint="#B24BF3"
@@ -213,8 +239,9 @@ export function SettingsScreen() {
             icon="globe"
             tint="#B24BF3"
             title="Network"
-            note="Real money"
-            value="Base"
+            note={network === 'testnet' ? 'Test money, no real value' : 'Real money'}
+            value={network === 'testnet' ? 'Base Sepolia' : 'Base'}
+            onPress={pickNetwork}
             last
           />
         </Group>
@@ -241,6 +268,17 @@ export function SettingsScreen() {
           Delete account
         </Text>
       </ScrollView>
+
+      <CurrencyPicker
+        visible={currencyOpen}
+        selected={currency}
+        onClose={() => setCurrencyOpen(false)}
+        onSelect={(c) => {
+          Haptics.selectionAsync();
+          setCurrency(c.code);
+          setCurrencyOpen(false);
+        }}
+      />
     </View>
   );
 }

@@ -3,7 +3,7 @@ import { FlatList, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/Icon';
-import { countries, isRestricted, type Country } from '@/lib/countries';
+import { countries, flagOf, isRestricted, type Country } from '@/lib/countries';
 import { colors, fonts, tracking } from '@/theme';
 
 type Props = {
@@ -23,7 +23,7 @@ function Row({ country, selected, onPress }: { country: Country; selected: boole
       style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
     >
       <View style={[styles.code, selected && styles.codeSelected]}>
-        <Text style={[styles.codeText, selected && styles.codeTextSelected]}>{country.code}</Text>
+        <Text style={styles.flag}>{flagOf(country.code)}</Text>
       </View>
       <View style={styles.rowText}>
         <Text style={[styles.name, restricted && styles.nameRestricted]} numberOfLines={1}>
@@ -141,6 +141,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card2,
   },
   codeSelected: { backgroundColor: 'rgba(217,208,174,0.16)' },
+  flag: { fontSize: 22, lineHeight: 28 },
   codeText: { fontFamily: fonts.bold, fontSize: 12, letterSpacing: tracking(4, 12), color: colors.mute },
   codeTextSelected: { color: colors.goldSoft },
   rowText: { flex: 1, gap: 1 },

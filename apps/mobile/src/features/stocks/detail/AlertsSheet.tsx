@@ -240,7 +240,7 @@ export function AlertsSheet({
           </View>
 
           {/* the ruler: drag anywhere on it to move the tripwire */}
-          <View style={styles.chartWrap} onLayout={(e) => setH(Math.max(120, e.nativeEvent.layout.height))}>
+          <View style={styles.chartWrap} onLayout={(e) => setH(Math.max(120, e.nativeEvent.layout.height - 22))}>
             <View {...pan.panHandlers} style={{ width: chartW, height: h }}>
               <Svg width={chartW} height={h} pointerEvents="none">
                 <Defs>

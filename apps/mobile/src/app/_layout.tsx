@@ -14,6 +14,7 @@ import { useEffect, useState } from 'react';
 import { base, baseSepolia } from 'viem/chains';
 
 import { cacheReady } from '@/lib/cache';
+import { lockPortrait } from '@/lib/orientation';
 import { PrivyBridge } from '@/lib/privyBridge';
 import { colors } from '@/theme';
 
@@ -28,6 +29,11 @@ export default function RootLayout() {
   });
   // The last run's data, read from the phone before the first frame so screens open filled in.
   const [cached, setCached] = useState(false);
+
+  // Portrait everywhere; only the fullscreen chart turns the phone.
+  useEffect(() => {
+    lockPortrait();
+  }, []);
 
   useEffect(() => {
     cacheReady.then(() => setCached(true));

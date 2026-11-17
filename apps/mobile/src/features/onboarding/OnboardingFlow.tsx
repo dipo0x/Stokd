@@ -113,7 +113,10 @@ export function OnboardingFlow() {
 
   return (
     <View style={styles.root}>
-      <Ambient glows={topGlows} />
+      {/* The soft top glow is on every step except the email one, which stays plain. */}
+      <Layer visible={step !== 1}>
+        <Ambient glows={topGlows} />
+      </Layer>
 
       <Layer visible={step === 0}>
         <Welcome

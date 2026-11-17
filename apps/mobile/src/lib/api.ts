@@ -197,6 +197,12 @@ export function reportAuthDiag(event: string, detail = '') {
 }
 
 /** The SIWE message for this address, written by the server around a fresh nonce. */
+/** Asks the server whether this looks like a real, deliverable address. Throws with a readable reason if not. */
+export async function checkEmail(email: string): Promise<string> {
+  const res = await request<{ ok: true; email: string }>('/v1/auth/email-check', { method: 'POST', body: { email } });
+  return res.email;
+}
+
 export async function getSignInMessage(address: string) {
   const res = await request<{ message: string }>(`/v1/auth/nonce?address=${address}`);
   return res.message;
@@ -633,6 +639,12 @@ export type LiveSeries = { dex: string | null; points: ChartPoint[] | null; pric
 
 /** Last ~2 hours of minute prices on Base, ending with the newest pool price. Null points: no market. */
 export const fetchLive = (address: string, signal?: AbortSignal) => request<LiveSeries>(`/v1/stocks/${address}/live`, { signal, timeoutMs: 10_000 });
+
+export type StockTrade = { time: string; side: 'buy' | 'sell'; usd: number; price: number | null; shares: number; trader: string; tx: string };
+
+/** Everyone's latest buys and sells of one stock on Base, newest first. */
+export const fetchTrades = (address: string, signal?: AbortSignal) =>
+  request<{ dex: string | null; trades: StockTrade[] }>(`/v1/stocks/${address}/trades`, { signal, timeoutMs: 10_000 });
 
 // ------------------------------------------------------------------ boosts
 

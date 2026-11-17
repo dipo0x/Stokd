@@ -1,3 +1,4 @@
+import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -16,11 +17,13 @@ import { queries } from '@/lib/queries';
 import { ease, useKeyframes } from '@/motion';
 import { colors, fonts, tracking } from '@/theme';
 
+import { useCash } from '@/lib/network';
+import { BalanceCard } from './BalanceCard';
 import { Change } from './Change';
 import { Marquee } from './Marquee';
 import { ExploreRow } from './ExploreRow';
-import { splitDollars } from './format';
-import { dollars, marketStatus } from './numbers';
+import { localMoneyUnits, useCurrency } from '@/lib/currency';
+import { marketStatus } from './numbers';
 import { HOT_CARD_WIDTH, HotStockCard, StockRow, TickerChip } from './StockCards';
 
 /** Fades a section up into place, staggered by `delay` seconds. */
@@ -35,18 +38,24 @@ const TABS = ['Stocks', 'Squads', 'Watchlist'] as const;
 type Tab = (typeof TABS)[number];
 
 export function HomeScreen() {
+  useCurrency();
   const insets = useSafeAreaInsets();
   const me = useQuery(queries.me());
   const user = me.data ?? null;
-  const balance = useQuery(queries.balance());
+  const { network, cash: cashUnits, refresh: refreshCash } = useCash();
+  const testnet = network === 'testnet';
   const portfolio = useQuery(user?.handle ? queries.portfolio(user.handle) : null);
   const open = useQuery(queries.openSquads());
   const boosts = useQuery(queries.boosts());
   const squads = open.data ?? (open.error ? [] : null);
   const [refreshing, setRefreshing] = useState(false);
   const [tab, setTab] = useState<Tab>('Stocks');
+  const [hidden, setHidden] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const history = useQuery(user?.handle ? queries.portfolioHistory(user.handle, '24h') : null);
   const { stocks, error: stocksError, load: loadStocks, watch, toggleWatch } = useStocks();
   const market = useMemo(() => marketStatus(), []);
+  const daySeries = useMemo(() => (testnet ? [] : (history.data ?? [])).map((p) => p.value), [history.data, testnet]);
 
   useEffect(() => {
     const err = me.error;
@@ -58,14 +67,18 @@ export function HomeScreen() {
 
   const refresh = async () => {
     setRefreshing(true);
-    await Promise.all([me.refresh(), balance.refresh(), portfolio.refresh(), open.refresh(), boosts.refresh(), loadStocks()]);
+    await Promise.all([me.refresh(), refreshCash(), portfolio.refresh(), open.refresh(), boosts.refresh(), loadStocks()]);
     setRefreshing(false);
   };
 
-  const cash = BigInt(balance.data ?? '0');
-  const invested = BigInt(portfolio.data?.invested ?? '0');
-  const { whole, cents } = splitDollars((cash + invested).toString());
-  const perf = portfolio.data?.performance ?? null;
+  const cash = cashUnits ?? 0n;
+  // Stock holdings and history live on mainnet; test mode shows only the faucet balance.
+  const invested = testnet ? 0n : BigInt(portfolio.data?.invested ?? '0');
+  const total = localMoneyUnits(cash + invested);
+  const dot = total.lastIndexOf('.');
+  const whole = total.slice(0, dot);
+  const cents = total.slice(dot + 1);
+  const perf = testnet ? null : (portfolio.data?.performance ?? null);
 
   const priced = useMemo(() => (stocks ?? []).filter((s) => s.price), [stocks]);
   // Hot = the biggest real moves in the last 24 hours, up or down.
@@ -85,6 +98,7 @@ export function HomeScreen() {
       <View pointerEvents="none" style={styles.tint} />
       <ScrollView
         showsVerticalScrollIndicator={false}
+        alwaysBounceVertical
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.mute} />}
         contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: 40 }}
       >
@@ -93,67 +107,68 @@ export function HomeScreen() {
             <Pressable accessibilityRole="button" accessibilityLabel="Settings" onPress={() => router.push('/settings')}>
               <Person avatar={user?.avatar} size={42} />
             </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Copy wallet address"
+              disabled={!user?.address}
+              onPress={() => {
+                if (!user?.address) return;
+                Clipboard.setStringAsync(user.address);
+                Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1400);
+              }}
+              style={({ pressed }) => [styles.addrPill, pressed && { opacity: 0.6 }]}
+            >
+              <Icon name={copied ? 'check' : 'wallet'} size={14} color={copied ? colors.up : colors.mute} strokeWidth={2} />
+              <Text style={styles.addrText}>{copied ? 'Copied' : user?.address ? `${user.address.slice(0, 5)}…${user.address.slice(-4)}` : '—'}</Text>
+            </Pressable>
             <View style={styles.topRight}>
               <GlassIconButton icon="search" accessibilityLabel="Search" onPress={() => router.push('/search')} />
-              <GlassIconButton icon="bell" accessibilityLabel="Notifications" onPress={() => Haptics.selectionAsync()} />
+              <GlassIconButton icon="bell" accessibilityLabel="Notifications" onPress={() => router.push('/activity')} />
             </View>
           </View>
         </Reveal>
 
         <Reveal delay={0.08}>
-          <View style={styles.hero}>
-            <View style={styles.balanceRow}>
-              <Text style={styles.amount} accessibilityLabel={`Total $${whole}.${cents}`}>
-                ${whole}
-                <Text style={styles.cents}>.{cents}</Text>
-              </Text>
-              <View style={styles.actions}>
-                <Pressable accessibilityRole="button" accessibilityLabel="Add money" onPress={() => router.push('/add-money')} style={({ pressed }) => [styles.action, pressed && { opacity: 0.6 }]}>
-                  <MoneyIn />
+          <BalanceCard
+            whole={whole}
+            cents={cents}
+            hidden={hidden}
+            onToggleHidden={() => setHidden((h) => !h)}
+            dayChange={perf?.dayChange != null ? Number(perf.dayChange) / 1e6 : daySeries.length > 1 ? daySeries[daySeries.length - 1]! - daySeries[0]! : null}
+            dayChangePct={perf?.dayChangePct ?? (daySeries.length > 1 && daySeries[0]! > 0 ? ((daySeries[daySeries.length - 1]! - daySeries[0]!) / daySeries[0]!) * 100 : null)}
+            pnl={perf?.pnl != null ? Number(perf.pnl) / 1e6 : null}
+            pnlPct={perf?.pnlPct ?? null}
+            series={daySeries}
+            onDeposit={() => router.push('/add-money')}
+            onReceive={() => router.push('/add-money/receive')}
+            onMore={() => router.push('/portfolio')}
+            footer={
+              <View style={styles.breakdown}>
+                <Pressable onPress={() => router.push('/add-money')} style={styles.chip}>
+                  <Icon name="wallet" size={15} color={colors.goldSoft} strokeWidth={1.9} />
+                  <Text style={styles.pillText}>{hidden ? '••••' : localMoneyUnits(cash)}</Text>
                 </Pressable>
-                <View style={styles.actionRule} />
-                <Pressable accessibilityRole="button" accessibilityLabel="Receive" onPress={() => router.push('/add-money/receive')} style={({ pressed }) => [styles.action, pressed && { opacity: 0.6 }]}>
-                  <Icon name="qr" size={19} color={colors.fg} strokeWidth={2} />
+                <Pressable onPress={() => router.push('/portfolio')} style={styles.chip}>
+                  <Icon name="chart" size={15} color={colors.up} strokeWidth={1.9} />
+                  <Text style={styles.pillText}>{hidden ? '••••' : localMoneyUnits(invested)}</Text>
                 </Pressable>
               </View>
-            </View>
-
-            <View style={styles.breakdown}>
-              <Pressable onPress={() => router.push('/add-money')} style={styles.chip}>
-                <Icon name="wallet" size={15} color={colors.goldSoft} strokeWidth={1.9} />
-                <Text style={styles.pillText}>{dollars(cash)}</Text>
-              </Pressable>
-              <Pressable onPress={() => router.push('/portfolio')} style={styles.chip}>
-                <Icon name="chart" size={15} color={colors.up} strokeWidth={1.9} />
-                <Text style={styles.pillText}>{dollars(invested)}</Text>
-              </Pressable>
-              {perf?.dayChangePct != null && <Change pct={perf.dayChangePct} suffix="today" size={13} />}
-            </View>
-            {cash + invested > 0n && (
-              <View style={styles.split}>
-                <View style={[styles.splitCash, { flex: Number(cash) || 0 }]} />
-                <View style={[styles.splitStocks, { flex: Number(invested) || 0 }]} />
-              </View>
-            )}
-            <View style={styles.shortcuts}>
-              <Pressable accessibilityRole="button" hitSlop={8} onPress={() => router.push('/squads')} style={styles.shortcut}><Icon name="users" size={16} color={colors.mute} strokeWidth={1.9} /><Text style={styles.shortcutText}>Squads</Text></Pressable>
-              <Pressable accessibilityRole="button" hitSlop={8} onPress={() => router.push('/ranks')} style={styles.shortcut}><Icon name="trophy" size={16} color={colors.mute} strokeWidth={1.9} /><Text style={styles.shortcutText}>Ranks</Text></Pressable>
-            </View>
-          </View>
+            }
+          />
         </Reveal>
 
         <Reveal delay={0.16}>
           <View style={styles.sectionHead}>
             <View>
               <Text style={styles.h2}>Hot stocks</Text>
-              {market.open ? (
-                <Text style={styles.sub}>Biggest moves in the last 24 hours</Text>
-              ) : (
-                <View style={styles.marketPill}>
-                  <Icon name="moon" size={13} color={colors.goldSoft} strokeWidth={2} />
-                  <Text style={styles.marketText}>{market.detail.split('.')[0]}</Text>
-                </View>
-              )}
+            </View>
+            <View style={styles.marketStatus}>
+              <View style={[styles.marketDot, { backgroundColor: market.open ? colors.up : colors.mute }]} />
+              <Text style={styles.marketText} numberOfLines={1}>
+                {market.detail.split('.')[0]!.replace(/ today/, '').replace(/^Closes in /, 'Closes in ')}
+              </Text>
             </View>
           </View>
           {hot.length > 0 ? (
@@ -275,18 +290,17 @@ const styles = StyleSheet.create({
     right: 0,
     height: 520,
     backgroundImage:
-      'radial-gradient(85% 50% at 88% 0%, rgba(184,140,92,0.42), rgba(184,140,92,0) 72%), radial-gradient(70% 40% at 0% 18%, rgba(110,84,66,0.3), rgba(110,84,66,0) 75%), linear-gradient(180deg, rgba(104,84,66,0.42), rgba(96,80,66,0) 85%)',
+      'radial-gradient(70% 45% at 8% 0%, rgba(0,82,255,0.55), rgba(0,82,255,0) 75%), radial-gradient(60% 38% at 100% 6%, rgba(217,208,174,0.28), rgba(217,208,174,0) 75%), linear-gradient(180deg, rgba(10,30,110,0.55), rgba(12,11,10,0) 90%)',
   },
-  top: { marginHorizontal: 20, marginTop: 4, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  top: { marginHorizontal: 20, marginTop: 4, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  addrPill: { flex: 1, marginRight: 'auto', alignSelf: 'center', height: 32, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  addrText: { fontFamily: fonts.semibold, fontSize: 13, letterSpacing: tracking(0.2, 13), color: colors.mute },
   topRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
 
   hero: { marginHorizontal: 20, marginTop: 20, gap: 6 },
   balanceRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   amount: { flexShrink: 1, fontFamily: fonts.extrabold, fontSize: 38, letterSpacing: tracking(-4, 38), color: '#FFFFFF' },
   cents: { fontFamily: fonts.bold, fontSize: 22, letterSpacing: tracking(-2, 22), color: colors.mute },
-  shortcuts: { marginTop: 14, flexDirection: 'row', gap: 22 },
-  shortcut: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  shortcutText: { fontFamily: fonts.semibold, fontSize: 14, color: colors.subtle },
   breakdown: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   actions: { height: 40, flexDirection: 'row', alignItems: 'center', borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.1)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.16)' },
   actionRule: { width: StyleSheet.hairlineWidth, height: 18, backgroundColor: 'rgba(255,255,255,0.22)' },
@@ -296,8 +310,10 @@ const styles = StyleSheet.create({
   splitCash: { backgroundColor: colors.goldSoft, borderRadius: 3 },
   splitStocks: { backgroundColor: colors.up, borderRadius: 3 },
   splitEmpty: { flex: 1, borderRadius: 3, borderWidth: 1, borderStyle: 'dashed', borderColor: 'rgba(255,255,255,0.18)' },
-  marketPill: { marginTop: 6, alignSelf: 'flex-start', height: 28, paddingHorizontal: 11, flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.08)' },
-  marketText: { fontFamily: fonts.semibold, fontSize: 12.5, color: colors.subtle },
+  marketStatus: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 3 },
+  marketDot: { width: 6, height: 6, borderRadius: 3 },
+  marketText: { fontFamily: fonts.medium, fontSize: 12.5, color: colors.mute },
+  marketDetail: { fontFamily: fonts.medium, color: colors.mute },
   pillText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.subtle },
   dotSep: { fontFamily: fonts.bold, fontSize: 13, color: colors.dim },
 
@@ -314,7 +330,7 @@ const styles = StyleSheet.create({
   tabOn: { backgroundColor: colors.pill, color: colors.ink },
   tabOff: { backgroundColor: 'rgba(255,255,255,0.08)', color: colors.fg },
 
-  list: { marginHorizontal: 20, marginTop: 8 },
+  list: { marginHorizontal: 20, marginTop: 8, minHeight: 560 },
   empty: { marginHorizontal: 20, marginTop: 14, fontFamily: fonts.medium, fontSize: 14, color: colors.mute },
   emptyInline: { marginTop: 14, fontFamily: fonts.medium, fontSize: 14, color: colors.mute },
 });
