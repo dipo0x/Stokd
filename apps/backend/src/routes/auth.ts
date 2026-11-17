@@ -20,6 +20,7 @@ import { z } from 'zod';
 
 import { issueSession, requireAuth } from '../auth/session.js';
 import { publicClient } from '../chain/client.js';
+import { marketClient } from '../chain/market.js';
 import { db, schema } from '../db/client.js';
 import { env } from '../env.js';
 import { addressParam, HttpError, parse } from '../http.js';
@@ -82,7 +83,10 @@ export async function authRoutes(app: FastifyInstance) {
       .returning();
     if (consumed.length === 0) throw new HttpError(401, 'invalid_nonce', 'Nonce is unknown or expired');
 
-    const valid = await publicClient.verifySiweMessage({
+    // Passkey (smart) wallets are checked on-chain, on the chain they signed for. Sign-in is on Base
+    // mainnet even while the squads run on a testnet, so verify there, not on the squad chain.
+    const verifier = env.CHAIN_ID === 8453 ? marketClient : publicClient;
+    const valid = await verifier.verifySiweMessage({
       message,
       signature: signature as Hex,
       domain: fields.domain,
