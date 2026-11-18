@@ -92,3 +92,16 @@ export function spark(values: number[] | null, w = 80, h = 26) {
   const span = max - min || 1;
   return values.map((v, i) => `${i ? 'L' : 'M'}${((i / (values.length - 1)) * w).toFixed(1)} ${(h - ((v - min) / span) * (h - 2) - 1).toFixed(1)}`).join('');
 }
+
+export type LPortfolio = {
+  user: { address: string; handle: string; avatar: string | null; country: string | null; joinedAt: string };
+  holdings: { stock: string; symbol: string | null; name: string | null; invested: string; squads: number }[];
+  invested: string;
+  openSeats: number;
+  performance: { value: string; pnl: string; pnlPct: number | null; dayChangePct: number | null } | null;
+};
+
+/** A public portfolio by handle, for the shareable /u/[handle] page. */
+export async function portfolioByHandle(handle: string) {
+  return get<LPortfolio>(`/v1/users/${encodeURIComponent(handle)}/portfolio`, 60);
+}

@@ -16,6 +16,7 @@ import { toUnits, USDC_DECIMALS } from '@/features/stocks/trade/units';
 import { searchUsers, type PublicUser, type Stock } from '@/lib/api';
 import { grantIdFromTx, openCalls } from '@/lib/allowanceChain';
 import { useQuery } from '@/lib/cache';
+import { t as tr, useT } from '@/lib/i18n';
 import { queries } from '@/lib/queries';
 import { unlockWithBiometrics } from '@/lib/unlock';
 import { isUserCancel, sendBaseCalls } from '@/lib/wallet';
@@ -35,6 +36,7 @@ function cleanMoney(t: string) {
  * the rules they buy on their own; outside them, you approve each buy. Your wallet confirms at the end.
  */
 export function FundSomeone() {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const me = useQuery(queries.me()).data ?? null;
   const stocks = useQuery(queries.stocks()).data ?? null;
@@ -58,13 +60,13 @@ export function FundSomeone() {
   useEffect(() => {
     if (!q) return;
     const ctl = new AbortController();
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       searchUsers(q, ctl.signal)
         .then((users) => setFound({ q, users }))
         .catch(() => {});
     }, 180);
     return () => {
-      clearTimeout(t);
+      clearTimeout(timer);
       ctl.abort();
     };
   }, [q]);
@@ -102,7 +104,7 @@ export function FundSomeone() {
     try {
       const c = cfg;
       if (!c?.allowance) {
-        Alert.alert('Not switched on yet', 'The Allowance contract has no address on the server yet. Nothing was sent.');
+        Alert.alert(tr('sponsor.fund.offTitle'), tr('sponsor.fund.offBody'));
         return;
       }
       const calls = await openCalls(c, address!, {
@@ -118,7 +120,7 @@ export function FundSomeone() {
       setOpened({ grantId });
       refreshWallet();
     } catch (err) {
-      if (!isUserCancel(err)) Alert.alert('That didn’t go through', err instanceof Error ? err.message : 'Nothing was spent beyond network fees.');
+      if (!isUserCancel(err)) Alert.alert(tr('sponsor.failTitle'), err instanceof Error ? err.message : tr('sponsor.failBody'));
     } finally {
       setBusy(false);
     }
@@ -127,27 +129,25 @@ export function FundSomeone() {
   if (opened && person) {
     return (
       <View style={styles.root}>
-        <ScreenHeader title="Funded" close onBack={() => router.back()} />
+        <ScreenHeader title={t('sponsor.fund.doneHeader')} close onBack={() => router.back()} />
         <View style={styles.done}>
           <View style={styles.doneDisc}>
             <Icon name="check" size={34} color={colors.ink} strokeWidth={2.6} />
           </View>
-          <Text style={styles.doneTitle}>You fund {nameOf(person)}</Text>
-          <Text style={styles.doneNote}>
-            {dollars(deposit)} is set aside on Base for them to invest. Inside your rules they buy on their own; outside them you approve each buy.
-          </Text>
+          <Text style={styles.doneTitle}>{t('sponsor.fund.doneTitle', { name: nameOf(person) })}</Text>
+          <Text style={styles.doneNote}>{t('sponsor.fund.doneNote', { amount: dollars(deposit) })}</Text>
         </View>
         <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
           {opened.grantId ? (
             <PrimaryButton
-              label="View the grant"
+              label={t('sponsor.fund.viewGrant')}
               layout="center"
               onPress={() => router.replace({ pathname: '/sponsor/[grantId]', params: { grantId: opened.grantId! } })}
             />
           ) : (
             <>
-              <Text style={styles.hint}>It shows up on your home screen in a moment.</Text>
-              <PrimaryButton label="Done" layout="center" onPress={() => router.back()} />
+              <Text style={styles.hint}>{t('sponsor.fund.showsSoon')}</Text>
+              <PrimaryButton label={t('sponsor.done')} layout="center" onPress={() => router.back()} />
             </>
           )}
         </View>
@@ -157,9 +157,9 @@ export function FundSomeone() {
 
   return (
     <View style={styles.root}>
-      <ScreenHeader title="Fund someone" />
+      <ScreenHeader title={t('sponsor.fund.title')} />
       <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 24 }}>
-        <Label>WHO</Label>
+        <Label>{t('sponsor.fund.label.who')}</Label>
         {person ? (
           <Pressable
             accessibilityRole="button"
@@ -172,9 +172,9 @@ export function FundSomeone() {
             <Person avatar={person.avatar} size={46} />
             <View style={{ flex: 1 }}>
               <Text style={styles.chosenName}>{nameOf(person)}</Text>
-              <Text style={styles.muted}>They invest what you put aside, within your rules</Text>
+              <Text style={styles.muted}>{t('sponsor.fund.chosenNote')}</Text>
             </View>
-            <Text style={styles.change}>Change</Text>
+            <Text style={styles.change}>{t('sponsor.fund.change')}</Text>
           </Pressable>
         ) : (
           <>
@@ -183,7 +183,7 @@ export function FundSomeone() {
               <TextInput
                 value={who}
                 onChangeText={setWho}
-                placeholder="Search a handle"
+                placeholder={t('sponsor.fund.searchHandle')}
                 placeholderTextColor={colors.dim}
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -207,45 +207,51 @@ export function FundSomeone() {
                   <Icon name="chevronRight" size={18} color={colors.dim} />
                 </Pressable>
               ))}
-              {q && people === null && <Text style={styles.muted}>Searching…</Text>}
-              {q && people !== null && candidates.length === 0 && <Text style={styles.muted}>No one named @{q}.</Text>}
-              {!q && suggested === null && <Text style={styles.muted}>Loading…</Text>}
+              {q && people === null && <Text style={styles.muted}>{t('sponsor.searching')}</Text>}
+              {q && people !== null && candidates.length === 0 && <Text style={styles.muted}>{t('sponsor.fund.noOne', { q })}</Text>}
+              {!q && suggested === null && <Text style={styles.muted}>{t('sponsor.loading')}</Text>}
             </View>
           </>
         )}
 
-        <Label>DEPOSIT</Label>
+        <Label>{t('sponsor.fund.label.deposit')}</Label>
         <View style={styles.field}>
           <Text style={styles.unit}>$</Text>
-          <TextInput value={depositText} onChangeText={(t) => setDepositText(cleanMoney(t))} keyboardType="decimal-pad" placeholder="0" placeholderTextColor={colors.dim} style={[styles.input, styles.big]} />
+          <TextInput value={depositText} onChangeText={(v) => setDepositText(cleanMoney(v))} keyboardType="decimal-pad" placeholder="0" placeholderTextColor={colors.dim} style={[styles.input, styles.big]} />
           <Text style={styles.unit}>USDC</Text>
         </View>
         <Text style={short ? styles.warn : styles.sum}>
-          {balance === null ? 'Checking your USDC on Base…' : short ? `You have ${dollars(balance)} on Base.` : `${dollars(balance)} in your wallet. You can take back what isn’t spent.`}
+          {balance === null
+            ? t('sponsor.fund.checking')
+            : short
+              ? t('sponsor.fund.youHave', { amount: dollars(balance) })
+              : t('sponsor.fund.inWallet', { amount: dollars(balance) })}
         </Text>
 
-        <Label>WEEKLY CAP</Label>
+        <Label>{t('sponsor.fund.label.weekly')}</Label>
         <View style={styles.field}>
           <Text style={styles.unit}>$</Text>
-          <TextInput value={weeklyText} onChangeText={(t) => setWeeklyText(cleanMoney(t))} keyboardType="decimal-pad" placeholder="No limit" placeholderTextColor={colors.dim} style={[styles.input, styles.big]} />
-          <Text style={styles.unit}>a week</Text>
+          <TextInput value={weeklyText} onChangeText={(v) => setWeeklyText(cleanMoney(v))} keyboardType="decimal-pad" placeholder={t('sponsor.noLimit')} placeholderTextColor={colors.dim} style={[styles.input, styles.big]} />
+          <Text style={styles.unit}>{t('sponsor.fund.aWeek')}</Text>
         </View>
-        <Text style={styles.sum}>The most they can spend in any 7 days without asking you.</Text>
+        <Text style={styles.sum}>{t('sponsor.fund.weeklyNote')}</Text>
 
-        <Label>PER BUY</Label>
+        <Label>{t('sponsor.fund.label.perBuy')}</Label>
         <View style={styles.field}>
           <Text style={styles.unit}>$</Text>
-          <TextInput value={perBuyText} onChangeText={(t) => setPerBuyText(cleanMoney(t))} keyboardType="decimal-pad" placeholder="No limit" placeholderTextColor={colors.dim} style={[styles.input, styles.big]} />
-          <Text style={styles.unit}>a buy</Text>
+          <TextInput value={perBuyText} onChangeText={(v) => setPerBuyText(cleanMoney(v))} keyboardType="decimal-pad" placeholder={t('sponsor.noLimit')} placeholderTextColor={colors.dim} style={[styles.input, styles.big]} />
+          <Text style={styles.unit}>{t('sponsor.fund.aBuy')}</Text>
         </View>
-        <Text style={capsOk ? styles.sum : styles.warn}>{capsOk ? 'The most one buy can be without asking you.' : 'The per-buy cap can’t be more than the weekly cap.'}</Text>
+        <Text style={capsOk ? styles.sum : styles.warn}>{capsOk ? t('sponsor.fund.perBuyNote') : t('sponsor.fund.capsBad')}</Text>
 
-        <Label>STOCKS</Label>
+        <Label>{t('sponsor.fund.label.stocks')}</Label>
         <View style={styles.card}>
           <View style={styles.toggle}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.toggleTitle}>Any stock</Text>
-              <Text style={styles.toggleSub}>{anyStock ? 'Every tokenized stock on Base' : `${picked.length} ${picked.length === 1 ? 'stock' : 'stocks'} allowed`}</Text>
+              <Text style={styles.toggleTitle}>{t('sponsor.anyStock')}</Text>
+              <Text style={styles.toggleSub}>{anyStock
+                  ? t('sponsor.fund.everyStock')
+                  : t(picked.length === 1 ? 'sponsor.fund.allowed.one' : 'sponsor.fund.allowed.other', { n: picked.length })}</Text>
             </View>
             <Switch
               value={anyStock}
@@ -264,7 +270,7 @@ export function FundSomeone() {
               <TextInput
                 value={stockSearch}
                 onChangeText={setStockSearch}
-                placeholder="Search a stock"
+                placeholder={t('sponsor.fund.searchStock')}
                 placeholderTextColor={colors.dim}
                 autoCapitalize="characters"
                 autoCorrect={false}
@@ -287,23 +293,23 @@ export function FundSomeone() {
                   </Pressable>
                 );
               })}
-              {stocks === null && <Text style={styles.muted}>Loading…</Text>}
-              {stocks && stockList.length === 0 && <Text style={styles.muted}>No stock matches “{stockSearch}”.</Text>}
+              {stocks === null && <Text style={styles.muted}>{t('sponsor.loading')}</Text>}
+              {stocks && stockList.length === 0 && <Text style={styles.muted}>{t('sponsor.fund.noStock', { query: stockSearch })}</Text>}
             </View>
           </>
         )}
 
         {person && deposit > 0n && (
           <>
-            <Label>REVIEW</Label>
+            <Label>{t('sponsor.fund.label.review')}</Label>
             <View style={styles.review}>
-              <Row k="You fund" v={nameOf(person)} />
-              <Row k="Deposit" v={dollars(deposit)} />
-              <Row k="Weekly cap" v={weeklyCap > 0n ? dollars(weeklyCap) : 'No limit'} />
-              <Row k="Per buy" v={perBuyCap > 0n ? dollars(perBuyCap) : 'No limit'} />
-              <Row k="Stocks" v={anyStock ? 'Any stock' : pickedStocks.map(tickerOfStock).join(', ') || '—'} last />
+              <Row k={t('sponsor.fund.review.youFund')} v={nameOf(person)} />
+              <Row k={t('sponsor.fund.review.deposit')} v={dollars(deposit)} />
+              <Row k={t('sponsor.weeklyCap')} v={weeklyCap > 0n ? dollars(weeklyCap) : t('sponsor.noLimit')} />
+              <Row k={t('sponsor.perBuy')} v={perBuyCap > 0n ? dollars(perBuyCap) : t('sponsor.noLimit')} />
+              <Row k={t('sponsor.stocks')} v={anyStock ? t('sponsor.anyStock') : pickedStocks.map(tickerOfStock).join(', ') || '—'} last />
             </View>
-            <Text style={styles.fine}>Stock goes to {nameOf(person)}; only you can take USDC back. Tokenized stocks track a price and give no ownership. Nothing here is advice.</Text>
+            <Text style={styles.fine}>{t('sponsor.fund.fine', { name: nameOf(person) })}</Text>
           </>
         )}
       </ScrollView>
@@ -311,11 +317,19 @@ export function FundSomeone() {
       <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
         {!ready && !busy && (
           <Text style={styles.hint}>
-            {!person ? 'Pick a person to continue' : deposit === 0n ? 'Enter a deposit' : short ? 'Not enough USDC on Base' : !capsOk ? 'Lower the per-buy cap' : 'Pick at least one stock, or allow any'}
+            {!person
+              ? t('sponsor.fund.hint.person')
+              : deposit === 0n
+                ? t('sponsor.fund.hint.deposit')
+                : short
+                  ? t('sponsor.fund.hint.short')
+                  : !capsOk
+                    ? t('sponsor.fund.hint.caps')
+                    : t('sponsor.fund.hint.stocks')}
           </Text>
         )}
         <PrimaryButton
-          label={busy ? 'Confirming…' : person ? `Fund ${nameOf(person)}` : 'Fund someone'}
+          label={busy ? t('sponsor.confirming') : person ? t('sponsor.fund.fundName', { name: nameOf(person) }) : t('sponsor.fund.title')}
           trailing={<Icon name="arrowRight" size={20} color={colors.ink} strokeWidth={2} />}
           disabled={!ready || busy}
           loading={busy}

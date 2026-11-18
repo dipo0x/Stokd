@@ -4,6 +4,7 @@ import * as Haptics from 'expo-haptics';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { OpenSquad } from '@/lib/api';
+import { useT } from '@/lib/i18n';
 import { colors, fonts, tracking } from '@/theme';
 
 import { SeatBar } from '@/features/squads/SeatBar';
@@ -13,12 +14,15 @@ import { TickerBadge } from './TickerBadge';
 
 export function ExploreRow({ squad, onPress }: { squad: OpenSquad; onPress: () => void }) {
   useStockNames();
+  const t = useT();
   const ticker = tickerOf(squad);
   const iconOf = useStockIcons();
+  // The price is drawn bigger than the words around it.
+  const [seatBefore, seatAfter = ''] = t('home.squad.perSeat').split('{price}');
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${ticker} squad, ${squad.seatsTaken} of ${squad.seats} seats`}
+      accessibilityLabel={t('home.squad.a11y', { ticker, taken: squad.seatsTaken, seats: squad.seats })}
       onPress={() => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         onPress();
@@ -29,13 +33,17 @@ export function ExploreRow({ squad, onPress }: { squad: OpenSquad; onPress: () =
         <TickerBadge ticker={ticker} size={44} icon={iconOf(squad.stock.address)} />
         <View style={styles.middle}>
           <Text style={styles.title} numberOfLines={1}>
-            {ticker} squad
+            {t('home.squad.title', { ticker })}
           </Text>
           <Text style={styles.sub}>{timeLeft(squad.deadline)}</Text>
         </View>
         <View style={styles.right}>
-          <Text style={styles.price}>{compactDollars(BigInt(squad.seatPrice))}<Text style={styles.sub}> a seat</Text></Text>
-          <Text style={styles.sub}>{squad.seatsLeft === 1 ? '1 seat left' : `${squad.seatsLeft} seats left`}</Text>
+          <Text style={styles.price}>
+            {seatBefore}
+            {compactDollars(BigInt(squad.seatPrice))}
+            <Text style={styles.sub}>{seatAfter}</Text>
+          </Text>
+          <Text style={styles.sub}>{t(squad.seatsLeft === 1 ? 'home.squad.seatsLeft.one' : 'home.squad.seatsLeft.other', { count: squad.seatsLeft })}</Text>
         </View>
       </View>
       <SeatBar seats={squad.seats} taken={squad.seatsTaken} />

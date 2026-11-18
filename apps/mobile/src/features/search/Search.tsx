@@ -23,6 +23,7 @@ import { dollars } from '@/features/home/numbers';
 import { StockRow } from '@/features/home/StockCards';
 import { paletteFor, TickerBadge } from '@/features/home/TickerBadge';
 import { compactDollars, timeLeft, tickerOf } from '@/features/home/format';
+import { useT } from '@/lib/i18n';
 import { searchUsers, type OpenSquad, type PublicUser, type Stock } from '@/lib/api';
 import { useQuery } from '@/lib/cache';
 import { queries } from '@/lib/queries';
@@ -57,11 +58,12 @@ function PersonRow({
   chosen: boolean;
   onPress: () => void;
 }) {
+  const t = useT();
   const accent = accentFor(user.handle);
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${user.handle}${chosen ? ', added' : ''}`}
+      accessibilityLabel={chosen ? t('search.personAdded', { handle: String(user.handle) }) : String(user.handle)}
       onPress={onPress}
       style={({ pressed }) => [styles.row, { backgroundImage: `linear-gradient(100deg, ${accent}26, rgba(26,25,23,0) 70%)` }, pressed && { opacity: 0.75 }]}
     >
@@ -77,7 +79,7 @@ function PersonRow({
           ) : (
             <Icon name="plus" size={12} color={colors.fg} strokeWidth={2.6} />
           )}
-          <Text style={[styles.addText, chosen && { color: colors.ink }]}>{chosen ? 'Added' : 'Add'}</Text>
+          <Text style={[styles.addText, chosen && { color: colors.ink }]}>{chosen ? t('search.added') : t('search.add')}</Text>
         </View>
       ) : (
         <Icon name="chevronRight" size={18} color={colors.mute} />
@@ -87,6 +89,7 @@ function PersonRow({
 }
 
 function SquadRow({ squad }: { squad: OpenSquad }) {
+  const t = useT();
   const ticker = tickerOf(squad);
   const iconOf = useStockIcons();
   const p = paletteFor(ticker);
@@ -102,9 +105,9 @@ function SquadRow({ squad }: { squad: OpenSquad }) {
     >
       <TickerBadge ticker={ticker} size={46} icon={iconOf(squad.stock.address)} />
       <View style={styles.rowText}>
-        <Text style={styles.rowTitle}>{ticker} squad</Text>
+        <Text style={styles.rowTitle}>{t('search.squadTitle', { ticker })}</Text>
         <Text style={styles.rowNote}>
-          {squad.seatsTaken} of {squad.seats} seats  ·  {timeLeft(squad.deadline)}
+          {t('search.squadSeats', { taken: squad.seatsTaken, seats: squad.seats, timeLeft: timeLeft(squad.deadline) })}
         </Text>
       </View>
       <Text style={styles.price}>{compactDollars(BigInt(squad.seatPrice))}</Text>
@@ -114,6 +117,7 @@ function SquadRow({ squad }: { squad: OpenSquad }) {
 
 export function Search() {
   useStockNames();
+  const t = useT();
   const insets = useSafeAreaInsets();
   const { mode } = useLocalSearchParams<{ mode?: string }>();
   const picking = mode === 'pick';
@@ -199,15 +203,15 @@ export function Search() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingTop: insets.top + 24, paddingBottom: 130 + insets.bottom, paddingHorizontal: 20 }}
       >
-        <Text style={styles.title}>{picking ? 'Add people' : 'Search'}</Text>
-        {picking && <Text style={styles.sub}>Search by handle. Anyone you add gets an invite to the squad.</Text>}
+        <Text style={styles.title}>{picking ? t('search.titlePick') : t('search.title')}</Text>
+        {picking && <Text style={styles.sub}>{t('search.pickSub')}</Text>}
 
         {showing === 'idle' && (
           <>
             {recent.length > 0 && (
               <>
                 <View style={styles.sectionRow}>
-                  <Text style={styles.h2}>Recently searched</Text>
+                  <Text style={styles.h2}>{t('search.recent')}</Text>
                   <Text
                     accessibilityRole="button"
                     onPress={() => {
@@ -216,7 +220,7 @@ export function Search() {
                     }}
                     style={styles.clear}
                   >
-                    Clear
+                    {t('search.clear')}
                   </Text>
                 </View>
                 {recent.map((u) => (
@@ -225,14 +229,14 @@ export function Search() {
               </>
             )}
 
-            <Text style={[styles.h2, styles.sectionGap]}>{recent.length ? 'Also worth a look' : 'Top investors'}</Text>
-            {recommended === null && <Text style={styles.muted}>Finding people…</Text>}
+            <Text style={[styles.h2, styles.sectionGap]}>{recent.length ? t('search.alsoWorth') : t('search.topInvestors')}</Text>
+            {recommended === null && <Text style={styles.muted}>{t('search.findingPeople')}</Text>}
             {recommended?.length === 0 && (
               <Text style={styles.muted}>
-                {suggested.error ? 'Couldn’t load people. ' : 'No one here yet. Be the first to start a squad.'}
+                {suggested.error ? `${t('search.peopleError')} ` : t('search.noPeople')}
                 {!!suggested.error && (
                   <Text accessibilityRole="button" onPress={retry} style={styles.clear}>
-                    Try again
+                    {t('stocks.tryAgain')}
                   </Text>
                 )}
               </Text>
@@ -245,10 +249,10 @@ export function Search() {
                   user={u}
                   note={
                     BigInt(u.invested) > 0n
-                      ? `${dollars(u.invested)} in ${u.stocks} ${u.stocks === 1 ? 'stock' : 'stocks'}`
+                      ? t(u.stocks === 1 ? 'search.invested.one' : 'search.invested.other', { amount: dollars(u.invested), n: u.stocks })
                       : u.squads > 0
-                        ? `${u.squads} ${u.squads === 1 ? 'squad' : 'squads'}`
-                        : 'New here'
+                        ? t(u.squads === 1 ? 'search.squadCount.one' : 'search.squadCount.other', { n: u.squads })
+                        : t('search.newHere')
                   }
                   picking={picking}
                   chosen={chosen.includes(u.handle ?? '')}
@@ -258,11 +262,11 @@ export function Search() {
 
             {!picking && (
               <>
-                <Text style={[styles.h2, styles.sectionGap]}>Trending stocks</Text>
-                {stocks === null && <Text style={styles.muted}>{stocksQuery.error ? 'Couldn’t load stocks. ' : 'Finding stocks…'}
+                <Text style={[styles.h2, styles.sectionGap]}>{t('search.trending')}</Text>
+                {stocks === null && <Text style={styles.muted}>{stocksQuery.error ? `${t('search.stocksError')} ` : t('search.findingStocks')}
                   {!!stocksQuery.error && (
                     <Text accessibilityRole="button" onPress={retry} style={styles.clear}>
-                      Try again
+                      {t('stocks.tryAgain')}
                     </Text>
                   )}
                 </Text>}
@@ -276,15 +280,15 @@ export function Search() {
 
         {showing === 'results' && (
           <>
-            <Text style={[styles.h2, styles.sectionGap]}>People</Text>
-            {people === null && <Text style={styles.muted}>Searching…</Text>}
-            {people?.length === 0 && <Text style={styles.muted}>No one with “{q}” yet.</Text>}
+            <Text style={[styles.h2, styles.sectionGap]}>{t('search.people')}</Text>
+            {people === null && <Text style={styles.muted}>{t('search.searching')}</Text>}
+            {people?.length === 0 && <Text style={styles.muted}>{t('search.noMatch', { q })}</Text>}
             {people?.map((u) => (
               <PersonRow key={u.address} user={u} picking={picking} chosen={chosen.includes(u.handle ?? '')} onPress={() => choose(u)} />
             ))}
             {!picking && stockResults.length > 0 && (
               <>
-                <Text style={[styles.h2, styles.sectionGap]}>Stocks</Text>
+                <Text style={[styles.h2, styles.sectionGap]}>{t('search.stocks')}</Text>
                 {stockResults.map((s) => (
                   <StockRow key={s.address} stock={s} onPress={() => openStock(s)} />
                 ))}
@@ -292,7 +296,7 @@ export function Search() {
             )}
             {!picking && stockMatches.length > 0 && (
               <>
-                <Text style={[styles.h2, styles.sectionGap]}>Squads</Text>
+                <Text style={[styles.h2, styles.sectionGap]}>{t('search.squads')}</Text>
                 {stockMatches.map((s) => (
                   <SquadRow key={s.id} squad={s} />
                 ))}
@@ -308,21 +312,21 @@ export function Search() {
           <TextInput
             value={query}
             onChangeText={setQuery}
-            placeholder={picking ? 'Search by handle' : 'Search people or stocks'}
+            placeholder={picking ? t('search.placeholderPick') : t('search.placeholder')}
             placeholderTextColor={colors.mute}
             autoCapitalize="none"
             autoCorrect={false}
             returnKeyType="search"
             style={styles.field}
-            accessibilityLabel="Search"
+            accessibilityLabel={t('search.title')}
           />
           <Pressable accessibilityRole="button" onPress={query ? () => setQuery('') : paste} style={styles.paste}>
-            <Text style={styles.pasteText}>{query ? 'Clear' : 'Paste'}</Text>
+            <Text style={styles.pasteText}>{query ? t('search.clear') : t('search.paste')}</Text>
           </Pressable>
         </View>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={picking ? `Done, ${chosen.length} added` : 'Close search'}
+          accessibilityLabel={picking ? t('search.doneCount', { n: chosen.length }) : t('search.close')}
           onPress={close}
           style={[styles.close, picking && chosen.length > 0 && { backgroundColor: vivid.mint }]}
         >

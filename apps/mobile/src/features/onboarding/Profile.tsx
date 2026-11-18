@@ -8,6 +8,7 @@ import { PrimaryButton } from '@/components/PrimaryButton';
 import { Avatar, avatarName, isAvatarId, type AvatarId } from '@/features/avatars/Avatar';
 import { AvatarPicker } from '@/features/avatars/AvatarPicker';
 import { ApiError, checkHandle, saveProfile, type Session, type User } from '@/lib/api';
+import { useT } from '@/lib/i18n';
 import { countryByCode, detectCountry, flagOf, deviceCountry, isRestricted, type Country } from '@/lib/countries';
 import { ease, useKeyframes } from '@/motion';
 import { colors, fonts, tracking } from '@/theme';
@@ -23,6 +24,7 @@ const POP = { duration: 300, easing: ease.outBack };
 
 /** The current pick, big, with a "Change" pill. Opens the full-screen picker. */
 function AvatarButton({ id, active, onPress }: { id: AvatarId; active: boolean; onPress: () => void }) {
+  const t = useT();
   const opacity = useKeyframes([[0, 0], [0.45, 1]], active);
   const y = useKeyframes([[0, 14], [0.45, 0]], active);
   const scale = useSharedValue(1);
@@ -41,7 +43,7 @@ function AvatarButton({ id, active, onPress }: { id: AvatarId; active: boolean; 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Avatar: ${avatarName(id)}. Change`}
+      accessibilityLabel={t('onboarding.profile.avatarA11y', { name: avatarName(id) })}
       onPress={onPress}
       style={styles.avatarWrap}
     >
@@ -51,7 +53,7 @@ function AvatarButton({ id, active, onPress }: { id: AvatarId; active: boolean; 
         </View>
         {/* A sibling of the ring, so the ring's outline never draws over it. */}
         <View style={styles.changePill}>
-          <Text style={styles.changeText}>Change</Text>
+          <Text style={styles.changeText}>{t('onboarding.profile.change')}</Text>
         </View>
       </Animated.View>
     </Pressable>
@@ -87,14 +89,15 @@ function useHandleStatus(handle: string, ownHandle: string | null | undefined): 
 }
 
 function HandleStatusView({ status }: { status: HandleStatus }) {
+  const t = useT();
   if (status === 'checking') return <ActivityIndicator size="small" color={colors.mute} />;
-  if (status === 'short') return <Text style={styles.hint}>3+ characters</Text>;
-  if (status === 'taken') return <Text style={styles.taken}>Taken</Text>;
+  if (status === 'short') return <Text style={styles.hint}>{t('onboarding.profile.handleShort')}</Text>;
+  if (status === 'taken') return <Text style={styles.taken}>{t('onboarding.profile.handleTaken')}</Text>;
   if (status !== 'available') return null;
   return (
     <View style={styles.status}>
       <Icon name="check" size={15} color={colors.up} strokeWidth={2.6} />
-      <Text style={styles.available}>Available</Text>
+      <Text style={styles.available}>{t('onboarding.profile.handleAvailable')}</Text>
     </View>
   );
 }
@@ -109,6 +112,7 @@ type Props = {
 };
 
 export function Profile({ active, session, emailProof, onDone }: Props) {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const saved = session?.user;
   const [avatar, setAvatar] = useState<AvatarId>(DEFAULT_AVATAR);
@@ -152,8 +156,8 @@ export function Profile({ active, session, emailProof, onDone }: Props) {
     try {
       onDone(await saveProfile({ handle, avatar, country: country.code, emailProof }));
     } catch (err) {
-      if (err instanceof ApiError && err.code === 'handle_taken') setError('Someone just took that @. Try another.');
-      else setError(err instanceof Error ? err.message : 'Something went wrong');
+      if (err instanceof ApiError && err.code === 'handle_taken') setError(t('onboarding.profile.handleJustTaken'));
+      else setError(err instanceof Error ? err.message : t('onboarding.profile.failed'));
     } finally {
       setSaving(false);
     }
@@ -166,8 +170,8 @@ export function Profile({ active, session, emailProof, onDone }: Props) {
       style={[styles.root, { paddingTop: insets.top + 8 + HEADER_HEIGHT + 16, paddingBottom: insets.bottom + 6 }]}
     >
       <View style={styles.titleBlock}>
-        <Text style={styles.title}>Make it yours</Text>
-        <Text style={styles.body}>Pick a face and an @. Friends find you by it when you share a squad.</Text>
+        <Text style={styles.title}>{t('onboarding.profile.title')}</Text>
+        <Text style={styles.body}>{t('onboarding.profile.body')}</Text>
       </View>
 
       <AvatarButton id={avatar} active={active} onPress={() => setChoosingAvatar(true)} />
@@ -180,7 +184,7 @@ export function Profile({ active, session, emailProof, onDone }: Props) {
             setHandle(text.toLowerCase().replace(/[^a-z0-9_]/g, ''));
             setError(null);
           }}
-          placeholder="username"
+          placeholder={t('onboarding.profile.handlePlaceholder')}
           placeholderTextColor={colors.dim}
           autoCapitalize="none"
           autoCorrect={false}
@@ -193,7 +197,7 @@ export function Profile({ active, session, emailProof, onDone }: Props) {
 
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`Country: ${country?.name ?? 'not set'}. Change`}
+        accessibilityLabel={country ? t('onboarding.profile.countryA11y', { name: country.name }) : t('onboarding.profile.countryA11yNone')}
         onPress={() => setPicking(true)}
         style={({ pressed }) => [styles.region, pressed && styles.regionPressed]}
       >
@@ -202,14 +206,14 @@ export function Profile({ active, session, emailProof, onDone }: Props) {
         </View>
         <View style={styles.regionText}>
           <Text style={styles.regionName} numberOfLines={1}>
-            {country?.name ?? 'Choose your country'}
+            {country?.name ?? t('onboarding.profile.chooseCountry')}
           </Text>
           <Text style={[styles.regionNote, country && (restricted ? styles.noteDown : styles.noteUp)]}>
             {!country
-              ? 'We check what you can buy where you live'
+              ? t('onboarding.profile.countryCheck')
               : restricted
-                ? 'Not available in your region yet'
-                : 'Tokenized stocks are available here'}
+                ? t('onboarding.profile.countryRestricted')
+                : t('onboarding.profile.countryOk')}
           </Text>
         </View>
         <Icon name="chevronDown" size={18} color={colors.mute} />
@@ -219,7 +223,7 @@ export function Profile({ active, session, emailProof, onDone }: Props) {
 
       {error && <Text style={styles.error}>{error}</Text>}
       <PrimaryButton
-        label="Start stacking"
+        label={t('onboarding.profile.start')}
         disabled={!ready}
         loading={saving}
         onPress={submit}

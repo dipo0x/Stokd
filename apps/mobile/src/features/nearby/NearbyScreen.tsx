@@ -11,6 +11,7 @@ import { colors, fonts, tracking } from '@/theme';
 
 import { dollars } from '@/features/home/numbers';
 import type { NearbyPerson } from '@/lib/api';
+import { useT } from '@/lib/i18n';
 
 import { useNearby } from './useNearby';
 
@@ -46,12 +47,22 @@ function Ping({ delay }: { delay: number }) {
 export function NearbyScreen() {
   const { people, loading, visible, setVisible, permission, askPermission, error } = useNearby();
   const insets = useSafeAreaInsets();
-  const km = (m: number) => (m < 1000 ? '<1 km' : `${(m / 1000).toFixed(1)} km`);
+  const t = useT();
+  const km = (m: number) => (m < 1000 ? t('nearby.kmUnder') : t('nearby.km', { km: (m / 1000).toFixed(1) }));
+  const away = (p: NearbyPerson) =>
+    p.squad
+      ? t(p.squad.seatsLeft === 1 ? 'nearby.awaySquad.one' : 'nearby.awaySquad.other', {
+          distance: km(p.meters),
+          stock: p.squad.stock,
+          seats: p.squad.seatsLeft,
+          price: dollars(p.squad.seatPrice),
+        })
+      : t('nearby.away', { distance: km(p.meters) });
   return (
     <View style={styles.root}>
       <View pointerEvents="none" style={styles.tint} />
-      <ScreenHeader title="Nearby" />
-      <Text style={styles.note}>Only leaders who turn it on. Never your exact spot.</Text>
+      <ScreenHeader title={t('nearby.title')} />
+      <Text style={styles.note}>{t('nearby.note')}</Text>
       <View style={styles.radar}>
         {RINGS.map((r, i) => (
           <BreathingRing key={r} r={r} index={i} />
@@ -74,20 +85,20 @@ export function NearbyScreen() {
       </View>
       {permission !== 'granted' ? (
         <View style={styles.empty}>
-          <Text style={styles.emptyTitle}>{permission === 'denied' ? 'Location is off' : 'See who’s around'}</Text>
+          <Text style={styles.emptyTitle}>{permission === 'denied' ? t('nearby.locationOff') : t('nearby.seeAround')}</Text>
           <Text style={styles.emptySub}>
-            {permission === 'denied' ? 'Turn on location for Stokd in Settings to find squads near you.' : 'Allow location to find squads and people near you.'}
+            {permission === 'denied' ? t('nearby.locationOffBody') : t('nearby.allowBody')}
           </Text>
           {permission !== 'denied' && (
             <Pressable accessibilityRole="button" onPress={askPermission} style={styles.allow}>
-              <Text style={styles.allowText}>Allow location</Text>
+              <Text style={styles.allowText}>{t('nearby.allow')}</Text>
             </Pressable>
           )}
         </View>
       ) : people.length === 0 ? (
         <View style={styles.empty}>
-          <Text style={styles.emptyTitle}>{loading ? 'Looking around…' : 'No one nearby yet'}</Text>
-          <Text style={styles.emptySub}>{error ?? 'When people around you turn Nearby on, they show up here.'}</Text>
+          <Text style={styles.emptyTitle}>{loading ? t('nearby.looking') : t('nearby.empty')}</Text>
+          <Text style={styles.emptySub}>{error ?? t('nearby.emptyBody')}</Text>
         </View>
       ) : (
         <View style={styles.list}>
@@ -101,9 +112,7 @@ export function NearbyScreen() {
               <Person avatar={p.avatar} size={38} />
               <View style={{ flex: 1 }}>
                 <Text style={styles.rowTitle}>@{p.handle}</Text>
-                <Text style={styles.rowSub}>
-                  {km(p.meters)} away{p.squad ? ` · ${p.squad.stock} squad, ${p.squad.seatsLeft} seat${p.squad.seatsLeft === 1 ? '' : 's'} left · ${dollars(p.squad.seatPrice)}` : ''}
-                </Text>
+                <Text style={styles.rowSub}>{away(p)}</Text>
               </View>
             </Pressable>
           ))}
@@ -114,8 +123,8 @@ export function NearbyScreen() {
           <Icon name={visible ? 'eye' : 'shield'} size={20} color={colors.goldSoft} strokeWidth={1.9} />
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={styles.visibleTitle}>{visible ? 'People nearby can find you' : 'You’re hidden'}</Text>
-          <Text style={styles.visibleSub}>{visible ? 'Only a rough distance is shown, never your spot.' : 'Turn on to appear in other people’s Nearby.'}</Text>
+          <Text style={styles.visibleTitle}>{visible ? t('nearby.visibleTitle') : t('nearby.hiddenTitle')}</Text>
+          <Text style={styles.visibleSub}>{visible ? t('nearby.visibleBody') : t('nearby.hiddenBody')}</Text>
         </View>
         <Switch value={visible} onValueChange={setVisible} trackColor={{ true: colors.goldSoft, false: 'rgba(255,255,255,0.14)' }} />
       </View>

@@ -9,6 +9,7 @@ import { Person } from '@/features/avatars/Person';
 import { shortAddress, tickerOf } from '@/features/home/format';
 import { dollars, formatShares } from '@/features/home/numbers';
 import { useQuery } from '@/lib/cache';
+import { t as tr, useT } from '@/lib/i18n';
 import { queries } from '@/lib/queries';
 import { colors, fonts, tracking } from '@/theme';
 
@@ -39,8 +40,9 @@ function Shell({ icon, title, body, children, footer, tint }: { icon: IconName; 
 
 /** The squad hit its last seat and bought. */
 export function SquadFilled() {
+  const t = useT();
   const { data } = useSquad();
-  if (!data) return <Shell icon="check" title="Squad filled." body=" " tint="rgba(184,150,80,0.3)" footer={null} />;
+  if (!data) return <Shell icon="check" title={t('squads.result.filledTitle')} body=" " tint="rgba(184,150,80,0.3)" footer={null} />;
   const { squad, members } = data;
   const ticker = tickerOf(squad);
   const bought = members.reduce((sum, m) => sum + BigInt(m.shares ?? '0'), 0n);
@@ -48,29 +50,29 @@ export function SquadFilled() {
     <Shell
       icon="check"
       tint="rgba(184,150,80,0.3)"
-      title="Squad filled."
-      body={`${members.length} of you bought ${squad.stock.name ?? `${ticker}c`} together.`}
+      title={t('squads.result.filledTitle')}
+      body={t('squads.result.filledBody', { n: members.length, name: squad.stock.name ?? `${ticker}c` })}
       footer={
         <>
           <PrimaryButton
-            label="Share the proof"
+            label={t('squads.result.shareProof')}
             layout="center"
             leading={<Icon name="share" size={20} color={colors.ink} strokeWidth={1.9} />}
-            onPress={() => Share.share({ message: `We own ${squad.stock.name ?? ticker}. Bought together on Stokd.` })}
+            onPress={() => Share.share({ message: t('squads.result.shareMessage', { name: squad.stock.name ?? ticker }) })}
           />
           <PrimaryButton
-            label="Make it weekly"
+            label={t('squads.result.makeWeekly')}
             layout="center"
             leading={<Icon name="undo" size={20} color={colors.ink} strokeWidth={1.9} />}
             // TODO(api): turn this squad into a weekly one (see Weekly squad).
-            onPress={() => Alert.alert('Coming soon', 'Weekly squads are on the way.')}
+            onPress={() => Alert.alert(tr('squads.result.comingSoon'), tr('squads.result.weeklySoon'))}
           />
         </>
       }
     >
       <View style={styles.card}>
         <Text style={styles.brand}>stokd</Text>
-        <Text style={styles.proof}>We own {squad.stock.name?.split(' ')[0] ?? ticker}.</Text>
+        <Text style={styles.proof}>{t('squads.result.proof', { name: squad.stock.name?.split(' ')[0] ?? ticker })}</Text>
         <View style={styles.cardFoot}>
           <View style={styles.faces}>
             {members.slice(0, 5).map((m, i) => (
@@ -81,7 +83,7 @@ export function SquadFilled() {
           </View>
           <View style={{ alignItems: 'flex-end' }}>
             <Text style={styles.shares}>{formatShares(bought.toString(), squad.stock.decimals)} {ticker}c</Text>
-            <Text style={styles.cardSub}>{members.length} of {squad.seats}</Text>
+            <Text style={styles.cardSub}>{t('squads.nOfM', { n: members.length, m: squad.seats })}</Text>
           </View>
         </View>
       </View>
@@ -91,8 +93,9 @@ export function SquadFilled() {
 
 /** The timer ran out before the squad filled, so every seat was refunded. */
 export function SquadRefunded() {
+  const t = useT();
   const { data } = useSquad();
-  if (!data) return <Shell icon="undo" title="Refunded." body=" " tint="rgba(150,120,90,0.3)" footer={null} />;
+  if (!data) return <Shell icon="undo" title={t('squads.result.refundedTitle')} body=" " tint="rgba(150,120,90,0.3)" footer={null} />;
   const { squad, members } = data;
   const ticker = tickerOf(squad);
   const mine = members[0];
@@ -100,23 +103,23 @@ export function SquadRefunded() {
     <Shell
       icon="undo"
       tint="rgba(150,120,90,0.3)"
-      title={`Your ${dollars(squad.seatPrice).replace(/\.00$/, '')} is back.`}
-      body={`The ${ticker} squad had ${squad.seatsTaken} of ${squad.seats} seats when the timer ran out. Nothing was bought.`}
+      title={t('squads.result.back', { amount: dollars(squad.seatPrice).replace(/\.00$/, '') })}
+      body={t('squads.result.refundedBody', { ticker, taken: squad.seatsTaken, seats: squad.seats })}
       footer={
         <>
           <PrimaryButton
-            label="Reopen this squad"
+            label={t('squads.result.reopen')}
             layout="center"
             // TODO(api): create a fresh squad with the same settings.
             onPress={() => router.push('/squad/new')}
           />
-          <PrimaryButton label="Browse squads" layout="center" onPress={() => router.replace('/squads')} />
+          <PrimaryButton label={t('squads.result.browse')} layout="center" onPress={() => router.replace('/squads')} />
         </>
       }
     >
       <View style={styles.rows}>
-        <Row label="Refunded" value={`${dollars(squad.seatPrice)} USDC`} />
-        {mine && <Row label="To" value={shortAddress(mine.payer)} last />}
+        <Row label={t('squads.detail.refunded')} value={`${dollars(squad.seatPrice)} USDC`} />
+        {mine && <Row label={t('squads.result.to')} value={shortAddress(mine.payer)} last />}
       </View>
     </Shell>
   );

@@ -3,6 +3,7 @@ import { KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, View } fro
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PrimaryButton } from '@/components/PrimaryButton';
+import { useT } from '@/lib/i18n';
 import { cleanPhrase } from '@/lib/wallet';
 import { colors, fonts, tracking } from '@/theme';
 
@@ -10,6 +11,7 @@ type Props = { active: boolean; onRestore: (phrase: string) => Promise<void> };
 
 /** New phone: the 12 words that bring the wallet back. Only reached after the email code was confirmed. */
 export function RestorePhrase({ active, onRestore }: Props) {
+  const tr = useT();
   const insets = useSafeAreaInsets();
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   const [text, setText] = useState('');
@@ -33,7 +35,7 @@ export function RestorePhrase({ active, onRestore }: Props) {
       await onRestore(text);
       setText('');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Something went wrong. Try again.');
+      setError(e instanceof Error ? e.message : tr('onboarding.somethingWrong'));
     } finally {
       setBusy(false);
     }
@@ -42,8 +44,8 @@ export function RestorePhrase({ active, onRestore }: Props) {
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }} pointerEvents={active ? 'auto' : 'none'}>
       <View style={[styles.root, { paddingTop: insets.top + 90, paddingBottom: insets.bottom + 16 }]}>
-        <Text style={styles.title}>Your recovery phrase</Text>
-        <Text style={styles.sub}>Enter the 12 words you saved when you made your account.</Text>
+        <Text style={styles.title}>{tr('onboarding.restore.title')}</Text>
+        <Text style={styles.sub}>{tr('onboarding.restore.body')}</Text>
         <TextInput
           ref={input}
           value={text}
@@ -53,13 +55,13 @@ export function RestorePhrase({ active, onRestore }: Props) {
           autoCorrect={false}
           spellCheck={false}
           secureTextEntry={false}
-          placeholder="word word word …"
+          placeholder={tr('onboarding.restore.placeholder')}
           placeholderTextColor={colors.mute}
           style={styles.input}
         />
         {error && <Text style={styles.error}>{error}</Text>}
         <View style={{ flex: 1 }} />
-        <PrimaryButton layout="center" label={busy ? 'Restoring…' : 'Restore account'} disabled={!cleanPhrase(text) || busy} loading={busy} onPress={submit} />
+        <PrimaryButton layout="center" label={busy ? tr('onboarding.restore.restoring') : tr('onboarding.restore.button')} disabled={!cleanPhrase(text) || busy} loading={busy} onPress={submit} />
       </View>
     </KeyboardAvoidingView>
   );

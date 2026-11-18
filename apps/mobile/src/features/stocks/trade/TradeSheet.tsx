@@ -15,6 +15,7 @@ import { TickerBadge } from '@/features/home/TickerBadge';
 import { checkRules, nameOf, toInvestNow, useAllowances } from '@/features/sponsor/allowance';
 import { ApiError, fetchAllowanceSwap, fetchConfig, fetchSwapCalls, fetchSwapQuote, fetchWallet, type SwapQuote, type TradeSide } from '@/lib/api';
 import { buyCall, requestCall } from '@/lib/allowanceChain';
+import { t as tr, useT } from '@/lib/i18n';
 import { isUserCancel, sendBaseCalls } from '@/lib/wallet';
 import { colors, fonts, tracking } from '@/theme';
 
@@ -44,6 +45,7 @@ const MIN_BUY_USD = 1;
  * flip the direction, a live quote from the router, then your wallet confirms.
  */
 export function TradeSheet({ visible, side: initialSide, onClose, stock, usdc, held, onTraded, onAddMoney }: Props) {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const [side, setSide] = useState<TradeSide>(initialSide);
   const buy = side === 'buy';
@@ -107,7 +109,7 @@ export function TradeSheet({ visible, side: initialSide, onClose, stock, usdc, h
     }
     setQuoting(true);
     const ctl = new AbortController();
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       fetchSwapQuote(stock.address, side, amountIn.toString(), ctl.signal)
         .then((q) => {
           setQuote(q);
@@ -115,12 +117,12 @@ export function TradeSheet({ visible, side: initialSide, onClose, stock, usdc, h
         })
         .catch((err) => {
           if (ctl.signal.aborted) return;
-          setProblem(err instanceof ApiError ? err.message : 'Couldn’t get a price. Check your connection.');
+          setProblem(err instanceof ApiError ? err.message : tr('stocks.trade.quoteError'));
           setQuoting(false);
         });
     }, 350);
     return () => {
-      clearTimeout(t);
+      clearTimeout(timer);
       ctl.abort();
     };
   }, [visible, phase, usable, short, amountIn, side, stock.address]);
@@ -191,26 +193,26 @@ export function TradeSheet({ visible, side: initialSide, onClose, stock, usdc, h
     } catch (err) {
       setPhase('edit');
       if (isUserCancel(err)) return;
-      setProblem(err instanceof ApiError ? err.message : 'The trade didn’t go through. Nothing was spent.');
+      setProblem(err instanceof ApiError ? err.message : tr('stocks.trade.failed'));
     }
   };
 
   const busy = phase === 'sending' || phase === 'waiting';
   const label = !usable
     ? buy
-      ? 'Enter an amount'
-      : 'Nothing to sell'
+      ? t('stocks.trade.enterAmount')
+      : t('stocks.trade.nothingToSell')
     : short
       ? grant
-        ? `Only ${dollars(grant.balance)} in this allowance`
-        : 'Add money'
+        ? t('stocks.trade.onlyInAllowance', { amount: dollars(grant.balance) })
+        : t('stocks.trade.addMoney')
       : asking
-        ? `Ask ${sponsorName}`
+        ? t('stocks.trade.ask', { name: sponsorName })
         : quoting
-          ? 'Getting price…'
+          ? t('stocks.trade.gettingPrice')
           : grant
-            ? `Buy ${ticker} with ${sponsorName}’s money`
-            : `${buy ? 'Buy' : 'Sell'} ${ticker}`;
+            ? t('stocks.trade.buyWith', { ticker, name: sponsorName })
+            : t(buy ? 'stocks.trade.buyTicker' : 'stocks.trade.sellTicker', { ticker });
   const canSubmit = usable && !busy && (asking ? !short : short ? !grant : !!quote && !quoting);
   const tone = buy ? colors.up : colors.down;
 
@@ -227,18 +229,18 @@ export function TradeSheet({ visible, side: initialSide, onClose, stock, usdc, h
     else setPct(50);
   };
   const payOptions = [
-    { id: 'wallet', label: 'My wallet' },
-    ...received.map((g) => ({ id: g.grantId, label: `${nameOf(g.sponsor)}’s allowance · ${dollars(toInvestNow(g))} left this week` })),
+    { id: 'wallet', label: t('stocks.trade.myWallet') },
+    ...received.map((g) => ({ id: g.grantId, label: t('stocks.trade.allowanceOption', { name: nameOf(g.sponsor), amount: dollars(toInvestNow(g)) }) })),
   ];
   const ruleNote =
     !rule || rule.ok
       ? null
       : rule.reason === 'stock'
-        ? `${ticker} isn’t on ${sponsorName}’s list, so this buy needs their approval.`
+        ? t('stocks.trade.rule.stock', { ticker, name: sponsorName })
         : rule.reason === 'perBuy'
-          ? `Over the ${dollars(grant!.perBuyCap)} per-buy cap, so this buy needs ${sponsorName}’s approval.`
+          ? t('stocks.trade.rule.perBuy', { amount: dollars(grant!.perBuyCap), name: sponsorName })
           : rule.reason === 'weekly'
-            ? `Over the ${dollars(grant!.remainingThisWeek)} left this week, so this buy needs ${sponsorName}’s approval.`
+            ? t('stocks.trade.rule.weekly', { amount: dollars(grant!.remainingThisWeek), name: sponsorName })
             : null;
 
   const usdcPill = (
@@ -264,9 +266,9 @@ export function TradeSheet({ visible, side: initialSide, onClose, stock, usdc, h
         {phase === 'done' && result?.requested && grant ? (
           <View style={styles.done}>
             <CheckBurst color={colors.goldSoft} />
-            <Text style={styles.doneTitle}>Sent to {sponsorName}</Text>
+            <Text style={styles.doneTitle}>{t('stocks.trade.sentTo', { name: sponsorName })}</Text>
             <Text style={styles.doneNote}>
-              {`${dollars(amountIn)} of ${ticker} is waiting for their approval. If they say yes, the ${ticker} lands in your wallet on Base.`}
+              {t('stocks.trade.waitingApproval', { amount: dollars(amountIn), ticker })}
             </Text>
             <Text
               onPress={() => {
@@ -275,37 +277,39 @@ export function TradeSheet({ visible, side: initialSide, onClose, stock, usdc, h
               }}
               style={styles.link}
             >
-              View the grant
+              {t('stocks.trade.viewGrant')}
             </Text>
             <Pressable accessibilityRole="button" onPress={onClose} style={({ pressed }) => [styles.cta, pressed && { opacity: 0.85 }]}>
-              <Text style={styles.ctaText}>Done</Text>
+              <Text style={styles.ctaText}>{t('stocks.trade.done')}</Text>
             </Pressable>
           </View>
         ) : phase === 'done' && result ? (
           <View style={styles.done}>
             <CheckBurst color={tone} />
             <Text style={styles.doneTitle}>
-              {result.settled ? (buy ? 'Bought' : 'Sold') : buy ? 'Buying' : 'Selling'} {buy ? `${tokenAmount(result.amountOut)} ${ticker}` : ticker}
+              {buy
+                ? t(result.settled ? 'stocks.trade.bought' : 'stocks.trade.buying', { amount: tokenAmount(result.amountOut), ticker })
+                : t(result.settled ? 'stocks.trade.sold' : 'stocks.trade.selling', { ticker })}
             </Text>
             <Text style={styles.doneNote}>
               {result.settled
                 ? buy
-                  ? 'It’s in your wallet on Base.'
-                  : `You received about ${usd(result.amountOut)} in USDC.`
-                : 'Submitted on Base. It can take a minute to show up in your wallet.'}
+                  ? t('stocks.trade.inWallet')
+                  : t('stocks.trade.received', { amount: usd(result.amountOut) })
+                : t('stocks.trade.submitted')}
             </Text>
             <Text onPress={() => WebBrowser.openBrowserAsync(`https://basescan.org/token/${stock.address}`)} style={styles.link}>
-              View token on Basescan
+              {t('stocks.trade.basescan')}
             </Text>
             <Pressable accessibilityRole="button" onPress={onClose} style={({ pressed }) => [styles.cta, pressed && { opacity: 0.85 }]}>
-              <Text style={styles.ctaText}>Done</Text>
+              <Text style={styles.ctaText}>{t('stocks.trade.done')}</Text>
             </Pressable>
           </View>
         ) : (
           <>
             <View style={styles.head}>
-              <GlassIconButton icon="close" size={42} accessibilityLabel="Close" onPress={busy ? () => {} : onClose} />
-              <Text style={styles.title}>{buy ? 'Buy' : 'Sell'}</Text>
+              <GlassIconButton icon="close" size={42} accessibilityLabel={t('stocks.trade.close')} onPress={busy ? () => {} : onClose} />
+              <Text style={styles.title}>{buy ? t('stocks.trade.buy') : t('stocks.trade.sell')}</Text>
               <View style={{ width: 42 }} />
             </View>
 
@@ -317,11 +321,11 @@ export function TradeSheet({ visible, side: initialSide, onClose, stock, usdc, h
                   <View style={styles.cardChips}>
                     {buy ? (
                       <>
-                        <Chip label="Half" onPress={setHalf} />
-                        <Chip label="Max" onPress={setMax} />
+                        <Chip label={t('stocks.trade.half')} onPress={setHalf} />
+                        <Chip label={t('stocks.trade.max')} onPress={setMax} />
                       </>
                     ) : (
-                      SELL_CHIPS.map((c) => <Chip key={c} label={c === 100 ? 'Max' : `${c}%`} on={pct === c} onPress={() => { Haptics.selectionAsync(); setPct(c); }} />)
+                      SELL_CHIPS.map((c) => <Chip key={c} label={c === 100 ? t('stocks.trade.max') : `${c}%`} on={pct === c} onPress={() => { Haptics.selectionAsync(); setPct(c); }} />)
                     )}
                   </View>
                 </View>
@@ -330,8 +334,10 @@ export function TradeSheet({ visible, side: initialSide, onClose, stock, usdc, h
                 </Text>
                 <Text style={[styles.balance, short && { color: colors.down }]}>
                   {grant
-                    ? `Allowance: ${dollars(grant.balance)} · ${dollars(toInvestNow(grant))} left this week`
-                    : `Balance: ${buy ? `${usd(fromUnits(usdc, USDC_DECIMALS))} USDC` : `${tokenAmount(fromUnits(held, stock.decimals))} ${ticker}`}`}
+                    ? t('stocks.trade.allowance', { balance: dollars(grant.balance), left: dollars(toInvestNow(grant)) })
+                    : t('stocks.trade.balance', {
+                        amount: buy ? `${usd(fromUnits(usdc, USDC_DECIMALS))} USDC` : `${tokenAmount(fromUnits(held, stock.decimals))} ${ticker}`,
+                      })}
                 </Text>
               </View>
 
@@ -344,17 +350,22 @@ export function TradeSheet({ visible, side: initialSide, onClose, stock, usdc, h
                 <Text style={[styles.big, out == null && { color: colors.dim }]} numberOfLines={1} adjustsFontSizeToFit>
                   {out == null ? '0' : buy ? tokenAmount(out) : usd(out)}
                 </Text>
-                <Text style={styles.balance}>Balance: {buy ? `${tokenAmount(fromUnits(held, stock.decimals))} ${ticker}` : `${usd(fromUnits(usdc, USDC_DECIMALS))} USDC`}</Text>
+                <Text style={styles.balance}>
+                  {t('stocks.trade.balance', {
+                    amount: buy ? `${tokenAmount(fromUnits(held, stock.decimals))} ${ticker}` : `${usd(fromUnits(usdc, USDC_DECIMALS))} USDC`,
+                  })}
+                </Text>
               </View>
 
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={buy ? 'Switch to sell' : 'Switch to buy'}
+                accessibilityLabel={buy ? t('stocks.trade.switchToSell') : t('stocks.trade.switchToBuy')}
                 disabled={busy || (buy && held === 0n)}
                 onPress={flip}
-                style={({ pressed }) => [styles.flip, (buy && held === 0n) && { opacity: 0.45 }, pressed && { transform: [{ scale: 0.94 }] }]}
+                // Solid at all times, so the cards never show through it; off just goes quiet.
+                style={({ pressed }) => [styles.flip, buy && held === 0n && styles.flipOff, pressed && { transform: [{ scale: 0.94 }] }]}
               >
-                <Icon name="swap" size={20} color={colors.ink} strokeWidth={2.3} />
+                <Icon name="swap" size={20} color={buy && held === 0n ? colors.mute : colors.ink} strokeWidth={2.3} />
               </Pressable>
 
               <Pressable
@@ -374,7 +385,7 @@ export function TradeSheet({ visible, side: initialSide, onClose, stock, usdc, h
                 {busy ? (
                   <View style={styles.busy}>
                     <ActivityIndicator color={colors.ink} />
-                    <Text style={styles.ctaText}>{phase === 'sending' ? (asking ? 'Sending…' : 'Confirming…') : 'Finishing on Base…'}</Text>
+                    <Text style={styles.ctaText}>{phase === 'sending' ? (asking ? t('stocks.trade.sending') : t('stocks.trade.confirming')) : t('stocks.trade.finishing')}</Text>
                   </View>
                 ) : (
                   <Text style={styles.ctaText}>{label}</Text>
@@ -384,10 +395,10 @@ export function TradeSheet({ visible, side: initialSide, onClose, stock, usdc, h
               <View style={styles.details}>
                 {quote ? (
                   <>
-                    <Detail k="Rate" v={rate ? `1 ${ticker} = ${usd(rate)}` : '—'} />
-                    <Detail k="Price impact" v={quote.priceImpactPct == null ? '—' : `${Math.abs(quote.priceImpactPct).toFixed(2)}%`} warn={quote.priceImpactPct != null && Math.abs(quote.priceImpactPct) > 2} />
-                    <Detail k="Max slippage" v={`${(quote.slippageBps / 100).toFixed(1)}%`} />
-                    <Detail k="Route" v={quote.venues.map(venueName).join(' + ') || 'Base'} last={!ruleNote} />
+                    <Detail k={t('stocks.trade.rate')} v={rate ? `1 ${ticker} = ${usd(rate)}` : '—'} />
+                    <Detail k={t('stocks.trade.priceImpact')} v={quote.priceImpactPct == null ? '—' : `${Math.abs(quote.priceImpactPct).toFixed(2)}%`} warn={quote.priceImpactPct != null && Math.abs(quote.priceImpactPct) > 2} />
+                    <Detail k={t('stocks.trade.maxSlippage')} v={`${(quote.slippageBps / 100).toFixed(1)}%`} />
+                    <Detail k={t('stocks.trade.route')} v={quote.venues.map(venueName).join(' + ') || 'Base'} last={!ruleNote} />
                     {ruleNote && <Text style={styles.hint}>{ruleNote}</Text>}
                   </>
                 ) : (
@@ -395,14 +406,14 @@ export function TradeSheet({ visible, side: initialSide, onClose, stock, usdc, h
                     {problem ??
                       (short
                         ? grant
-                          ? `${sponsorName} set aside ${dollars(grant.balance)}. Ask them to top it up for more.`
-                          : `You need ${usd(inValue - fromUnits(usdc, USDC_DECIMALS))} more USDC on Base.`
+                          ? t('stocks.trade.topUp', { name: sponsorName, amount: dollars(grant.balance) })
+                          : t('stocks.trade.needMore', { amount: usd(inValue - fromUnits(usdc, USDC_DECIMALS)) })
                         : ruleNote ??
                           (grant
-                            ? `${sponsorName}’s USDC buys ${ticker} on Base; the ${ticker} is yours · minimum $${MIN_BUY_USD}`
+                            ? t('stocks.trade.grantNote', { name: sponsorName, ticker, min: `$${MIN_BUY_USD}` })
                             : buy
-                              ? `Swaps USDC for ${ticker} on Base · minimum $${MIN_BUY_USD}`
-                              : `Swaps your ${ticker} back to USDC on Base`))}
+                              ? t('stocks.trade.buyNote', { ticker, min: `$${MIN_BUY_USD}` })
+                              : t('stocks.trade.sellNote', { ticker })))}
                   </Text>
                 )}
               </View>
@@ -410,7 +421,7 @@ export function TradeSheet({ visible, side: initialSide, onClose, stock, usdc, h
               {buy && received.length > 0 && (
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Pay with"
+                  accessibilityLabel={t('stocks.trade.payWith')}
                   disabled={busy}
                   onPress={() => {
                     Haptics.selectionAsync();
@@ -418,9 +429,9 @@ export function TradeSheet({ visible, side: initialSide, onClose, stock, usdc, h
                   }}
                   style={({ pressed }) => [styles.payWith, pressed && { opacity: 0.75 }]}
                 >
-                  <Text style={styles.payKey}>Pay with</Text>
+                  <Text style={styles.payKey}>{t('stocks.trade.payWith')}</Text>
                   <Text style={styles.payVal} numberOfLines={1}>
-                    {grant ? `${sponsorName}’s allowance · ${dollars(toInvestNow(grant))} left this week` : 'My wallet'}
+                    {grant ? t('stocks.trade.allowanceOption', { name: sponsorName, amount: dollars(toInvestNow(grant)) }) : t('stocks.trade.myWallet')}
                   </Text>
                   <Icon name="chevronDown" size={16} color={colors.mute} strokeWidth={2.2} />
                 </Pressable>
@@ -430,7 +441,7 @@ export function TradeSheet({ visible, side: initialSide, onClose, stock, usdc, h
                 <View style={styles.pad}>
                   {['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'del'].map((k) => (
                     <View key={k} style={styles.keyCell}>
-                      <Liquid variant="ghost" haptic="none" squash={0.8} accessibilityLabel={k === 'del' ? 'Delete' : k} onPress={() => press(k)} style={styles.key}>
+                      <Liquid variant="ghost" haptic="none" squash={0.8} accessibilityLabel={k === 'del' ? t('stocks.trade.delete') : k} onPress={() => press(k)} style={styles.key}>
                         {k === 'del' ? <Icon name="backspace" size={22} color={colors.fg} strokeWidth={1.8} /> : <Text style={styles.keyText}>{k}</Text>}
                       </Liquid>
                     </View>
@@ -438,7 +449,7 @@ export function TradeSheet({ visible, side: initialSide, onClose, stock, usdc, h
                 </View>
               )}
 
-              <Text style={styles.fine}>Tokenized stock on Base. Not investment advice. Prices can move before the trade lands.</Text>
+              <Text style={styles.fine}>{t('stocks.trade.fine')}</Text>
             </ScrollView>
           </>
         )}
@@ -446,7 +457,7 @@ export function TradeSheet({ visible, side: initialSide, onClose, stock, usdc, h
 
       <OptionSheet
         visible={payOpen}
-        title="Pay with"
+        title={t('stocks.trade.payWith')}
         options={payOptions}
         selected={grant ? grant.grantId : 'wallet'}
         onSelect={(id) => {
@@ -523,7 +534,9 @@ const styles = StyleSheet.create({
   balance: { marginTop: 2, textAlign: 'center', fontFamily: fonts.medium, fontSize: 13, color: colors.mute, fontVariant: ['tabular-nums'] },
 
   // Sits on the seam between the two cards.
-  flip: { position: 'absolute', top: 18 + 150 - 24 + 4, alignSelf: 'center', width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.goldSoft, boxShadow: '0 6px 18px rgba(0,0,0,0.45)' },
+  // A ring in the page colour cuts the button cleanly out of the two cards it sits between.
+  flip: { position: 'absolute', top: 18 + 150 - 24 + 4 - 5, alignSelf: 'center', width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.goldSoft, borderWidth: 5, borderColor: colors.bg },
+  flipOff: { backgroundColor: '#2A2826' },
 
   cta: { marginTop: 14, height: 54, borderRadius: 27, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.pill },
   ctaText: { fontFamily: fonts.bold, fontSize: 16, letterSpacing: tracking(-0.5, 16), color: colors.ink },

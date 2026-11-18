@@ -1,14 +1,16 @@
 import { NotifyMe } from '@/features/money/NotifyMe';
+import { useT } from '@/lib/i18n';
 
 export default function Card() {
+  const t = useT();
   return (
     <NotifyMe
-      title="Debit card"
+      title={t('money.card.title')}
       icon="card"
       from="#FF9A4D"
       to="#D4561A"
-      headline="Top up with a card"
-      body="Card top-ups in your local currency aren’t switched on in this build yet."
+      headline={t('money.card.headline')}
+      body={t('money.card.body')}
       storageKey="stokd.notify.card"
     />
   );

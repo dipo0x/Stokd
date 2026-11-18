@@ -1,6 +1,7 @@
 import { decodeEventLog, encodeFunctionData, erc20Abi, parseAbi, type Hex } from 'viem';
 
 import type { AppConfig } from './api';
+import { t } from './i18n';
 import { squadClient, type Call } from './squadChain';
 
 /** The Allowance contract: one person's USDC held for another to invest, under rules. Signatures from docs/sponsored-squads.md. */
@@ -22,14 +23,14 @@ export const allowanceAbi = parseAbi([
 type Addr = `0x${string}`;
 
 function contract(cfg: AppConfig): Addr {
-  if (!cfg.allowance) throw new Error('Funding someone isn’t switched on yet.');
+  if (!cfg.allowance) throw new Error(t('errors.allowanceOff'));
   return cfg.allowance as Addr;
 }
 
 /** Approve USDC for the contract only when its allowance is short of `amount`. */
 async function approveIfShort(cfg: AppConfig, owner: string, amount: bigint): Promise<Call[]> {
   if (amount === 0n) return [];
-  if (!cfg.usdc) throw new Error('USDC isn’t set up on the server yet.');
+  if (!cfg.usdc) throw new Error(t('errors.usdcMissing'));
   const to = contract(cfg);
   const allowance = await squadClient(cfg).readContract({
     address: cfg.usdc as Addr,

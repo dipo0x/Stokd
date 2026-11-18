@@ -308,21 +308,68 @@ export function Closing() {
   );
 }
 
+/** Where Stokd lives elsewhere. Empty until the accounts exist; icons appear as soon as a link is added. */
+const SOCIALS: { label: string; href: string; d: string }[] = [];
+
+/** Echo layers of the giant wordmark: faint at the back, sage at the front. Each layer is one solid colour. */
+const ECHO = ['#ece9e0', '#e4e1d6', '#dbd8cc', '#d1cfc1', '#c3c6b4', '#b0b8a2', '#9aa78c', '#839276', '#6b7a5f'];
+
 export function Footer({ d }: { d: LandingData }) {
   return (
     <footer className="o-foot">
+      <div className="o-foot-rule" />
       <div className="o-foot-row">
-        <span className="o-brand"><Mark />Stokd</span>
         <nav>
           <Link href="/stocks">Stocks</Link>
           <Link href="/squads">Squads</Link>
           <Link href="/agents">Agents</Link>
+          <a href="#faq">Questions</a>
         </nav>
+        {SOCIALS.length > 0 && (
+          <div className="o-socials">
+            {SOCIALS.map((s) => (
+              <a key={s.label} href={s.href} aria-label={s.label} target="_blank" rel="noreferrer">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d={s.d} /></svg>
+              </a>
+            ))}
+          </div>
+        )}
       </div>
+      <p className="o-copy">© {new Date().getFullYear()} Stokd. All rights reserved.</p>
       <p>
         Tokenized stocks track a company’s price. They give no ownership or voting rights. Nothing here is investment advice.
         {d.chain.testnet ? ' Squads are running on a test network while Stokd is in testing.' : ''}
       </p>
+      <Wordmark />
     </footer>
+  );
+}
+
+/** The oversized STOKD across the bottom of the page, drawn as stacked outlines and cut off by the page edge. */
+export function Wordmark() {
+  return (
+    <div className="o-mark" aria-hidden>
+      <svg viewBox="0 0 1200 250" preserveAspectRatio="xMidYMax meet">
+        {ECHO.map((stroke, i) => {
+          const k = ECHO.length - 1 - i;
+          return (
+            <text
+              key={stroke}
+              x={600 - k * 3.5}
+              y={318 - k * 6.5}
+              textAnchor="middle"
+              textLength={1150}
+              lengthAdjust="spacingAndGlyphs"
+              fill="none"
+              stroke={stroke}
+              strokeWidth={1.4}
+              className="o-mark-text"
+            >
+              STOKD
+            </text>
+          );
+        })}
+      </svg>
+    </div>
   );
 }

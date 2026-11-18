@@ -17,12 +17,14 @@ import { requestAccountDeletion } from '@/lib/api';
 import { useQuery } from '@/lib/cache';
 import { countryByCode, flagOf } from '@/lib/countries';
 import { CURRENCIES, localMoneyUnits, setCurrency, useCurrency } from '@/lib/currency';
+import { isChosen, LOCALES, needsRelaunch, setLocale, t as tr, useLocale, useT } from '@/lib/i18n';
 import { setViewNetwork, useCash } from '@/lib/network';
 import { queries } from '@/lib/queries';
 import { signOut } from '@/lib/wallet';
 import { colors, fonts, tracking, vivid } from '@/theme';
 
 import { CurrencyPicker } from './CurrencyPicker';
+import { LanguagePicker } from './LanguagePicker';
 import { RecoveryPhrase } from './RecoveryPhrase';
 
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
@@ -108,6 +110,10 @@ function Row({
 const TRACK = { true: tint.green, false: 'rgba(255,255,255,0.14)' };
 
 export function SettingsScreen() {
+  const t = useT();
+  const locale = useLocale();
+  const activeLanguage = LOCALES.find((l) => l.code === locale);
+  const [languageOpen, setLanguageOpen] = useState(false);
   const insets = useSafeAreaInsets();
   const user = useQuery(queries.me()).data ?? null;
   const { network, cash } = useCash();
@@ -148,12 +154,12 @@ export function SettingsScreen() {
 
   const leave = () =>
     Alert.alert(
-      'Sign out?',
-      'Your wallet is removed from this phone. To sign back in you need your email and your 12-word recovery phrase. If you haven’t saved it, back it up first.',
+      tr('settings.signOut.title'),
+      tr('settings.signOut.body'),
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: tr('settings.cancel'), style: 'cancel' },
         {
-          text: 'Sign out',
+          text: tr('settings.signOut'),
           style: 'destructive',
           onPress: async () => {
             await signOut();
@@ -166,18 +172,18 @@ export function SettingsScreen() {
 
   const confirmDelete = () =>
     Alert.alert(
-      'Delete your account?',
-      'We’ll email you to confirm. Nothing is deleted until you reply, and your wallet and anything in it stay yours.',
+      tr('settings.delete.title'),
+      tr('settings.delete.body'),
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: tr('settings.cancel'), style: 'cancel' },
         {
-          text: 'Email me',
+          text: tr('settings.delete.emailMe'),
           onPress: async () => {
             try {
               const res = await requestAccountDeletion();
-              Alert.alert('Check your email', `We sent a note to ${res.to}. Your account is untouched.`);
+              Alert.alert(tr('settings.delete.sentTitle'), tr('settings.delete.sentBody', { to: res.to }));
             } catch (err) {
-              Alert.alert('Couldn’t send it', err instanceof Error ? err.message : 'Check your connection and try again.');
+              Alert.alert(tr('settings.delete.failTitle'), err instanceof Error ? err.message : tr('settings.tryAgain'));
             }
           },
         },
@@ -191,8 +197,8 @@ export function SettingsScreen() {
 
   const walletLine =
     cashUnits === null
-      ? 'Loading balance…'
-      : [`${dollars(cashUnits)} cash`, stockUnits !== null ? `${dollars(stockUnits)} in stocks` : null].filter(Boolean).join('  ·  ');
+      ? t('settings.loadingBalance')
+      : [t('settings.cash', { amount: dollars(cashUnits) }), stockUnits !== null ? t('settings.inStocks', { amount: dollars(stockUnits) }) : null].filter(Boolean).join('  ·  ');
 
   const country = user?.country ? [flagOf(user.country), countryByCode(user.country)?.name].filter(Boolean).join(' ') : '';
 
@@ -201,9 +207,9 @@ export function SettingsScreen() {
       <View style={styles.grabber} />
       <View style={styles.header}>
         <View style={styles.headerSide} />
-        <Text style={styles.title}>Settings</Text>
+        <Text style={styles.title}>{t('settings.title')}</Text>
         <View style={[styles.headerSide, { alignItems: 'flex-end' }]}>
-          <GlassPill label="Done" onPress={() => router.back()} />
+          <GlassPill label={t('settings.done')} onPress={() => router.back()} />
         </View>
       </View>
 
@@ -213,91 +219,99 @@ export function SettingsScreen() {
             <Icon name="faceId" size={28} color={vivid.violet} strokeWidth={1.9} />
           </View>
           <View style={styles.walletText}>
-            <Text style={styles.walletLabel}>ACTIVE WALLET</Text>
+            <Text style={styles.walletLabel}>{t('settings.activeWallet')}</Text>
             <Text style={styles.walletAddress}>{user ? short(user.address) : '…'}</Text>
             <Text style={styles.walletNote} numberOfLines={1}>
               {walletLine}
             </Text>
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Copy address" onPress={copy} hitSlop={12} style={({ pressed }) => pressed && { opacity: 0.6 }}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('settings.copyAddress')} onPress={copy} hitSlop={12} style={({ pressed }) => pressed && { opacity: 0.6 }}>
             <Icon name={copied ? 'check' : 'copy'} size={22} color={copied ? colors.up : colors.subtle} strokeWidth={1.9} />
           </Pressable>
         </View>
 
-        <Group title="FUNDS">
+        <Group title={t('settings.group.funds')}>
           <Row
             icon="dollar"
             color={tint.green}
-            title="USDC balance"
-            note="Add money by bank, card or USDC"
+            title={t('settings.usdc')}
+            note={t('settings.usdc.note')}
             value={cashUnits !== null ? `${dollars(cashUnits)}${currency !== 'USD' ? ` · ${localMoneyUnits(cashUnits)}` : ''}` : undefined}
             onPress={() => router.push('/add-money')}
           />
-          <Row icon="gift" color={tint.purple} title="Fund someone" note="Set USDC aside for a person to invest, with your rules" onPress={() => router.push('/sponsor/new')} />
-          <Row icon="arrowUp" color={tint.orange} title="Withdraw" note="Opens once cash-out is connected" value="Soon" last />
+          <Row icon="gift" color={tint.purple} title={t('settings.fund')} note={t('settings.fund.note')} onPress={() => router.push('/sponsor/new')} />
+          <Row icon="arrowUp" color={tint.orange} title={t('settings.withdraw')} note={t('settings.withdraw.note')} value={t('settings.soon')} last />
         </Group>
 
-        <Group title="IDENTITY">
+        <Group title={t('settings.group.identity')}>
           <Row
             icon="at"
             color={tint.purple}
-            title={user?.handle ? `@${user.handle}` : 'Your handle'}
-            note={[country, 'View your public portfolio'].filter(Boolean).join('  ·  ')}
+            title={user?.handle ? `@${user.handle}` : t('settings.handle')}
+            note={[country, t('settings.handle.note')].filter(Boolean).join('  ·  ')}
             onPress={user?.handle ? () => router.push({ pathname: '/u/[handle]', params: { handle: user.handle! } }) : undefined}
             last
           />
         </Group>
 
-        <Group title="PREFERENCES">
+        <Group title={t('settings.group.preferences')}>
+          <Row
+            icon="languages"
+            color={tint.blue}
+            title={t('settings.language')}
+            note={needsRelaunch() ? t('settings.language.restart') : t('settings.language.note')}
+            value={activeLanguage?.label}
+            onPress={() => setLanguageOpen(true)}
+          />
           <Row
             icon="coins"
             color={tint.green}
-            title="Currency"
-            note="Balances and profit"
+            title={t('settings.currency')}
+            note={t('settings.currency.note')}
             value={`${flagOf(activeCurrency?.country)} ${currency}`}
             onPress={() => setCurrencyOpen(true)}
           />
           <Row
             icon="users"
             color={tint.purple}
-            title="Squad alerts"
-            note="When a squad is one seat from filling"
+            title={t('settings.squadAlerts')}
+            note={t('settings.squadAlerts.note')}
             right={<Switch value={prefs.squadAlerts} onValueChange={(v) => setPref('squadAlerts', v)} trackColor={TRACK} />}
           />
           <Row
             icon="bell"
             color={tint.green}
-            title="Boost alerts"
-            note="When your bonus unlocks"
+            title={t('settings.boostAlerts')}
+            note={t('settings.boostAlerts.note')}
             right={<Switch value={prefs.boostAlerts} onValueChange={(v) => setPref('boostAlerts', v)} trackColor={TRACK} />}
           />
           <Row
             icon="globe"
             color={tint.purple}
-            title="Network"
-            note={network === 'testnet' ? 'Test money, no real value' : 'Real money on Base'}
+            title={t('settings.network')}
+            note={network === 'testnet' ? t('settings.network.test') : t('settings.network.real')}
             value={network === 'testnet' ? 'Base Sepolia' : 'Base'}
             onPress={() => setNetworkOpen(true)}
             last
           />
         </Group>
 
-        <Group title="SECURITY">
-          <Row icon="key" color={tint.indigo} title="Recovery phrase" note="The 12 words that restore your wallet on a new phone" onPress={() => setShowPhrase(true)} />
-          <Row icon="shield" color={tint.orange} title="No custody" note="Stokd never holds your money or your stock" last />
+        <Group title={t('settings.group.security')}>
+          <Row icon="key" color={tint.indigo} title={t('settings.phrase')} note={t('settings.phrase.note')} onPress={() => setShowPhrase(true)} />
+          <Row icon="shield" color={tint.orange} title={t('settings.custody')} note={t('settings.custody.note')} last />
         </Group>
 
         <Pressable accessibilityRole="button" onPress={leave} style={({ pressed }) => [styles.signOut, pressed && { opacity: 0.8 }]}>
-          <Text style={styles.signOutText}>Sign out</Text>
+          <Text style={styles.signOutText}>{t('settings.signOut')}</Text>
         </Pressable>
         <Text accessibilityRole="button" onPress={confirmDelete} style={styles.delete}>
-          Delete account
+          {t('settings.delete')}
         </Text>
 
         <View style={styles.footer}>
           <LogoMark size={36} />
           <Text style={styles.version}>Stokd {version ? `v${version}` : ''}</Text>
-          <Text style={styles.tagline}>Real stocks, on Base.</Text>
+          <Text style={styles.tagline}>{t('settings.tagline')}</Text>
         </View>
       </ScrollView>
 
@@ -305,14 +319,26 @@ export function SettingsScreen() {
 
       <OptionSheet
         visible={networkOpen}
-        title="Network"
+        title={t('settings.network')}
         options={[
-          { id: 'mainnet', label: 'Base · real money' },
-          { id: 'testnet', label: 'Base Sepolia · test money' },
+          { id: 'mainnet', label: t('settings.network.optReal') },
+          { id: 'testnet', label: t('settings.network.optTest') },
         ]}
         selected={network}
         onSelect={(id) => setViewNetwork(id === 'testnet' ? 'testnet' : 'mainnet')}
         onClose={() => setNetworkOpen(false)}
+      />
+
+      <LanguagePicker
+        visible={languageOpen}
+        selected={locale}
+        followingPhone={!isChosen()}
+        onClose={() => setLanguageOpen(false)}
+        onSelect={(code) => {
+          Haptics.selectionAsync();
+          setLocale(code);
+          setLanguageOpen(false);
+        }}
       />
 
       <CurrencyPicker

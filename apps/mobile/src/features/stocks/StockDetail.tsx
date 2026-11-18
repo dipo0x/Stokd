@@ -18,6 +18,7 @@ import { paletteFor, TickerBadge } from '@/features/home/TickerBadge';
 import { loadWatchlist, saveWatchlist } from '@/features/home/watchlist';
 import { fetchAlerts, type ChartRange, type PriceAlert } from '@/lib/api';
 import { useQuery } from '@/lib/cache';
+import { useT, type Key } from '@/lib/i18n';
 import { queries } from '@/lib/queries';
 import { colors, fonts, tracking } from '@/theme';
 
@@ -46,19 +47,19 @@ import { QuarterBars } from './detail/QuarterBars';
 import { TradeBar, TRADE_BAR_HEIGHT } from './trade/TradeBar';
 
 type Range = ChartRange | 'LIVE';
-const RANGES: { id: Range; label: string; caption: string }[] = [
-  { id: 'LIVE', label: 'Live', caption: 'live on Base' },
-  { id: '1D', label: '1D', caption: 'past day' },
-  { id: '1W', label: '1W', caption: 'past week' },
-  { id: '1M', label: '1M', caption: 'past month' },
-  { id: 'ALL', label: 'All', caption: 'since listing' },
+const RANGES: { id: Range; label: Key; caption: Key }[] = [
+  { id: 'LIVE', label: 'stocks.range.live', caption: 'stocks.range.liveCaption' },
+  { id: '1D', label: 'stocks.range.1D', caption: 'stocks.range.pastDay' },
+  { id: '1W', label: 'stocks.range.1W', caption: 'stocks.range.pastWeek' },
+  { id: '1M', label: 'stocks.range.1M', caption: 'stocks.range.pastMonth' },
+  { id: 'ALL', label: 'stocks.range.all', caption: 'stocks.range.sinceListing' },
 ];
 
 type Metric = 'revenue' | 'netIncome' | 'eps';
-const METRICS: { id: Metric; label: string }[] = [
-  { id: 'revenue', label: 'Revenue' },
-  { id: 'netIncome', label: 'Net income' },
-  { id: 'eps', label: 'EPS' },
+const METRICS: { id: Metric; label: Key }[] = [
+  { id: 'revenue', label: 'stocks.stats.revenue' },
+  { id: 'netIncome', label: 'stocks.stats.netIncome' },
+  { id: 'eps', label: 'stocks.stats.eps' },
 ];
 
 const tone = (v: number | null | undefined) => (v == null ? colors.mute : v >= 0 ? colors.up : colors.down);
@@ -116,6 +117,7 @@ function Chips<T extends string>({ items, value, onChange }: { items: { id: T; l
 }
 
 export function StockDetail() {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { address } = useLocalSearchParams<{ address: string }>();
@@ -155,8 +157,8 @@ export function StockDetail() {
   const loadAlerts = () => fetchAlerts(addr).then(setAlerts).catch(() => {});
   useEffect(() => {
     loadAlerts();
-    const t = setInterval(loadAlerts, 30_000);
-    return () => clearInterval(t);
+    const timer = setInterval(loadAlerts, 30_000);
+    return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [addr]);
   const waiting = alerts.filter((a) => !a.triggeredAt).length;
@@ -214,16 +216,16 @@ export function StockDetail() {
 
   const header = (
     <ScreenHeader
-      title={detail ? tickerOfStock(detail.stock) : 'Stock'}
+      title={detail ? tickerOfStock(detail.stock) : t('stocks.detail.fallbackTitle')}
       right={
         detail && (
           <View style={styles.headerActions}>
             {detail.quote?.hasFeed && (
-              <GlassIconButton icon="bell" accessibilityLabel="Price alerts" onPress={() => setAlertSheet(true)} color={waiting ? '#FFC857' : colors.fg} />
+              <GlassIconButton icon="bell" accessibilityLabel={t('stocks.detail.priceAlerts')} onPress={() => setAlertSheet(true)} color={waiting ? '#FFC857' : colors.fg} />
             )}
             <GlassIconButton
               icon="star"
-              accessibilityLabel={watched ? 'Remove from watchlist' : 'Add to watchlist'}
+              accessibilityLabel={watched ? t('stocks.detail.unwatch') : t('stocks.detail.watch')}
               onPress={toggleWatch}
               color={watched ? '#FFC857' : colors.fg}
               filled={watched}
@@ -238,10 +240,10 @@ export function StockDetail() {
     return (
       <View style={styles.root}>
         {header}
-        <Text style={styles.center}>{error ? 'Couldn’t load this stock.' : 'Gathering prices, filings and news…'}</Text>
+        <Text style={styles.center}>{error ? t('stocks.detail.loadError') : t('stocks.detail.loading')}</Text>
         {error && (
           <Text accessibilityRole="button" onPress={load} style={styles.retry}>
-            Try again
+            {t('stocks.tryAgain')}
           </Text>
         )}
       </View>
@@ -256,7 +258,7 @@ export function StockDetail() {
   const active = scrub != null && points ? points[scrub] : null;
   const shownPrice = active?.v ?? (liveOk ? live.price : null) ?? quote?.nav ?? null;
 
-  const rangeItems = RANGES.filter((r) => r.id !== 'LIVE' || tradable).map((r) => ({ id: r.id, label: r.label, live: r.id === 'LIVE' }));
+  const rangeItems = RANGES.filter((r) => r.id !== 'LIVE' || tradable).map((r) => ({ id: r.id, label: t(r.label), live: r.id === 'LIVE' }));
   const pickRange = (r: Range) => {
     pickedRange.current = true;
     setScrub(null);
@@ -265,7 +267,7 @@ export function StockDetail() {
   const rangeSummary = chart?.summary ?? null;
   const move = active && points ? active.v - points[0]!.v : rangeSummary?.change ?? null;
   const movePct = active && points ? ((active.v - points[0]!.v) / points[0]!.v) * 100 : rangeSummary?.changePct ?? null;
-  const caption = range === 'LIVE' && !liveOk ? 'past day' : RANGES.find((r) => r.id === range)!.caption;
+  const caption = t(range === 'LIVE' && !liveOk ? 'stocks.range.pastDay' : RANGES.find((r) => r.id === range)!.caption);
 
   const metricData = (f?.quarters ?? []).map((q) => ({ end: q.end, value: q[metric] }));
   const metricFormat = metric === 'eps' ? (v: number) => `$${v.toFixed(2)}` : (v: number) => bigUsd(v).replace(/\.\d+(?=[TBMK])/, '');
@@ -319,11 +321,15 @@ export function StockDetail() {
               <Text style={styles.moveCaption}>{active ? marketTime(active.t) : caption}</Text>
             </View>
           ) : (
-            <Text style={styles.moveCaption}>No live price for this stock yet. Coinbase hasn’t published a NAV feed for it.</Text>
+            <Text style={styles.moveCaption}>{t('stocks.detail.noFeed')}</Text>
           )}
           {quote?.updatedAt && !active && (
             <Text style={styles.asOf}>
-              {liveOk ? 'Live price from the Base pool, updating every few seconds. ' : ''}NAV as of {marketTime(Date.parse(quote.updatedAt) / 1000)} ET · {market.open ? 'US market open' : 'US market closed'}
+              {liveOk ? `${t('stocks.detail.livePool')} ` : ''}
+              {t('stocks.detail.navAsOf', {
+                time: marketTime(Date.parse(quote.updatedAt) / 1000),
+                market: market.open ? t('stocks.detail.marketOpen') : t('stocks.detail.marketClosed'),
+              })}
             </Text>
           )}
         </View>
@@ -343,7 +349,7 @@ export function StockDetail() {
               />
             ) : (
               <View style={[styles.chartEmpty, { width }]}>
-                <Text style={styles.note}>{chart ? 'Not enough history for this range yet.' : 'Loading chart…'}</Text>
+                <Text style={styles.note}>{chart ? t('stocks.detail.notEnoughHistory') : t('stocks.detail.loadingChart')}</Text>
               </View>
             )}
             <View style={styles.rangeRow}>
@@ -352,15 +358,15 @@ export function StockDetail() {
                 value={range}
                 onChange={pickRange}
                 tools={[
-                  { icon: 'expand', label: 'Full screen chart', onPress: () => setFull(true) },
-                  { icon: 'bell', label: 'Price alerts', onPress: () => setAlertSheet(true), color: waiting ? '#FFC857' : undefined },
+                  { icon: 'expand', label: t('stocks.detail.fullScreen'), onPress: () => setFull(true) },
+                  { icon: 'bell', label: t('stocks.detail.priceAlerts'), onPress: () => setAlertSheet(true), color: waiting ? '#FFC857' : undefined },
                   {
                     icon: 'candles',
-                    label: settings.type === 'candles' ? 'Show line chart' : 'Show candles',
+                    label: settings.type === 'candles' ? t('stocks.detail.showLine') : t('stocks.detail.showCandles'),
                     on: settings.type === 'candles',
                     onPress: () => changeSettings({ ...settings, type: settings.type === 'candles' ? 'area' : 'candles' }),
                   },
-                  { icon: 'sliders', label: 'Chart settings', onPress: () => setSheet(true) },
+                  { icon: 'sliders', label: t('stocks.chartSettings.title'), onPress: () => setSheet(true) },
                 ]}
               />
             </View>
@@ -395,19 +401,19 @@ export function StockDetail() {
         <BoostCard pools={boostsQuery.data?.pools ?? []} ticker={ticker} />
 
         {/* ---------------------------------------------------------- key stats */}
-        <Section title="Key stats">
+        <Section title={t('stocks.stats.title')}>
           <View style={styles.statGrid}>
             {([
-              ['clock', 'Prev close', usd(quote?.previous)],
-              ['span', 'Day', quote?.day ? `${usd(quote.day.low)} – ${usd(quote.day.high)}` : '—'],
-              ['chart', 'Since listing', quote?.sinceListing ? `${usd(quote.sinceListing.low)} – ${usd(quote.sinceListing.high)}` : '—'],
-              ['coins', 'Mkt cap', bigUsd(stats.marketCap)],
-              ['pie', 'P/E', ratio(stats.peRatio)],
-              ['percent', 'Yield', stats.dividendYield != null ? `${stats.dividendYield.toFixed(2)}%` : '—'],
-              ['dollar', 'EPS', usd(f?.ttm.eps)],
-              ['receipt', 'Revenue', bigUsd(f?.ttm.revenue)],
-              ['arrowUp', 'Net income', bigUsd(f?.ttm.netIncome)],
-              ['layers', 'Shares', bigNumber(f?.sharesOutstanding?.value)],
+              ['clock', t('stocks.stats.prevClose'), usd(quote?.previous)],
+              ['span', t('stocks.stats.day'), quote?.day ? `${usd(quote.day.low)} – ${usd(quote.day.high)}` : '—'],
+              ['chart', t('stocks.stats.sinceListing'), quote?.sinceListing ? `${usd(quote.sinceListing.low)} – ${usd(quote.sinceListing.high)}` : '—'],
+              ['coins', t('stocks.stats.mktCap'), bigUsd(stats.marketCap)],
+              ['pie', t('stocks.stats.pe'), ratio(stats.peRatio)],
+              ['percent', t('stocks.stats.yield'), stats.dividendYield != null ? `${stats.dividendYield.toFixed(2)}%` : '—'],
+              ['dollar', t('stocks.stats.eps'), usd(f?.ttm.eps)],
+              ['receipt', t('stocks.stats.revenue'), bigUsd(f?.ttm.revenue)],
+              ['arrowUp', t('stocks.stats.netIncome'), bigUsd(f?.ttm.netIncome)],
+              ['layers', t('stocks.stats.shares'), bigNumber(f?.sharesOutstanding?.value)],
             ] as [IconName, string, string][])
               .map(([icon, label, value]) => (
               <View key={label} style={styles.stat}>
@@ -423,20 +429,20 @@ export function StockDetail() {
           </View>
           {quote && (
             <Text style={styles.fine}>
-              Price is the token’s NAV from Chainlink, not a live trading price. Ratios use the share price (NAV ÷ multiplier).
+              {t('stocks.stats.navNote')}
             </Text>
           )}
         </Section>
 
         {tradable && (
-          <Section title="Live trades">
+          <Section title={t('stocks.liveTrades')}>
             <LiveTrades address={addr} />
           </Section>
         )}
 
         {/* ---------------------------------------------------------- about */}
         {company && (
-          <Section title="About">
+          <Section title={t('stocks.about.title')}>
             {company.summary && (
               <Text style={styles.body} numberOfLines={aboutOpen ? undefined : 4} onPress={() => setAboutOpen((o) => !o)}>
                 {company.summary}
@@ -444,68 +450,68 @@ export function StockDetail() {
             )}
             {company.summary && (
               <Text style={styles.more} onPress={() => setAboutOpen((o) => !o)}>
-                {aboutOpen ? 'Show less' : 'Read more'}
+                {aboutOpen ? t('stocks.about.showLess') : t('stocks.about.readMore')}
               </Text>
             )}
             <View style={styles.table}>
-              {company.ceo && <Row label="CEO" value={company.ceo} />}
-              {company.founded && <Row label="Founded" value={longDate(company.founded)} />}
-              {company.headquarters && <Row label="Headquarters" value={company.headquarters} />}
-              {company.employees != null && <Row label="Employees" value={company.employees.toLocaleString('en-US')} />}
-              {company.industry && <Row label="Industry" value={company.industry.replace(/^./, (c) => c.toUpperCase())} />}
-              {company.website && <Row label="Website" value={company.website.replace(/^https?:\/\/(www\.)?|\/$/g, '')} onPress={() => open(company.website)} />}
-              {company.wikipediaUrl && <Row label="More" value="Wikipedia" onPress={() => open(company.wikipediaUrl)} />}
+              {company.ceo && <Row label={t('stocks.about.ceo')} value={company.ceo} />}
+              {company.founded && <Row label={t('stocks.about.founded')} value={longDate(company.founded)} />}
+              {company.headquarters && <Row label={t('stocks.about.headquarters')} value={company.headquarters} />}
+              {company.employees != null && <Row label={t('stocks.about.employees')} value={company.employees.toLocaleString('en-US')} />}
+              {company.industry && <Row label={t('stocks.about.industry')} value={company.industry.replace(/^./, (c) => c.toUpperCase())} />}
+              {company.website && <Row label={t('stocks.about.website')} value={company.website.replace(/^https?:\/\/(www\.)?|\/$/g, '')} onPress={() => open(company.website)} />}
+              {company.wikipediaUrl && <Row label={t('stocks.about.more')} value="Wikipedia" onPress={() => open(company.wikipediaUrl)} />}
             </View>
           </Section>
         )}
 
         {/* ---------------------------------------------------------- financials */}
         {f && f.quarters.length > 0 && (
-          <Section title="Financials" note="Quarterly, from SEC filings">
-            <Chips items={METRICS} value={metric} onChange={setMetric} />
+          <Section title={t('stocks.fin.title')} note={t('stocks.fin.note')}>
+            <Chips items={METRICS.map((m) => ({ id: m.id, label: t(m.label) }))} value={metric} onChange={setMetric} />
             <View style={styles.bars}>
               <QuarterBars data={metricData} format={metricFormat} color={metric === 'eps' ? '#7CC4FF' : metric === 'revenue' ? p.from : colors.up} />
             </View>
             <View style={styles.growthRow}>
               <View style={styles.growth}>
-                <Text style={styles.growthLabel}>Revenue vs last year</Text>
+                <Text style={styles.growthLabel}>{t('stocks.fin.revenueYoy')}</Text>
                 <Text style={[styles.growthValue, { color: tone(f.growth.revenue) }]}>{signedPct(f.growth.revenue, 1)}</Text>
               </View>
               <View style={styles.growth}>
-                <Text style={styles.growthLabel}>Net income vs last year</Text>
+                <Text style={styles.growthLabel}>{t('stocks.fin.netIncomeYoy')}</Text>
                 <Text style={[styles.growthValue, { color: tone(f.growth.netIncome) }]}>{signedPct(f.growth.netIncome, 1)}</Text>
               </View>
             </View>
 
-            <Text style={styles.h3}>Last 12 months</Text>
+            <Text style={styles.h3}>{t('stocks.fin.ttm')}</Text>
             <View style={styles.table}>
-              <Row label="Revenue" value={bigUsd(f.ttm.revenue)} />
+              <Row label={t('stocks.stats.revenue')} value={bigUsd(f.ttm.revenue)} />
               <Row
-                label="Gross profit"
+                label={t('stocks.fin.grossProfit')}
                 value={`${bigUsd(f.ttm.grossProfit)}${pctOf(f.ttm.grossProfit, f.ttm.revenue) != null ? `  ·  ${pctOf(f.ttm.grossProfit, f.ttm.revenue)!.toFixed(1)}%` : ''}`}
               />
               <Row
-                label="Operating income"
+                label={t('stocks.fin.operatingIncome')}
                 value={`${bigUsd(f.ttm.operatingIncome)}${pctOf(f.ttm.operatingIncome, f.ttm.revenue) != null ? `  ·  ${pctOf(f.ttm.operatingIncome, f.ttm.revenue)!.toFixed(1)}%` : ''}`}
               />
               <Row
-                label="Net income"
+                label={t('stocks.stats.netIncome')}
                 color={tone(f.ttm.netIncome)}
                 value={`${bigUsd(f.ttm.netIncome)}${pctOf(f.ttm.netIncome, f.ttm.revenue) != null ? `  ·  ${pctOf(f.ttm.netIncome, f.ttm.revenue)!.toFixed(1)}%` : ''}`}
               />
-              <Row label="Research & development" value={bigUsd(f.ttm.researchAndDevelopment)} />
-              <Row label="Diluted EPS" value={usd(f.ttm.eps)} />
-              <Row label="Dividends per share" value={usd(f.ttm.dividendsPerShare)} />
+              <Row label={t('stocks.fin.rnd')} value={bigUsd(f.ttm.researchAndDevelopment)} />
+              <Row label={t('stocks.fin.dilutedEps')} value={usd(f.ttm.eps)} />
+              <Row label={t('stocks.fin.dividends')} value={usd(f.ttm.dividendsPerShare)} />
             </View>
 
             {f.balance && (
               <>
-                <Text style={styles.h3}>Balance sheet · {longDate(f.balance.asOf)}</Text>
+                <Text style={styles.h3}>{t('stocks.fin.balance', { date: longDate(f.balance.asOf) })}</Text>
                 <View style={styles.table}>
-                  <Row label="Cash" value={bigUsd(f.balance.cash)} />
-                  <Row label="Total assets" value={bigUsd(f.balance.assets)} />
-                  <Row label="Total liabilities" value={bigUsd(f.balance.liabilities)} />
-                  <Row label="Shareholders’ equity" value={bigUsd(f.balance.equity)} />
+                  <Row label={t('stocks.fin.cash')} value={bigUsd(f.balance.cash)} />
+                  <Row label={t('stocks.fin.assets')} value={bigUsd(f.balance.assets)} />
+                  <Row label={t('stocks.fin.liabilities')} value={bigUsd(f.balance.liabilities)} />
+                  <Row label={t('stocks.fin.equity')} value={bigUsd(f.balance.equity)} />
                 </View>
               </>
             )}
@@ -513,7 +519,7 @@ export function StockDetail() {
         )}
 
         {/* ---------------------------------------------------------- squads */}
-        <Section title={`Buy ${ticker} together`} note="Squads split one purchase. Shares go to each person’s own wallet.">
+        <Section title={t('stocks.squads.title', { ticker })} note={t('stocks.squads.note')}>
           <View>
             {squads?.map((s) => (
               <ExploreRow key={s.id} squad={s} onPress={() => router.push({ pathname: '/squad/[id]', params: { id: s.id } })} />
@@ -521,7 +527,7 @@ export function StockDetail() {
             {squads !== null && squads.length === 0 && (
               <View style={styles.empty}>
                 <Icon name="users" size={22} color={colors.goldSoft} />
-                <Text style={styles.emptyText}>No squads open for {ticker} right now.</Text>
+                <Text style={styles.emptyText}>{t('stocks.squads.none', { ticker })}</Text>
               </View>
             )}
           </View>
@@ -529,11 +535,11 @@ export function StockDetail() {
 
         {/* ---------------------------------------------------------- holders */}
         {holders && (
-          <Section title="Holders on Stokd" note="Members whose wallet holds this token right now">
+          <Section title={t('stocks.holders.title')} note={t('stocks.holders.note')}>
             {holders.holders.length === 0 ? (
               <View style={styles.empty}>
                 <Icon name="users" size={22} color={colors.goldSoft} />
-                <Text style={styles.emptyText}>Nobody on Stokd holds {ticker} yet.</Text>
+                <Text style={styles.emptyText}>{t('stocks.holders.none', { ticker })}</Text>
               </View>
             ) : (
               holders.holders.slice(0, 10).map((h, i) => (
@@ -550,7 +556,7 @@ export function StockDetail() {
                   </Text>
                   <View style={{ alignItems: 'flex-end' }}>
                     <Text style={styles.holderValue}>{h.value != null ? bigUsd(h.value) : '—'}</Text>
-                    <Text style={styles.holderTokens}>{h.tokens.toLocaleString('en-US', { maximumFractionDigits: 3 })} tokens</Text>
+                    <Text style={styles.holderTokens}>{t('stocks.holders.tokens', { amount: h.tokens.toLocaleString('en-US', { maximumFractionDigits: 3 }) })}</Text>
                   </View>
                 </Pressable>
               ))
@@ -560,11 +566,11 @@ export function StockDetail() {
 
         {/* ---------------------------------------------------------- news */}
         {news && news.length > 0 && (
-          <Section title="News">
+          <Section title={t('stocks.news')}>
             {news.map((n) => (
               <Pressable key={n.url} onPress={() => open(n.url)} style={({ pressed }) => [styles.news, pressed && { opacity: 0.7 }]}>
                 <Text style={styles.newsMeta}>
-                  {n.source ?? 'News'} · {ago(n.publishedAt)}
+                  {n.source ?? t('stocks.news')} · {ago(n.publishedAt)}
                 </Text>
                 <Text style={styles.newsTitle} numberOfLines={3}>
                   {n.title}
@@ -576,16 +582,16 @@ export function StockDetail() {
 
         {/* ---------------------------------------------------------- token */}
         {token && (
-          <Section title="Token details">
+          <Section title={t('stocks.token.title')}>
             <View style={styles.table}>
-              <Row label="Tokens in circulation" value={token.totalSupply != null ? token.totalSupply.toLocaleString('en-US', { maximumFractionDigits: 2 }) : '—'} />
-              <Row label="Value onchain" value={bigUsd(token.onchainValue)} />
-              <Row label="Shares per token" value={token.multiplier.toFixed(6)} />
-              <Row label="First minted" value={longDate(token.firstMint)} />
-              {token.isin && <Row label="ISIN (stock)" value={token.isin} />}
-              {token.adgmIsin && <Row label="ISIN (token)" value={token.adgmIsin} />}
-              <Row label="Contract" value={copied ? 'Copied' : `${addr.slice(0, 8)}…${addr.slice(-6)}`} onPress={copyAddress} />
-              {token.pausedFeatures.length > 0 && <Row label="Paused" value={token.pausedFeatures.join(', ')} color={colors.down} />}
+              <Row label={t('stocks.token.circulation')} value={token.totalSupply != null ? token.totalSupply.toLocaleString('en-US', { maximumFractionDigits: 2 }) : '—'} />
+              <Row label={t('stocks.token.onchainValue')} value={bigUsd(token.onchainValue)} />
+              <Row label={t('stocks.token.sharesPerToken')} value={token.multiplier.toFixed(6)} />
+              <Row label={t('stocks.token.firstMinted')} value={longDate(token.firstMint)} />
+              {token.isin && <Row label={t('stocks.token.isinStock')} value={token.isin} />}
+              {token.adgmIsin && <Row label={t('stocks.token.isinToken')} value={token.adgmIsin} />}
+              <Row label={t('stocks.token.contract')} value={copied ? t('stocks.token.copied') : `${addr.slice(0, 8)}…${addr.slice(-6)}`} onPress={copyAddress} />
+              {token.pausedFeatures.length > 0 && <Row label={t('stocks.token.paused')} value={token.pausedFeatures.join(', ')} color={colors.down} />}
             </View>
             {token.description && (
               <>
@@ -593,7 +599,7 @@ export function StockDetail() {
                   {token.description}
                 </Text>
                 <Text style={styles.more} onPress={() => setTokenOpen((o) => !o)}>
-                  {tokenOpen ? 'Show less' : 'Read more'}
+                  {tokenOpen ? t('stocks.about.showLess') : t('stocks.about.readMore')}
                 </Text>
               </>
             )}
@@ -602,13 +608,12 @@ export function StockDetail() {
 
         <View style={styles.sources}>
           <Text style={styles.fine}>
-            Sources: token data from Coinbase’s Tokenized Stocks API, price from Chainlink on Base, company facts from Wikidata and
-            Wikipedia, financials from SEC filings, news from Google News. Not investment advice.
+            {t('stocks.sources.note')}
           </Text>
           <View style={styles.sourceLinks}>
-            {detail.sources.price && <Text style={styles.sourceLink} onPress={() => open(detail.sources.price)}>Price feed</Text>}
-            {detail.sources.financials && <Text style={styles.sourceLink} onPress={() => open(detail.sources.financials)}>SEC filings</Text>}
-            <Text style={styles.sourceLink} onPress={() => open(detail.sources.token)}>Token API</Text>
+            {detail.sources.price && <Text style={styles.sourceLink} onPress={() => open(detail.sources.price)}>{t('stocks.sources.price')}</Text>}
+            {detail.sources.financials && <Text style={styles.sourceLink} onPress={() => open(detail.sources.financials)}>{t('stocks.sources.sec')}</Text>}
+            <Text style={styles.sourceLink} onPress={() => open(detail.sources.token)}>{t('stocks.sources.token')}</Text>
           </View>
         </View>
       </ScrollView>

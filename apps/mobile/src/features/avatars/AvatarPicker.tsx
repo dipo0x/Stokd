@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GlassIconButton } from '@/components/GlassIconButton';
 import { PrimaryButton } from '@/components/PrimaryButton';
+import { useT } from '@/lib/i18n';
 import { ease } from '@/motion';
 import { colors, fonts, tracking } from '@/theme';
 
@@ -35,6 +36,7 @@ type Props = {
  * tile, or roll the dice. Nothing is saved until "Set as avatar".
  */
 export function AvatarPicker({ visible, selected, onSelect, onClose }: Props) {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const [draft, setDraft] = useState<AvatarId>(selected);
@@ -122,8 +124,8 @@ export function AvatarPicker({ visible, selected, onSelect, onClose }: Props) {
         <View pointerEvents="none" style={styles.fade} />
 
         <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
-          <GlassIconButton icon="close" accessibilityLabel="Close" onPress={onClose} />
-          <Text style={styles.headerTitle}>Mint your face</Text>
+          <GlassIconButton icon="close" accessibilityLabel={t('common.close')} onPress={onClose} />
+          <Text style={styles.headerTitle}>{t('avatars.title')}</Text>
           <View style={styles.counter}>
             <Text style={styles.counterText}>
               {index + 1}/{avatarIds.length}
@@ -145,9 +147,9 @@ export function AvatarPicker({ visible, selected, onSelect, onClose }: Props) {
           </Animated.View>
 
           <View style={styles.traits}>
-            {traits.map((t) => (
-              <View key={t} style={styles.trait}>
-                <Text style={styles.traitText}>{t}</Text>
+            {traits.map((trait) => (
+              <View key={trait} style={styles.trait}>
+                <Text style={styles.traitText}>{t(trait)}</Text>
               </View>
             ))}
           </View>
@@ -174,7 +176,7 @@ export function AvatarPicker({ visible, selected, onSelect, onClose }: Props) {
         <View style={[styles.footer, { paddingBottom: insets.bottom + 10 }]}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Roll a random avatar"
+            accessibilityLabel={t('avatars.roll')}
             onPress={roll}
             disabled={rolling}
             style={({ pressed }) => [styles.dice, (pressed || rolling) && styles.pressed]}
@@ -184,7 +186,7 @@ export function AvatarPicker({ visible, selected, onSelect, onClose }: Props) {
           <View style={styles.flex}>
             <PrimaryButton
               layout="center"
-              label="Set as avatar"
+              label={t('avatars.set')}
               disabled={rolling}
               onPress={() => {
                 onSelect(draft);

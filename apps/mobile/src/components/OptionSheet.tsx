@@ -3,6 +3,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/Icon';
+import { useT } from '@/lib/i18n';
 import { colors, fonts, tracking } from '@/theme';
 
 export type Option = { id: string; label: string };
@@ -18,10 +19,11 @@ type Props = {
 
 /** Pick one option from a bottom sheet in the app's own look. Tapping a row selects it and closes. */
 export function OptionSheet({ visible, title, options, selected, onSelect, onClose }: Props) {
+  const t = useT();
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable accessibilityLabel="Close" style={styles.scrim} onPress={onClose} />
+      <Pressable accessibilityLabel={t('common.close')} style={styles.scrim} onPress={onClose} />
       <View style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]}>
         <View style={styles.grab} />
         <Text style={styles.title}>{title}</Text>

@@ -255,6 +255,11 @@ export async function userRoutes(app: FastifyInstance) {
       if (!email) {
         email = emailProof ? readEmailProof(emailProof) : null;
         if (!email) throw new HttpError(422, 'email_required', 'Confirm your email to continue');
+        // One account per email: a known email signs in to its own wallet, it never starts a second account.
+        const owner = await db.query.users.findFirst({ where: eq(schema.users.email, email), columns: { address: true } });
+        if (owner && owner.address !== req.address) {
+          throw new HttpError(409, 'email_taken', 'That email already has a Stokd account. Use Continue with email to sign in to it.');
+        }
       }
 
       try {

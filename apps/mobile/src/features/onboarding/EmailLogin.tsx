@@ -4,6 +4,7 @@ import Animated, { Easing, FadeInRight, FadeOutLeft } from 'react-native-reanima
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PrimaryButton } from '@/components/PrimaryButton';
+import { useT } from '@/lib/i18n';
 import { colors, fonts, tracking } from '@/theme';
 
 const RESEND_AFTER = 60;
@@ -16,7 +17,8 @@ type Props = {
 };
 
 /** Email is required: Stokd emails a six-digit code and the account only goes ahead once it is entered. */
-export function EmailLogin({ active, onSendCode, onVerify, title = 'Your email' }: Props) {
+export function EmailLogin({ active, onSendCode, onVerify, title }: Props) {
+  const tr = useT();
   const insets = useSafeAreaInsets();
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   const [email, setEmail] = useState('');
@@ -48,7 +50,7 @@ export function EmailLogin({ active, onSendCode, onVerify, title = 'Your email' 
     try {
       await job();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Something went wrong. Try again.');
+      setError(e instanceof Error ? e.message : tr('onboarding.somethingWrong'));
     } finally {
       setBusy(false);
     }
@@ -89,8 +91,8 @@ export function EmailLogin({ active, onSendCode, onVerify, title = 'Your email' 
           entering={FadeInRight.delay(170).duration(520).easing(Easing.out(Easing.cubic))}
           exiting={FadeOutLeft.duration(260).easing(Easing.in(Easing.quad))}
           style={styles.page}>
-          <Text style={styles.title}>{sent ? 'Enter your code' : title}</Text>
-          <Text style={styles.sub}>{sent ? `We sent a 6-digit code to ${email.trim()}.` : 'We’ll send you a one-time code from Stokd.'}</Text>
+          <Text style={styles.title}>{sent ? tr('onboarding.email.codeTitle') : (title ?? tr('onboarding.email.title'))}</Text>
+          <Text style={styles.sub}>{sent ? tr('onboarding.email.sentTo', { email: email.trim() }) : tr('onboarding.email.willSend')}</Text>
           {sent ? (
             <TextInput
               key="code"
@@ -118,7 +120,7 @@ export function EmailLogin({ active, onSendCode, onVerify, title = 'Your email' 
               ref={input}
               returnKeyType="send"
               onSubmitEditing={() => valid && run(async () => { await onSendCode(email); setSent(true); setWait(RESEND_AFTER); })}
-              placeholder="you@email.com"
+              placeholder={tr('onboarding.email.placeholder')}
               placeholderTextColor={colors.mute}
               style={styles.input}
             />
@@ -128,10 +130,12 @@ export function EmailLogin({ active, onSendCode, onVerify, title = 'Your email' 
         {sent && (
           <View style={styles.resendRow}>
             {wait > 0 ? (
-              <Text style={styles.resendWait}>Resend code in {Math.floor(wait / 60)}:{String(wait % 60).padStart(2, '0')}</Text>
+              <Text style={styles.resendWait}>
+                {tr('onboarding.email.resendIn', { time: `${Math.floor(wait / 60)}:${String(wait % 60).padStart(2, '0')}` })}
+              </Text>
             ) : (
               <Pressable accessibilityRole="button" hitSlop={10} disabled={busy} onPress={resend}>
-                <Text style={styles.resend}>Didn’t get it? Resend code</Text>
+                <Text style={styles.resend}>{tr('onboarding.email.resend')}</Text>
               </Pressable>
             )}
           </View>
@@ -139,7 +143,15 @@ export function EmailLogin({ active, onSendCode, onVerify, title = 'Your email' 
         <View style={{ flex: 1 }} />
         <PrimaryButton
           layout="center"
-          label={busy ? (sent ? 'Verifying…' : 'Sending…') : sent ? 'Verify' : 'Send code'}
+          label={
+            busy
+              ? sent
+                ? tr('onboarding.email.verifying')
+                : tr('onboarding.email.sending')
+              : sent
+                ? tr('onboarding.email.verify')
+                : tr('onboarding.email.send')
+          }
           disabled={!valid || busy}
           loading={busy}
           onPress={() =>

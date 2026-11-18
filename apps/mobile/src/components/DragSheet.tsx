@@ -16,6 +16,8 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useT } from '@/lib/i18n';
+
 /** What a sheet's content is handed: close, how far it is pulled up (0 resting, 1 full screen), and the spare height at full. */
 export type SheetApi = { close: () => void; expand: SharedValue<number>; extra: number };
 
@@ -38,6 +40,7 @@ export function DragSheet({
   background?: string;
   topPadding?: number;
 }) {
+  const t = useT();
   const { height: screenH } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [contentH, setContentH] = useState(0);
@@ -145,7 +148,7 @@ export function DragSheet({
   return (
     <View style={styles.root}>
       <Animated.View style={[StyleSheet.absoluteFill, styles.scrim, scrimStyle]}>
-        <Pressable accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={close} />
+        <Pressable accessibilityLabel={t('common.close')} style={StyleSheet.absoluteFill} onPress={close} />
       </Animated.View>
       <Animated.View style={[styles.sheet, { height: screenH, backgroundColor: background }, sheetStyle]}>
         <Animated.View style={bodyStyle}>

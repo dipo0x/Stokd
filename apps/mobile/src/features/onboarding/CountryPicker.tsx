@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/Icon';
 import { countries, flagOf, isRestricted, type Country } from '@/lib/countries';
+import { useT } from '@/lib/i18n';
 import { colors, fonts, tracking } from '@/theme';
 
 type Props = {
@@ -14,6 +15,7 @@ type Props = {
 };
 
 function Row({ country, selected, onPress }: { country: Country; selected: boolean; onPress: () => void }) {
+  const t = useT();
   const restricted = isRestricted(country.code);
   return (
     <Pressable
@@ -29,7 +31,7 @@ function Row({ country, selected, onPress }: { country: Country; selected: boole
         <Text style={[styles.name, restricted && styles.nameRestricted]} numberOfLines={1}>
           {country.name}
         </Text>
-        {restricted && <Text style={styles.restricted}>Not available yet</Text>}
+        {restricted && <Text style={styles.restricted}>{t('onboarding.country.notAvailable')}</Text>}
       </View>
       {selected && <Icon name="check" size={18} color={colors.goldSoft} strokeWidth={2.6} />}
     </Pressable>
@@ -38,6 +40,7 @@ function Row({ country, selected, onPress }: { country: Country; selected: boole
 
 /** Full-height sheet listing every country, searchable by name or code. */
 export function CountryPicker({ visible, selected, onSelect, onClose }: Props) {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const [query, setQuery] = useState('');
 
@@ -60,8 +63,8 @@ export function CountryPicker({ visible, selected, onSelect, onClose }: Props) {
     >
       <View style={[styles.sheet, { paddingTop: top }]}>
         <View style={styles.header}>
-          <Text style={styles.title}>Where do you live?</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={10} onPress={onClose} style={styles.close}>
+          <Text style={styles.title}>{t('onboarding.country.title')}</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('common.close')} hitSlop={10} onPress={onClose} style={styles.close}>
             <Icon name="close" size={18} color={colors.subtle} />
           </Pressable>
         </View>
@@ -71,7 +74,7 @@ export function CountryPicker({ visible, selected, onSelect, onClose }: Props) {
           <TextInput
             value={query}
             onChangeText={setQuery}
-            placeholder="Search countries"
+            placeholder={t('onboarding.country.search')}
             placeholderTextColor={colors.dim}
             autoCorrect={false}
             returnKeyType="search"
@@ -88,7 +91,7 @@ export function CountryPicker({ visible, selected, onSelect, onClose }: Props) {
           renderItem={({ item }) => (
             <Row country={item} selected={item.code === selected} onPress={() => onSelect(item)} />
           )}
-          ListEmptyComponent={<Text style={styles.empty}>No country matches “{query.trim()}”</Text>}
+          ListEmptyComponent={<Text style={styles.empty}>{t('onboarding.country.empty', { query: query.trim() })}</Text>}
         />
       </View>
     </Modal>

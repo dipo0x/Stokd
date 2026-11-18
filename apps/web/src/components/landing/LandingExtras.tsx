@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Mark } from '@/components/Mark';
 import { money, tickerOf, type LandingData, type LStock } from '@/lib/landing';
+import { Wordmark } from './AgentsLanding';
 
 const Arrow = () => (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -290,6 +291,7 @@ export function Steps({ stocks }: { stocks: LStock[] }) {
 export function BigFooter({ d }: { d: LandingData }) {
   const explorer = d.chain.id === 8453 ? 'https://basescan.org' : 'https://sepolia.basescan.org';
   return (
+    <>
     <footer className="lx-foot">
       <div className="lx-foot-grid">
         <div className="lx-foot-brand">
@@ -331,5 +333,7 @@ export function BigFooter({ d }: { d: LandingData }) {
         {d.chain.testnet ? ' Squads are running on a test network while Stokd is in testing.' : ''}
       </p>
     </footer>
+    <Wordmark />
+    </>
   );
 }

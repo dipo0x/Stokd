@@ -37,7 +37,6 @@ export default function AgentsPage() {
   return (
     <div className="ag">
       <div className="ag-head">
-        <div className="eyebrow">{t('agents.eyebrow')}</div>
         <h1>{marked(t('agents.title'), (w) => <span>{w}</span>)}</h1>
         <p className="sub">{t('agents.sub')}</p>
       </div>

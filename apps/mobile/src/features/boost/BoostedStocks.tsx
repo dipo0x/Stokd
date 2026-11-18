@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Icon } from '@/components/Icon';
 import { TickerBadge } from '@/features/home/TickerBadge';
 import type { BoostPool } from '@/lib/api';
+import { useT } from '@/lib/i18n';
 import { colors, fonts, tracking } from '@/theme';
 
 import { ratePct, timeLeft, usdShort } from './format';
@@ -13,13 +14,14 @@ const GOLD = '#FFC857';
 
 /** Home section: stocks with a live boost pool, best rate first. Renders nothing when there are none. */
 export function BoostedStocks({ pools }: { pools: BoostPool[] }) {
+  const t = useT();
   if (pools.length === 0) return null;
   return (
     <View>
       <View style={styles.head}>
         <View>
-          <Text style={styles.h2}>Boosted stocks</Text>
-          <Text style={styles.sub}>Bonus stock on every seat, from sponsors</Text>
+          <Text style={styles.h2}>{t('boost.stocks.title')}</Text>
+          <Text style={styles.sub}>{t('boost.stocks.sub')}</Text>
         </View>
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
@@ -29,7 +31,7 @@ export function BoostedStocks({ pools }: { pools: BoostPool[] }) {
             <Pressable
               key={p.poolId}
               accessibilityRole="button"
-              accessibilityLabel={`${ticker} boost, ${ratePct(p.rateBps)} bonus`}
+              accessibilityLabel={t('boost.stocks.a11y', { ticker, rate: ratePct(p.rateBps) })}
               onPress={() => {
                 Haptics.selectionAsync();
                 router.push({ pathname: '/stock/[address]', params: { address: p.stock.address } });
@@ -45,7 +47,7 @@ export function BoostedStocks({ pools }: { pools: BoostPool[] }) {
               <Text style={styles.ticker}>{ticker}</Text>
               <Text style={styles.rate}>+{ratePct(p.rateBps)}</Text>
               <Text style={styles.meta}>
-                {usdShort(p.remaining)} left · {timeLeft(p.endsAt)}
+                {t('boost.stocks.meta', { amount: usdShort(p.remaining), time: timeLeft(p.endsAt) })}
               </Text>
             </Pressable>
           );

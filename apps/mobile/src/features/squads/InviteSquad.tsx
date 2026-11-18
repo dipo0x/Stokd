@@ -12,19 +12,23 @@ import { ScreenHeader } from '@/components/ScreenHeader';
 import { dollars } from '@/features/home/numbers';
 import { tickerOf, timeLeft } from '@/features/home/format';
 import { useQuery } from '@/lib/cache';
+import { useT } from '@/lib/i18n';
 import { queries } from '@/lib/queries';
 import { colors, fonts, tracking } from '@/theme';
 
 /** After creating a squad: the card friends see, a link, and quick ways to send it. */
 export function InviteSquad() {
   useStockNames();
+  const t = useT();
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
   const squad = useQuery(queries.squad(String(id))).data?.squad ?? null;
   const [copied, setCopied] = useState(false);
   const link = `https://stokdapp.xyz/s/${id}`;
   const left = squad?.seatsLeft ?? 0;
-  const message = squad ? `Join my ${tickerOf(squad)} squad on Stokd. ${left} ${left === 1 ? 'seat' : 'seats'} left. ${link}` : link;
+  const message = squad
+    ? t(left === 1 ? 'squads.invite.message.one' : 'squads.invite.message.other', { ticker: tickerOf(squad), n: left, link })
+    : link;
 
   const copy = async () => {
     await Clipboard.setStringAsync(link);
@@ -36,23 +40,23 @@ export function InviteSquad() {
     { icon: 'share', label: 'WhatsApp', onPress: () => Linking.openURL(`https://wa.me/?text=${encodeURIComponent(message)}`) },
     { icon: 'arrowUp', label: 'Telegram', onPress: () => Linking.openURL(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(message)}`) },
     { icon: 'close', label: 'X', onPress: () => Linking.openURL(`https://twitter.com/intent/tweet?text=${encodeURIComponent(message)}`) },
-    { icon: 'share', label: 'More', onPress: () => Share.share({ message }) },
+    { icon: 'share', label: t('squads.invite.more'), onPress: () => Share.share({ message }) },
   ];
 
   return (
     <View style={styles.root}>
       <View pointerEvents="none" style={styles.tint} />
-      <ScreenHeader title="Invite your squad" close />
+      <ScreenHeader title={t('squads.invite.title')} close />
       <View style={styles.body}>
         <View style={styles.card}>
           <Text style={styles.brand}>stokd</Text>
-          <Text style={styles.big}>{left} {left === 1 ? 'seat' : 'seats'} left</Text>
+          <Text style={styles.big}>{t(left === 1 ? 'squads.invite.left.one' : 'squads.invite.left.other', { n: left })}</Text>
           <Text style={styles.sub}>
-            {squad ? `${tickerOf(squad)} squad · ${dollars(squad.seatPrice)} a seat` : ' '}
+            {squad ? t('squads.invite.sub', { ticker: tickerOf(squad), price: dollars(squad.seatPrice) }) : ' '}
           </Text>
           {squad && (
             <View style={styles.cardFoot}>
-              <Text style={styles.sub}>{squad.seatsTaken}/{squad.seats} seats</Text>
+              <Text style={styles.sub}>{t('squads.invite.seats', { taken: squad.seatsTaken, seats: squad.seats })}</Text>
               <View style={styles.time}>
                 <Icon name="clock" size={13} color={colors.mute} strokeWidth={2} />
                 <Text style={styles.sub}>{timeLeft(squad.deadline)}</Text>
@@ -60,12 +64,12 @@ export function InviteSquad() {
             </View>
           )}
         </View>
-        <Text style={styles.hint}>This is the card your friends see in chat.</Text>
+        <Text style={styles.hint}>{t('squads.invite.hint')}</Text>
         <Pressable onPress={copy} style={styles.link}>
           <Text style={styles.linkText} numberOfLines={1}>{link.replace('https://', '')}</Text>
           <View style={styles.copy}>
             <Icon name={copied ? 'check' : 'copy'} size={15} color={colors.goldSoft} strokeWidth={2} />
-            <Text style={styles.copyText}>{copied ? 'Copied' : 'Copy'}</Text>
+            <Text style={styles.copyText}>{copied ? t('squads.invite.copied') : t('squads.invite.copy')}</Text>
           </View>
         </Pressable>
         <View style={styles.channels}>
@@ -80,7 +84,7 @@ export function InviteSquad() {
         </View>
       </View>
       <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
-        <PrimaryButton label="Done" layout="center" onPress={() => router.replace('/squads')} />
+        <PrimaryButton label={t('squads.done')} layout="center" onPress={() => router.replace('/squads')} />
       </View>
     </View>
   );

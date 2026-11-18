@@ -254,3 +254,6 @@ a.row:hover { background: var(--card2); }
 .pop-menu { max-height: min(70vh, 560px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 [dir="rtl"] .pop-menu { right: auto; left: 0; }
 [dir="rtl"] .pop-menu button { text-align: right; }
+
+/* While the price ticker is still loading there is nothing under the top bar, so give the page its own breathing room. */
+.topbar + :not(.ticker) { margin-top: 32px; }

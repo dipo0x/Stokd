@@ -2,6 +2,7 @@ import { createPublicClient, encodeFunctionData, erc20Abi, http, parseAbi, type 
 import { base, baseSepolia } from 'viem/chains';
 
 import type { AppConfig } from './api';
+import { t } from './i18n';
 
 const RPC: Record<number, string> = { 8453: 'https://mainnet.base.org', 84532: 'https://sepolia.base.org' };
 const CHAINS: Record<number, Chain> = { [base.id]: base, [baseSepolia.id]: baseSepolia };
@@ -29,7 +30,7 @@ export async function squadUsdcBalance(cfg: AppConfig, owner: string): Promise<b
 
 /** Approve exactly what the seats cost (only if the allowance is short), then take them. */
 export async function joinCalls(cfg: AppConfig, owner: string, squadId: string, seatPrice: bigint, friend?: string): Promise<Call[]> {
-  if (!cfg.squad || !cfg.usdc) throw new Error('Squads aren’t set up on the server yet.');
+  if (!cfg.squad || !cfg.usdc) throw new Error(t('errors.squadsMissing'));
   const need = seatPrice * (friend ? 2n : 1n);
   const allowance = await squadClient(cfg).readContract({
     address: cfg.usdc as `0x${string}`,
@@ -66,13 +67,13 @@ export function fillCall(
   stockDecimals: number,
   priceUsd: number,
 ): Call {
-  if (!cfg.router || !cfg.usdc || !cfg.squad) throw new Error('Squads aren’t set up on the server yet.');
-  if (!cfg.testnet) throw new Error('Filling on Base mainnet isn’t switched on yet.');
-  if (!(priceUsd > 0)) throw new Error('No live price for this stock yet. Try again in a moment.');
+  if (!cfg.router || !cfg.usdc || !cfg.squad) throw new Error(t('errors.squadsMissing'));
+  if (!cfg.testnet) throw new Error(t('errors.fillMainnetOff'));
+  if (!(priceUsd > 0)) throw new Error(t('errors.noPrice'));
   // Stock out = dollars in / price, in the stock token's own decimals. Done in integers so it never rounds up.
   const microPrice = BigInt(Math.round(priceUsd * 1e6));
   const out = (potUsdc * 10n ** BigInt(stockDecimals)) / microPrice;
-  if (out === 0n) throw new Error('Price is out of range for this squad.');
+  if (out === 0n) throw new Error(t('errors.priceRange'));
   const swapData = encodeFunctionData({
     abi: routerAbi,
     functionName: 'swap',

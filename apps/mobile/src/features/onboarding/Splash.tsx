@@ -4,10 +4,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Ambient } from '@/components/Ambient';
 import { LogoMark } from '@/components/LogoMark';
+import { useT } from '@/lib/i18n';
 import { ease, useKeyframes } from '@/motion';
 import { colors, fonts, tracking } from '@/theme';
 
 export function Splash() {
+  const t = useT();
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
 
@@ -38,7 +40,7 @@ export function Splash() {
         </Animated.View>
         <Animated.Text style={[styles.wordmark, wordStyle]}>stokd</Animated.Text>
       </View>
-      <Text style={[styles.footer, { bottom: insets.bottom + 6 }]}>Built on Base</Text>
+      <Text style={[styles.footer, { bottom: insets.bottom + 6 }]}>{t('onboarding.splash.builtOnBase')}</Text>
     </View>
   );
 }

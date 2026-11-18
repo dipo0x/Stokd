@@ -7,6 +7,7 @@ import { english, generateMnemonic, mnemonicToAccount, type HDAccount } from 'vi
 import { base, baseSepolia } from 'viem/chains';
 
 import { getSignInMessage, signOut as endSession, verifySignIn, type Session } from './api';
+import { t } from './i18n';
 
 /** Tokenized stocks and their markets live here, whichever chain the squads run on. */
 const BASE_MAINNET = 8453;
@@ -57,7 +58,7 @@ async function loadAccount(): Promise<HDAccount | null> {
 
 async function requireAccount(): Promise<HDAccount> {
   const account = await loadAccount();
-  if (!account) throw new Error('There is no wallet on this phone. Sign in again.');
+  if (!account) throw new Error(t('errors.noWalletSignIn'));
   return account;
 }
 
@@ -78,12 +79,12 @@ export function cleanPhrase(raw: string): string | null {
 /** Puts a wallet back on this phone from its recovery phrase. Throws if the words aren't a valid phrase. */
 async function importWallet(raw: string): Promise<HDAccount> {
   const phrase = cleanPhrase(raw);
-  if (!phrase) throw new Error('A recovery phrase is 12 words. Check what you entered.');
+  if (!phrase) throw new Error(t('errors.phraseLength'));
   let account: HDAccount;
   try {
     account = accountFrom(phrase);
   } catch {
-    throw new Error('Those words aren’t a valid recovery phrase. Check the spelling and the order.');
+    throw new Error(t('errors.phraseInvalid'));
   }
   await SecureStore.setItemAsync(WALLET_KEY, phrase, KEYCHAIN);
   cached = account;
@@ -123,7 +124,7 @@ export async function discardWallet() {
 /** The 12 words. Only show them after Face ID. */
 export async function recoveryPhrase(): Promise<string> {
   const phrase = await SecureStore.getItemAsync(WALLET_KEY, KEYCHAIN);
-  if (!phrase) throw new Error('There is no wallet on this phone.');
+  if (!phrase) throw new Error(t('errors.noWallet'));
   return phrase;
 }
 
@@ -145,7 +146,7 @@ export async function signOut() {
  */
 export async function sendBaseCalls(calls: Call[], chainId: number = BASE_MAINNET): Promise<string> {
   const chain = CHAINS[chainId];
-  if (!chain) throw new Error('Unsupported network');
+  if (!chain) throw new Error(t('errors.unsupportedNetwork'));
   const account = await requireAccount();
   const transport = http(RPC[chainId]);
   const client = createPublicClient({ chain, transport });
@@ -162,7 +163,7 @@ export async function sendBaseCalls(calls: Call[], chainId: number = BASE_MAINNE
       throw await explainSendError(err, client, account.address, chain);
     }
     const receipt = await client.waitForTransactionReceipt({ hash: last as Hex, timeout: 90_000 });
-    if (receipt.status !== 'success') throw new Error('The transaction failed on the network. Nothing was spent beyond gas.');
+    if (receipt.status !== 'success') throw new Error(t('errors.txFailed'));
   }
   return last;
 }
@@ -172,13 +173,13 @@ async function explainSendError(err: unknown, client: ReturnType<typeof createPu
   const short = `${address.slice(0, 6)}…${address.slice(-4)}`;
   try {
     if ((await client.getBalance({ address })) === 0n) {
-      return new Error(`Your wallet (${short}) has no ${chain.name} ETH to pay gas yet. Add a little to it and try again.`);
+      return new Error(t('errors.noGas', { wallet: short, network: chain.name }));
     }
   } catch {
     /* fall through to the generic message */
   }
   const first = ((err as { shortMessage?: string; message?: string })?.shortMessage ?? (err as { message?: string })?.message ?? '').split('\n')[0]?.trim();
-  return new Error(`${first || 'The transaction could not be sent'} (wallet ${short} on ${chain.name}).`);
+  return new Error(t('errors.sendFailed', { reason: first || t('errors.notSent'), wallet: short, network: chain.name }));
 }
 
 /** True when this phone holds a wallet. */

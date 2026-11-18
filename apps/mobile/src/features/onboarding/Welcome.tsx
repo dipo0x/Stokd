@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GradientText } from '@/components/GradientText';
 import { Icon } from '@/components/Icon';
 import { PrimaryButton } from '@/components/PrimaryButton';
+import { useT } from '@/lib/i18n';
 import { useKeyframes } from '@/motion';
 import { colors, fonts, tracking } from '@/theme';
 
@@ -13,14 +14,10 @@ import { HeroArt } from './HeroArt';
 type Props = {
   active: boolean;
   onContinue: () => void;
-  /** Signs in with an existing passkey. */
-  onSignIn: () => void;
   /** Secondary: sign in with an emailed code instead. */
   onEmail?: () => void;
   busy?: boolean;
   error?: string | null;
-  /** Replaces "I already have an account", e.g. when a remembered session only needs Face ID. */
-  signInLabel?: string;
 };
 
 function useRiseIn(start: number, end: number, active: boolean) {
@@ -32,7 +29,8 @@ function useRiseIn(start: number, end: number, active: boolean) {
   }));
 }
 
-export function Welcome({ active, onContinue, onSignIn, onEmail, busy, error, signInLabel }: Props) {
+export function Welcome({ active, onContinue, onEmail, busy, error }: Props) {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const copyStyle = useRiseIn(0.6, 1.3, active);
   const actionsStyle = useRiseIn(0.9, 1.6, active);
@@ -43,41 +41,31 @@ export function Welcome({ active, onContinue, onSignIn, onEmail, busy, error, si
       <View style={[styles.content, { paddingBottom: insets.bottom + 6 }]}>
         <Animated.View style={[styles.copy, copyStyle]}>
           <View>
-            <Text style={styles.headline}>Buy stocks with</Text>
+            <Text style={styles.headline}>{t('onboarding.welcome.headline1')}</Text>
             <View style={styles.row}>
-              <Text style={styles.headline}>{'your '}</Text>
+              <Text style={styles.headline}>{t('onboarding.welcome.headline2')}</Text>
               <GradientText style={styles.headline} gradient="linear-gradient(90deg, #EFE7CC, #B8AE7E)">
-                people.
+                {t('onboarding.welcome.headline3')}
               </GradientText>
             </View>
           </View>
-          <Text style={styles.body}>Tokenized stocks, bought together, held in your own wallet.</Text>
+          <Text style={styles.body}>{t('onboarding.welcome.body')}</Text>
         </Animated.View>
 
         <Animated.View style={[styles.actions, actionsStyle]}>
           <PrimaryButton
             compact
             layout="center"
-            style={{ minWidth: 300, height: 62, borderRadius: 31, paddingLeft: 9 }}
-            label="Continue with passkey"
+            style={{ minWidth: 300, height: 62, borderRadius: 31, paddingHorizontal: 28 }}
+            label={t('onboarding.welcome.passkey')}
             loading={busy}
             onPress={onContinue}
-            leading={
-              <View style={styles.keyDisc}>
-                <Icon name="key" size={19} color={colors.goldSoft} />
-              </View>
-            }
             trailing={<Icon name="arrowRight" size={18} color={colors.ink} />}
           />
           {error && <Text style={styles.error}>{error}</Text>}
-          {signInLabel && (
-            <Pressable accessibilityRole="button" hitSlop={10} onPress={onSignIn} style={styles.signIn}>
-              <Text style={styles.secondary}>{signInLabel}</Text>
-            </Pressable>
-          )}
           {onEmail && (
             <Pressable accessibilityRole="button" hitSlop={10} onPress={onEmail} style={styles.signIn}>
-              <Text style={styles.secondary}>Sign up with email</Text>
+              <Text style={styles.secondary}>{t('onboarding.welcome.continueEmail')}</Text>
             </Pressable>
           )}
         </Animated.View>
@@ -106,15 +94,6 @@ const styles = StyleSheet.create({
     color: colors.body,
   },
   actions: { gap: 18, alignItems: 'center' },
-  keyDisc: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundImage: 'linear-gradient(180deg, #2A2724, #121110)',
-    boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.12)',
-  },
   hint: {
     fontFamily: fonts.medium,
     fontSize: 13,

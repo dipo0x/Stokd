@@ -2,24 +2,25 @@ import * as Haptics from 'expo-haptics';
 import { Modal, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useT, type Key } from '@/lib/i18n';
 import { colors, fonts, tracking } from '@/theme';
 
 import type { ChartSettings, ChartType } from './chartSettings';
 
-const TYPES: { id: ChartType; label: string }[] = [
-  { id: 'area', label: 'Area' },
-  { id: 'line', label: 'Line' },
-  { id: 'candles', label: 'Candles' },
+const TYPES: { id: ChartType; label: Key }[] = [
+  { id: 'area', label: 'stocks.chartSettings.area' },
+  { id: 'line', label: 'stocks.chartSettings.line' },
+  { id: 'candles', label: 'stocks.chartSettings.candles' },
 ];
 
-const TOGGLES: { id: keyof ChartSettings; label: string; hint: string; dot?: string }[] = [
-  { id: 'sma', label: 'SMA 20', hint: 'Simple moving average', dot: '#FFC857' },
-  { id: 'ema', label: 'EMA 50', hint: 'Exponential moving average', dot: '#B58CFF' },
-  { id: 'bollinger', label: 'Bollinger bands', hint: '20 readings, 2 deviations', dot: '#7CC4FF' },
-  { id: 'rsi', label: 'RSI 14', hint: 'Momentum, shown below the chart', dot: '#B58CFF' },
-  { id: 'previousClose', label: 'Previous close line', hint: 'Dashed reference' },
-  { id: 'grid', label: 'Grid', hint: 'Price and time lines' },
-  { id: 'percent', label: 'Axis in percent', hint: 'Change from the left edge instead of dollars' },
+const TOGGLES: { id: keyof ChartSettings; label: Key; hint: Key; dot?: string }[] = [
+  { id: 'sma', label: 'stocks.chartSettings.sma', hint: 'stocks.chartSettings.sma.hint', dot: '#FFC857' },
+  { id: 'ema', label: 'stocks.chartSettings.ema', hint: 'stocks.chartSettings.ema.hint', dot: '#B58CFF' },
+  { id: 'bollinger', label: 'stocks.chartSettings.bollinger', hint: 'stocks.chartSettings.bollinger.hint', dot: '#7CC4FF' },
+  { id: 'rsi', label: 'stocks.chartSettings.rsi', hint: 'stocks.chartSettings.rsi.hint', dot: '#B58CFF' },
+  { id: 'previousClose', label: 'stocks.chartSettings.previousClose', hint: 'stocks.chartSettings.previousClose.hint' },
+  { id: 'grid', label: 'stocks.chartSettings.grid', hint: 'stocks.chartSettings.grid.hint' },
+  { id: 'percent', label: 'stocks.chartSettings.percent', hint: 'stocks.chartSettings.percent.hint' },
 ];
 
 export function ChartSettingsSheet({
@@ -33,51 +34,52 @@ export function ChartSettingsSheet({
   onChange: (s: ChartSettings) => void;
   onClose: () => void;
 }) {
+  const t = useT();
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={styles.scrim} onPress={onClose} />
       <View style={[styles.sheet, { paddingBottom: insets.bottom + 18 }]}>
         <View style={styles.grab} />
-        <Text style={styles.title}>Chart settings</Text>
+        <Text style={styles.title}>{t('stocks.chartSettings.title')}</Text>
 
-        <Text style={styles.label}>Style</Text>
+        <Text style={styles.label}>{t('stocks.chartSettings.style')}</Text>
         <View style={styles.segment}>
-          {TYPES.map((t) => (
+          {TYPES.map((ty) => (
             <Text
-              key={t.id}
+              key={ty.id}
               onPress={() => {
                 Haptics.selectionAsync();
-                onChange({ ...settings, type: t.id });
+                onChange({ ...settings, type: ty.id });
               }}
-              style={[styles.seg, settings.type === t.id ? styles.segOn : styles.segOff]}
+              style={[styles.seg, settings.type === ty.id ? styles.segOn : styles.segOff]}
             >
-              {t.label}
+              {t(ty.label)}
             </Text>
           ))}
         </View>
 
-        <Text style={styles.label}>Indicators and display</Text>
-        {TOGGLES.map((t) => (
-          <View key={t.id} style={styles.row}>
+        <Text style={styles.label}>{t('stocks.chartSettings.indicators')}</Text>
+        {TOGGLES.map((tg) => (
+          <View key={tg.id} style={styles.row}>
             <View style={{ flex: 1 }}>
               <View style={styles.rowTitle}>
-                {t.dot && <View style={[styles.dot, { backgroundColor: t.dot }]} />}
-                <Text style={styles.rowText}>{t.label}</Text>
+                {tg.dot && <View style={[styles.dot, { backgroundColor: tg.dot }]} />}
+                <Text style={styles.rowText}>{t(tg.label)}</Text>
               </View>
-              <Text style={styles.hint}>{t.hint}</Text>
+              <Text style={styles.hint}>{t(tg.hint)}</Text>
             </View>
             <Switch
-              value={Boolean(settings[t.id])}
+              value={Boolean(settings[tg.id])}
               onValueChange={(v) => {
                 Haptics.selectionAsync();
-                onChange({ ...settings, [t.id]: v });
+                onChange({ ...settings, [tg.id]: v });
               }}
               trackColor={{ true: colors.up, false: 'rgba(255,255,255,0.14)' }}
             />
           </View>
         ))}
-        <Text style={styles.fine}>Indicators are worked out from the NAV readings you see on the chart.</Text>
+        <Text style={styles.fine}>{t('stocks.chartSettings.note')}</Text>
       </View>
     </Modal>
   );

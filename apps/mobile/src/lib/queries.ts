@@ -9,6 +9,7 @@ import {
   fetchWallet,
   fetchMe,
   fetchOpenSquads,
+  fetchMySquads,
   fetchPortfolio,
   fetchPortfolioHistory,
   type HistoryRange,
@@ -35,6 +36,12 @@ export const queries = {
     ({ key: `me:activity:${network}`, staleMs: 20 * SECOND, fetch: (priority, signal) => fetchActivity(network, { priority, signal }) }) satisfies Query<unknown>,
   stocks: () =>
     ({ key: 'stocks', staleMs: MINUTE, fetch: (priority, signal) => fetchStocks({ priority, signal }) }) satisfies Query<unknown>,
+  mySquads: (address: string, status: 'open' | 'filled' | 'refunded') =>
+    ({
+      key: `squads:mine:${address.toLowerCase()}:${status}`,
+      staleMs: 30 * SECOND,
+      fetch: (priority, signal) => fetchMySquads(address, status, { priority, signal }),
+    }) satisfies Query<unknown>,
   openSquads: () =>
     ({
       key: 'squads:open',

@@ -1,20 +1,24 @@
+import { intlTag, type Key } from '@/lib/i18n';
+
 import type { ActivityItem } from './types';
 
-export const CATEGORIES: { id: string; label: string; kinds: readonly ActivityItem['kind'][] | null }[] = [
-  { id: 'all', label: 'All categories', kinds: null },
-  { id: 'deposit', label: 'Deposits', kinds: ['deposit'] },
-  { id: 'withdrawal', label: 'Withdrawals', kinds: ['withdrawal'] },
-  { id: 'bought', label: 'Stock bought', kinds: ['seat', 'filled'] },
-  { id: 'sent', label: 'Stock sent out', kinds: ['sale'] },
-  { id: 'refund', label: 'Refunds', kinds: ['refund'] },
-  { id: 'boost', label: 'Boosts', kinds: ['boost'] },
+/** `label` is a translation key; translate it where it is drawn. */
+export const CATEGORIES: { id: string; label: Key; kinds: readonly ActivityItem['kind'][] | null }[] = [
+  { id: 'all', label: 'activity.cat.all', kinds: null },
+  { id: 'deposit', label: 'activity.cat.deposit', kinds: ['deposit'] },
+  { id: 'withdrawal', label: 'activity.cat.withdrawal', kinds: ['withdrawal'] },
+  { id: 'bought', label: 'activity.cat.bought', kinds: ['seat', 'filled'] },
+  { id: 'sent', label: 'activity.cat.sent', kinds: ['sale'] },
+  { id: 'refund', label: 'activity.cat.refund', kinds: ['refund'] },
+  { id: 'boost', label: 'activity.cat.boost', kinds: ['boost'] },
 ];
 
-export const STATUSES: { id: string; label: string; value: ActivityItem['status'] | null }[] = [
-  { id: 'all', label: 'All statuses', value: null },
-  { id: 'completed', label: 'Completed', value: 'completed' },
-  { id: 'pending', label: 'Pending', value: 'pending' },
-  { id: 'reversed', label: 'Reversed', value: 'reversed' },
+/** `label` is a translation key; translate it where it is drawn. */
+export const STATUSES: { id: string; label: Key; value: ActivityItem['status'] | null }[] = [
+  { id: 'all', label: 'activity.status.all', value: null },
+  { id: 'completed', label: 'activity.status.completed', value: 'completed' },
+  { id: 'pending', label: 'activity.status.pending', value: 'pending' },
+  { id: 'reversed', label: 'activity.status.reversed', value: 'reversed' },
 ];
 
 export const monthKey = (iso: string) => {
@@ -24,7 +28,7 @@ export const monthKey = (iso: string) => {
 
 export const monthName = (key: string) => {
   const [y, m] = key.split('-').map(Number);
-  return new Date(y!, m! - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  return new Date(y!, m! - 1, 1).toLocaleDateString(intlTag(), { month: 'long', year: 'numeric' });
 };
 
 /** Dollars that came in and went out across some entries. Reversed ones are left out. */

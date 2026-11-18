@@ -2,6 +2,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { Icon } from '@/components/Icon';
 import type { BoostPool } from '@/lib/api';
+import { useT } from '@/lib/i18n';
 import { colors, fonts, tracking } from '@/theme';
 
 import { ratePct, timeLeft, usdShort } from './format';
@@ -13,6 +14,7 @@ const GOLD = '#FFC857';
  * best pool; says so when there are more. Nothing renders when no sponsor has a pool open.
  */
 export function BoostCard({ pools, ticker }: { pools: BoostPool[]; ticker: string }) {
+  const t = useT();
   if (pools.length === 0) return null;
   const best = pools[0]!;
   return (
@@ -20,32 +22,31 @@ export function BoostCard({ pools, ticker }: { pools: BoostPool[]; ticker: strin
       <View style={styles.head}>
         <View style={styles.badge}>
           <Icon name="bolt" size={14} color="#1A1206" strokeWidth={0} filled />
-          <Text style={styles.badgeText}>BOOST</Text>
+          <Text style={styles.badgeText}>{t('boost.card.badge')}</Text>
         </View>
         <Text style={styles.rate}>+{ratePct(best.rateBps)}</Text>
       </View>
-      <Text style={styles.title}>Extra {ticker} on every seat</Text>
+      <Text style={styles.title}>{t('boost.card.title', { ticker })}</Text>
       <Text style={styles.body}>
-        Fill a squad for {ticker} and a sponsor adds {ratePct(best.rateBps)} bonus stock to each seat, up to {usdShort(best.capPerBuyer)} per
-        person. Hold {best.vestDays} days to keep it.
+        {t('boost.card.body', { ticker, rate: ratePct(best.rateBps), cap: usdShort(best.capPerBuyer), days: best.vestDays })}
       </Text>
       <View style={styles.stats}>
         <View style={styles.stat}>
           <Text style={styles.statValue}>{usdShort(best.remaining)}</Text>
-          <Text style={styles.statLabel}>left in pool</Text>
+          <Text style={styles.statLabel}>{t('boost.card.leftInPool')}</Text>
         </View>
         <View style={styles.stat}>
           <Text style={styles.statValue}>{timeLeft(best.endsAt)}</Text>
-          <Text style={styles.statLabel}>until it ends</Text>
+          <Text style={styles.statLabel}>{t('boost.card.untilEnds')}</Text>
         </View>
         <View style={styles.stat}>
-          <Text style={styles.statValue}>{best.vestDays} days</Text>
-          <Text style={styles.statLabel}>to unlock</Text>
+          <Text style={styles.statValue}>{t('boost.card.days', { days: best.vestDays })}</Text>
+          <Text style={styles.statLabel}>{t('boost.card.toUnlock')}</Text>
         </View>
       </View>
-      {best.gate && <Text style={styles.note}>Holders of the sponsor’s community token only.</Text>}
-      {pools.length > 1 && <Text style={styles.note}>{pools.length - 1} more {pools.length === 2 ? 'pool' : 'pools'} for this stock.</Text>}
-      <Text style={styles.fine}>Sell inside {best.vestDays} days and your bonus goes to the squadmates who held.</Text>
+      {best.gate && <Text style={styles.note}>{t('boost.card.gated')}</Text>}
+      {pools.length > 1 && <Text style={styles.note}>{t(pools.length === 2 ? 'boost.card.morePools.one' : 'boost.card.morePools.other', { n: pools.length - 1 })}</Text>}
+      <Text style={styles.fine}>{t('boost.card.fine', { days: best.vestDays })}</Text>
     </View>
   );
 }

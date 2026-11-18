@@ -1,13 +1,14 @@
 import { router } from 'expo-router';
-import { useEffect, useState, type ReactNode } from 'react';
-import { Alert, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Alert, AppState, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { Ambient, topGlows } from '@/components/Ambient';
+import { t as tr, useT } from '@/lib/i18n';
 import { sendEmailCode, signOut as endSession, restoreSession, verifyEmailCode, type Session } from '@/lib/api';
 import { preloadHome } from '@/lib/preload';
 import { passkeyEnabled, setPasskeyEnabled, unlockWithBiometrics } from '@/lib/unlock';
-import { createAccount, discardWallet, hasWallet, restoreAccount, signInWithPasskey, signOut } from '@/lib/wallet';
+import { createAccount, discardWallet, hasWallet, restoreAccount, signInWithPasskey, signOut, walletAddress } from '@/lib/wallet';
 import { ease } from '@/motion';
 import { colors } from '@/theme';
 
@@ -35,6 +36,7 @@ function Layer({ visible, children }: { visible: boolean; children: ReactNode })
 }
 
 export function OnboardingFlow() {
+  const t = useT();
   const [showSplash, setShowSplash] = useState(true);
   const [started, setStarted] = useState(false);
   const [step, setStep] = useState(0);
@@ -123,7 +125,7 @@ export function OnboardingFlow() {
       if (next.user?.handle) finish();
       else startCreate();
     } catch (e) {
-      setAuthError(e instanceof Error ? e.message : 'Couldn’t sign in. Try again.');
+      setAuthError(e instanceof Error ? e.message : tr('onboarding.welcome.signInFailed'));
     } finally {
       setPending(false);
     }
@@ -131,9 +133,9 @@ export function OnboardingFlow() {
 
   // Right after the account is made: offer Face ID for next time, as a prompt over the finished profile.
   const offerPasskey = () =>
-    Alert.alert('Continue with passkey next time?', 'Open Stokd with Face ID. No email code, no typing.', [
+    Alert.alert(tr('onboarding.passkey.title'), tr('onboarding.passkey.body'), [
       {
-        text: 'Not now',
+        text: tr('onboarding.passkey.notNow'),
         style: 'cancel',
         onPress: async () => {
           await setPasskeyEnabled(false);
@@ -141,7 +143,7 @@ export function OnboardingFlow() {
         },
       },
       {
-        text: 'Turn on',
+        text: tr('onboarding.passkey.turnOn'),
         isPreferred: true,
         onPress: async () => {
           // Confirm it works now, so the first return isn't the first time Face ID is asked.
@@ -161,30 +163,91 @@ export function OnboardingFlow() {
     setStep(1);
   };
 
+  /** The account this email belongs to, when it already has one. The recovery phrase must open this wallet. */
+  const expected = useRef<string | null>(null);
+
+  // Continue with email: one path for both. A known email signs in (straight in if its wallet is on this phone,
+  // with the recovery phrase if not); a new email makes the account.
   const verifyEmail = async (email: string, code: string) => {
     const result = await verifyEmailCode(email, code);
-    if (mode === 'create' && result.existing) {
-      throw new Error('That email already has a Stokd account. Go back and choose “I already have an account”.');
-    }
-    if (mode === 'restore' && !result.existing) throw new Error('No Stokd account uses that email.');
     setProof(result.proof);
-    if (mode === 'restore') return setStep(3);
+    const here = (await hasWallet()) ? (await walletAddress()).toLowerCase() : null;
+
+    if (result.existing) {
+      // An older server doesn't say which wallet the account uses: try the wallet on this phone, and if that
+      // isn't the account, ask for the recovery phrase. A known email never makes a new account.
+      if (!result.address) {
+        if (here) {
+          const next = await signInWithPasskey();
+          if (next?.user?.handle) {
+            setSession(next);
+            return finish();
+          }
+          await endSession().catch(() => {});
+        }
+        expected.current = null;
+        return setStep(3);
+      }
+      if (here === result.address.toLowerCase()) {
+        const next = await signInWithPasskey();
+        if (!next) throw new Error(tr('onboarding.welcome.signInFailed'));
+        setSession(next);
+        return next.user?.handle ? finish() : setStep(2);
+      }
+      expected.current = result.address.toLowerCase();
+      return setStep(3);
+    }
+
+    // New email. A wallet already on this phone that belongs to another account must not be reused for it.
     const next = await createAccount();
+    if (next.user?.handle) {
+      await endSession().catch(() => {});
+      throw new Error(tr('onboarding.email.phoneTaken', { handle: next.user.handle }));
+    }
     setSession(next);
-    if (next.user?.handle) finish();
-    else setStep(2);
+    setStep(2);
   };
 
   const restore = async (phrase: string) => {
     const next = await restoreAccount(phrase);
+    if (expected.current && next.address.toLowerCase() !== expected.current) {
+      await discardWallet();
+      await endSession().catch(() => {});
+      throw new Error(tr('onboarding.restore.wrongWallet'));
+    }
     if (!next.user?.handle) {
       await discardWallet();
       await endSession().catch(() => {});
-      throw new Error('That phrase doesn’t belong to an existing Stokd account.');
+      throw new Error(tr('onboarding.restore.notFound'));
     }
     setSession(next);
     finish();
   };
+
+  // No unlock button: Face ID asks by itself. A wallet already on this phone means the person has been here
+  // before, so the Welcome screen goes straight to Face ID instead of waiting for a tap.
+  const autoTried = useRef(false);
+  useEffect(() => {
+    if (!started || step !== 0 || restored !== 'onboarding' || autoTried.current) return;
+    autoTried.current = true;
+    Promise.all([hasWallet(), passkeyEnabled()]).then(([wallet, on]) => {
+      if (wallet && on) void authenticate();
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [started, step, restored]);
+
+  // Cancelled Face ID on a remembered session: ask again the next time they come back to the app. Only a return
+  // from the background counts; the Face ID sheet itself makes the app briefly inactive, which would loop.
+  const lastState = useRef(AppState.currentState);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (next) => {
+      const from = lastState.current;
+      lastState.current = next;
+      if (next === 'active' && from === 'background' && restored === 'locked') void unlock();
+    });
+    return () => sub.remove();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restored]);
 
   return (
     <View style={styles.root}>
@@ -198,8 +261,6 @@ export function OnboardingFlow() {
           active={started && step === 0}
           onContinue={authenticate}
           busy={pending}
-          onSignIn={unlock}
-          signInLabel={restored === 'locked' ? 'Unlock with Face ID' : undefined}
           onEmail={startCreate}
           error={authError}
         />
@@ -209,7 +270,7 @@ export function OnboardingFlow() {
           active={started && step === 1}
           onSendCode={sendEmailCode}
           onVerify={verifyEmail}
-          title={mode === 'create' ? 'Your email' : 'Confirm your email'}
+          title={mode === 'create' ? t('onboarding.email.title') : t('onboarding.email.confirmTitle')}
         />
       </Layer>
       <Layer visible={step === 2}>

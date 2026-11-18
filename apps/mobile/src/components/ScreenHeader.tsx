@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useT } from '@/lib/i18n';
 import { colors, fonts, tracking } from '@/theme';
 
 import { GlassIconButton } from './GlassIconButton';
@@ -17,11 +18,12 @@ type Props = {
 
 /** Back (or close) button, centred title and an optional right slot. */
 export function ScreenHeader({ title, close, right, onBack }: Props) {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const back = onBack ?? (() => (router.canGoBack() ? router.back() : router.replace('/home')));
   return (
     <View style={[styles.row, { paddingTop: insets.top + 8 }]}>
-      <GlassIconButton icon={close ? 'close' : 'chevronLeft'} accessibilityLabel={close ? 'Close' : 'Back'} onPress={back} />
+      <GlassIconButton icon={close ? 'close' : 'chevronLeft'} accessibilityLabel={close ? t('common.close') : t('common.back')} onPress={back} />
       <Text style={styles.title} numberOfLines={1}>
         {title}
       </Text>

@@ -6,6 +6,7 @@ import { Icon } from '@/components/Icon';
 import { Person } from '@/features/avatars/Person';
 import { dollars } from '@/features/home/numbers';
 import type { AllowanceView } from '@/lib/api';
+import { useT } from '@/lib/i18n';
 import { colors, fonts } from '@/theme';
 
 import { nameOf, toInvestNow, useAllowances } from './allowance';
@@ -15,6 +16,7 @@ import { nameOf, toInvestNow, useAllowances } from './allowance';
  * you fund with how many buys wait on you. Renders nothing while there are no open grants.
  */
 export function SponsorCards() {
+  const t = useT();
   const { received, sponsored } = useAllowances();
   if (received.length === 0 && sponsored.length === 0) return null;
   return (
@@ -24,8 +26,8 @@ export function SponsorCards() {
           key={g.grantId}
           grant={g}
           who={g.sponsor}
-          title={`From ${nameOf(g.sponsor)}`}
-          note={`${dollars(toInvestNow(g))} to invest this week`}
+          title={t('sponsor.card.from', { name: nameOf(g.sponsor) })}
+          note={t('sponsor.card.toInvest', { amount: dollars(toInvestNow(g)) })}
         />
       ))}
       {sponsored.map((g) => (
@@ -33,8 +35,12 @@ export function SponsorCards() {
           key={g.grantId}
           grant={g}
           who={g.member}
-          title={`You fund ${nameOf(g.member)}`}
-          note={g.pendingRequests === 0 ? `${dollars(g.balance)} left · no requests waiting` : `${g.pendingRequests} ${g.pendingRequests === 1 ? 'request' : 'requests'} waiting`}
+          title={t('sponsor.card.youFund', { name: nameOf(g.member) })}
+          note={
+            g.pendingRequests === 0
+              ? t('sponsor.card.noRequests', { amount: dollars(g.balance) })
+              : t(g.pendingRequests === 1 ? 'sponsor.card.requests.one' : 'sponsor.card.requests.other', { n: g.pendingRequests })
+          }
           attention={g.pendingRequests > 0}
         />
       ))}

@@ -4,22 +4,24 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon, type IconName } from '@/components/Icon';
 import { Liquid } from '@/components/Liquid';
+import { useT, type Key } from '@/lib/i18n';
 import { colors, fonts, tracking } from '@/theme';
 
-const METHODS: { icon: IconName; title: string; note: string; route: '/add-money/receive' | '/add-money'; soon?: boolean }[] = [
-  { icon: 'qr', title: 'Crypto', note: 'Send USDC on Base from any wallet or exchange', route: '/add-money/receive' },
-  { icon: 'card', title: 'Cash', note: 'Card and bank transfer in your local currency', route: '/add-money', soon: true },
+const METHODS: { icon: IconName; title: Key; note: Key; route: '/add-money/receive' | '/add-money'; soon?: boolean }[] = [
+  { icon: 'qr', title: 'stocks.deposit.crypto', note: 'stocks.deposit.crypto.note', route: '/add-money/receive' },
+  { icon: 'card', title: 'stocks.deposit.cash', note: 'stocks.deposit.cash.note', route: '/add-money', soon: true },
 ];
 
 /** "Deposit methods": where cash comes from when there isn't enough to buy. */
 export function DepositSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+  const t = useT();
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={styles.scrim} onPress={onClose} />
       <View style={[styles.sheet, { paddingBottom: insets.bottom + 22 }]}>
         <View style={styles.grab} />
-        <Text style={styles.title}>Deposit methods</Text>
+        <Text style={styles.title}>{t('stocks.deposit.title')}</Text>
         {METHODS.map((m) => (
           <Liquid
             key={m.title}
@@ -37,16 +39,16 @@ export function DepositSheet({ visible, onClose }: { visible: boolean; onClose: 
               </View>
               <View style={{ flex: 1 }}>
                 <View style={styles.titleRow}>
-                  <Text style={styles.rowTitle}>{m.title}</Text>
-                  {m.soon && <Text style={styles.soon}>Soon</Text>}
+                  <Text style={styles.rowTitle}>{t(m.title)}</Text>
+                  {m.soon && <Text style={styles.soon}>{t('stocks.deposit.soon')}</Text>}
                 </View>
-                <Text style={styles.note}>{m.note}</Text>
+                <Text style={styles.note}>{t(m.note)}</Text>
               </View>
               <Icon name="chevronRight" size={18} color={colors.dim} />
             </View>
           </Liquid>
         ))}
-        <Text style={styles.fine}>Cash in your Stokd wallet is USDC on Base.</Text>
+        <Text style={styles.fine}>{t('stocks.deposit.fine')}</Text>
       </View>
     </Modal>
   );

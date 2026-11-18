@@ -16,3 +16,13 @@ export async function shareView(view: ViewHandle | null, message: string) {
   }
   return Share.share({ message });
 }
+
+/** Puts a picture of the view on the clipboard, ready to paste into a chat. False on builds without the snapshot module. */
+export async function copyViewImage(view: ViewHandle | null): Promise<boolean> {
+  if (!view || !NativeModules.RNViewShot) return false;
+  const { captureRef } = require('react-native-view-shot') as typeof import('react-native-view-shot');
+  const Clipboard = require('expo-clipboard') as typeof import('expo-clipboard');
+  const base64 = await captureRef(view, { format: 'png', quality: 1, result: 'base64' });
+  await Clipboard.setImageAsync(base64);
+  return true;
+}

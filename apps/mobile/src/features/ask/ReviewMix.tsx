@@ -11,6 +11,7 @@ import { TickerBadge } from '@/features/home/TickerBadge';
 import { fromUnits, tokenAmount, toUnits, USDC_DECIMALS } from '@/features/stocks/trade/units';
 import { ApiError, fetchSwapCalls, fetchSwapQuote, fetchWallet, type Mix, type SwapQuote } from '@/lib/api';
 import { useQuery } from '@/lib/cache';
+import { t as tr, useT } from '@/lib/i18n';
 import { queries } from '@/lib/queries';
 import { isUserCancel, sendBaseCalls } from '@/lib/wallet';
 import { colors, fonts, tracking } from '@/theme';
@@ -22,6 +23,7 @@ const MIN_LINE_USD = 1;
 
 /** Every line of the mix priced live, the total, then one approval that buys them all in turn. */
 export function ReviewMix({ mix, iconOf, onClose }: { mix: Mix | null; iconOf: (a: string) => string | null; onClose: () => void }) {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const stocks = useQuery(queries.stocks()).data ?? null;
   const [lines, setLines] = useState<Record<string, LineState>>({});
@@ -52,7 +54,7 @@ export function ReviewMix({ mix, iconOf, onClose }: { mix: Mix | null; iconOf: (
         .then((quote) => !ctl.signal.aborted && setLines((s) => ({ ...s, [l.address]: { quote, error: null } })))
         .catch((err) => {
           if (ctl.signal.aborted) return;
-          setLines((s) => ({ ...s, [l.address]: { quote: null, error: err instanceof ApiError ? err.message : 'No price right now' } }));
+          setLines((s) => ({ ...s, [l.address]: { quote: null, error: err instanceof ApiError ? err.message : tr('ask.review.noPrice') } }));
         });
     }
     return () => ctl.abort();
@@ -84,20 +86,20 @@ export function ReviewMix({ mix, iconOf, onClose }: { mix: Mix | null; iconOf: (
     } catch (err) {
       setPhase('review');
       if (isUserCancel(err)) return;
-      setProblem(err instanceof ApiError ? err.message : err instanceof Error ? err.message : 'The buy didn’t go through.');
+      setProblem(err instanceof ApiError ? err.message : err instanceof Error ? err.message : tr('ask.review.failed'));
     }
   };
 
   const busy = phase === 'sending';
   const label = tooSmall.length
-    ? 'A line is under $1'
+    ? t('ask.review.underMin')
     : short
-      ? 'Add money'
+      ? t('ask.review.addMoney')
       : failed
-        ? 'A stock has no price'
+        ? t('ask.review.stockNoPrice')
         : !quoted
-          ? 'Getting prices…'
-          : `Approve ${amounts.length} buys · $${fromUnits(total, USDC_DECIMALS).toFixed(2)}`;
+          ? t('ask.review.gettingPrices')
+          : t(amounts.length === 1 ? 'ask.review.approve.one' : 'ask.review.approve.other', { count: amounts.length, amount: `$${fromUnits(total, USDC_DECIMALS).toFixed(2)}` });
   const can = !busy && !tooSmall.length && !failed && (short || quoted);
 
   return (
@@ -108,10 +110,10 @@ export function ReviewMix({ mix, iconOf, onClose }: { mix: Mix | null; iconOf: (
             <View style={styles.doneBadge}>
               <Icon name="check" size={34} color={colors.ink} strokeWidth={2.6} />
             </View>
-            <Text style={styles.doneTitle}>Bought {sent} of {amounts.length}</Text>
-            <Text style={styles.doneNote}>{mix.title} is in your wallet on Base. It can take a minute to show in your portfolio.</Text>
+            <Text style={styles.doneTitle}>{t('ask.review.boughtOf', { sent, total: amounts.length })}</Text>
+            <Text style={styles.doneNote}>{t('ask.review.doneNote', { title: mix.title })}</Text>
             <Text onPress={() => WebBrowser.openBrowserAsync('https://basescan.org/')} style={styles.link}>
-              View on Basescan
+              {t('ask.review.basescan')}
             </Text>
             <Pressable
               accessibilityRole="button"
@@ -122,17 +124,17 @@ export function ReviewMix({ mix, iconOf, onClose }: { mix: Mix | null; iconOf: (
               }}
               style={({ pressed }) => [styles.cta, pressed && { opacity: 0.85 }]}
             >
-              <Text style={styles.ctaText}>See portfolio</Text>
+              <Text style={styles.ctaText}>{t('ask.review.seePortfolio')}</Text>
             </Pressable>
           </View>
         ) : (
           <>
             <View style={styles.head}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.kicker}>REVIEW · BASE</Text>
+                <Text style={styles.kicker}>{t('ask.review.kicker')}</Text>
                 <Text style={styles.title}>{mix.title}</Text>
               </View>
-              <GlassIconButton icon="close" size={38} accessibilityLabel="Close" onPress={busy ? () => {} : onClose} />
+              <GlassIconButton icon="close" size={38} accessibilityLabel={t('common.close')} onPress={busy ? () => {} : onClose} />
             </View>
 
             <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 16 }} showsVerticalScrollIndicator={false}>
@@ -148,7 +150,7 @@ export function ReviewMix({ mix, iconOf, onClose }: { mix: Mix | null; iconOf: (
                       <View style={{ flex: 1, gap: 2 }}>
                         <Text style={styles.sym}>{l.symbol}</Text>
                         <Text style={styles.sub} numberOfLines={1}>
-                          {didSend ? 'Bought' : sending ? 'Confirm in your wallet…' : st?.error ? st.error : out ? `≈ ${out} ${l.symbol}` : 'Pricing…'}
+                          {didSend ? t('ask.review.bought') : sending ? t('ask.review.confirm') : st?.error ? st.error : out ? `≈ ${out} ${l.symbol}` : t('ask.review.pricing')}
                         </Text>
                       </View>
                       {sending ? (
@@ -164,13 +166,13 @@ export function ReviewMix({ mix, iconOf, onClose }: { mix: Mix | null; iconOf: (
               </View>
 
               <View style={styles.totals}>
-                <Row k="Total" v={`$${fromUnits(total, USDC_DECIMALS).toFixed(2)}`} strong />
-                <Row k="Network fees" v={quoted ? (gas > 0 ? `≈ $${gas.toFixed(2)}` : 'Covered') : '…'} />
-                <Row k="Your USDC" v={usdc === null ? '…' : `$${fromUnits(usdc, USDC_DECIMALS).toFixed(2)}`} tone={short ? colors.down : undefined} />
+                <Row k={t('ask.review.total')} v={`$${fromUnits(total, USDC_DECIMALS).toFixed(2)}`} strong />
+                <Row k={t('ask.review.fees')} v={quoted ? (gas > 0 ? `≈ $${gas.toFixed(2)}` : t('ask.review.covered')) : '…'} />
+                <Row k={t('ask.review.yourUsdc')} v={usdc === null ? '…' : `$${fromUnits(usdc, USDC_DECIMALS).toFixed(2)}`} tone={short ? colors.down : undefined} />
               </View>
 
               <Text style={styles.fine}>
-                {amounts.length} separate buys on Base, each one approved by your wallet. Prices move until each lands. Tokenized stocks track a price and give no ownership. Not advice.
+                {t(amounts.length === 1 ? 'ask.review.fine.one' : 'ask.review.fine.other', { count: amounts.length })}
               </Text>
               {problem && <Text style={styles.problem}>{problem}</Text>}
             </ScrollView>

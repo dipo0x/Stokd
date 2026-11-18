@@ -79,7 +79,9 @@ export async function emailAuthRoutes(app: FastifyInstance) {
     }
     await db.delete(schema.emailCodes).where(eq(schema.emailCodes.email, email));
     const account = await db.query.users.findFirst({ where: eq(schema.users.email, email), columns: { address: true } });
-    return { proof: emailProof(email), email, /** An account already uses this email: the person is coming back, not signing up. */ existing: Boolean(account) };
+    // An account already uses this email: the person is coming back, not signing up. Its wallet tells the app whether
+    // that wallet is already on this phone (sign straight in) or needs its recovery phrase (new phone).
+    return { proof: emailProof(email), email, existing: Boolean(account), address: account?.address ?? null };
   });
 }
 

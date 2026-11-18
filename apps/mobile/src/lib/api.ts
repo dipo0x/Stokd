@@ -3,6 +3,7 @@ import { AppState } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 
 import { forgetAccount, getCached, setCached } from './cache';
+import { t } from './i18n';
 import { assertSafeSwapCalls } from './swapGuard';
 
 /** EXPO_PUBLIC_API_URL wins; in development the API runs on the machine serving Metro. */
@@ -164,14 +165,14 @@ async function send<T>(path: string, init: RequestInit) {
     });
   } catch {
     if (init.signal?.aborted) throw new ApiError(0, 'aborted', 'Request cancelled');
-    throw new ApiError(0, 'offline', "Can't reach Stokd right now. Check your connection.");
+    throw new ApiError(0, 'offline', t('errors.offline'));
   } finally {
     clearTimeout(timer);
   }
 
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(res.status, data.error ?? 'unknown', data.message ?? 'Something went wrong');
+  if (!res.ok) throw new ApiError(res.status, data.error ?? 'unknown', data.message ?? t('errors.generic'));
   return data as T;
 }
 
@@ -214,7 +215,7 @@ export async function sendEmailCode(email: string) {
 
 /** Checks the code. `proof` is spent when the profile is saved; `existing` says an account already uses this email. */
 export function verifyEmailCode(email: string, code: string) {
-  return request<{ proof: string; email: string; existing: boolean }>('/v1/auth/email/verify', {
+  return request<{ proof: string; email: string; existing: boolean; address: string | null }>('/v1/auth/email/verify', {
     method: 'POST',
     body: { email: email.trim(), code: code.trim() },
   });
@@ -376,6 +377,14 @@ export type OpenSquad = {
   seatPrice: string;
   deadline: string;
 };
+
+export type MySquad = OpenSquad & { status: 'open' | 'filled' | 'refunded' };
+
+/** Squads this wallet has a seat in, by status. */
+export async function fetchMySquads(address: string, status: 'open' | 'filled' | 'refunded', opts: ReadOptions = {}) {
+  const { squads } = await request<{ squads: MySquad[] }>(`/v1/squads?status=${status}&member=${address}&limit=50`, opts);
+  return squads;
+}
 
 /** Squads still filling, closest to full first. */
 export async function fetchOpenSquads(limit = 30, opts: ReadOptions = {}) {

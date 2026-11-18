@@ -18,6 +18,7 @@ import { searchUsers } from '@/lib/api';
 import { joinCalls } from '@/lib/squadChain';
 import { isUserCancel, sendBaseCalls } from '@/lib/wallet';
 import { useQuery } from '@/lib/cache';
+import { t as tr, useT } from '@/lib/i18n';
 import { queries } from '@/lib/queries';
 import { unlockWithBiometrics } from '@/lib/unlock';
 import { colors, fonts, tracking } from '@/theme';
@@ -25,6 +26,7 @@ import { colors, fonts, tracking } from '@/theme';
 /** Confirm a seat in a squad: what you pay, what it gets you, then Face ID. */
 export function JoinSquad() {
   useStockNames();
+  const t = useT();
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
   const squadQuery = useQuery(queries.squad(String(id)));
@@ -38,8 +40,8 @@ export function JoinSquad() {
   if (!squad) {
     return (
       <View style={styles.root}>
-        <ScreenHeader title="Join squad" />
-        <Text style={styles.center}>{squadQuery.error ? 'Couldn’t load this squad.' : 'Loading…'}</Text>
+        <ScreenHeader title={t('squads.join.title')} />
+        <Text style={styles.center}>{squadQuery.error ? t('squads.detail.loadFail') : t('squads.loading')}</Text>
       </View>
     );
   }
@@ -62,7 +64,7 @@ export function JoinSquad() {
       const handle = handles[0];
       if (!handle) return;
       const found = (await searchUsers(handle).catch(() => [])).find((u) => u.handle?.toLowerCase() === handle.toLowerCase());
-      if (!found) return Alert.alert('Couldn’t find them', `@${handle} has no wallet on Stokd yet.`);
+      if (!found) return Alert.alert(tr('squads.join.notFoundTitle'), tr('squads.join.notFoundBody', { handle }));
       setFriend({ handle, address: found.address });
       setCover(true);
     });
@@ -78,10 +80,10 @@ export function JoinSquad() {
       await sendBaseCalls(calls, cfg.squadChainId);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       await Promise.all([squadQuery.refresh(), refreshWallet()]);
-      Alert.alert('You’re in', cover && friend ? `You and @${friend.handle} have seats.` : 'Your seat is paid. You’ll get your stock when the squad fills.');
+      Alert.alert(tr('squads.join.inTitle'), cover && friend ? tr('squads.join.inBoth', { handle: friend.handle }) : tr('squads.join.inBody'));
       router.replace({ pathname: '/squad/[id]', params: { id: squad.id } });
     } catch (err) {
-      if (!isUserCancel(err)) Alert.alert('Couldn’t join', err instanceof Error ? err.message : 'Nothing was spent beyond network fees.');
+      if (!isUserCancel(err)) Alert.alert(tr('squads.join.failTitle'), err instanceof Error ? err.message : tr('squads.failBody'));
     } finally {
       setBusy(false);
     }
@@ -89,43 +91,42 @@ export function JoinSquad() {
 
   return (
     <View style={styles.root}>
-      <ScreenHeader title="Join squad" />
+      <ScreenHeader title={t('squads.join.title')} />
       <View style={styles.body}>
         <View style={styles.stock}>
           <TickerBadge ticker={ticker} size={48} icon={stockIcon} />
           <View style={{ flex: 1 }}>
-            <Text style={styles.stockName}>{ticker} squad</Text>
-            <Text style={styles.stockSub}>
-              {squad.seatsTaken} of {squad.seats} seats taken · {timeLeft(squad.deadline)}
-            </Text>
+            <Text style={styles.stockName}>{t('squads.card.title', { ticker })}</Text>
+            <Text style={styles.stockSub}>{t('squads.join.sub', { taken: squad.seatsTaken, seats: squad.seats, time: timeLeft(squad.deadline) })}</Text>
           </View>
         </View>
 
-        <Text style={styles.youPay}>You pay</Text>
+        <Text style={styles.youPay}>{t('squads.join.youPay')}</Text>
         <Text style={styles.amount}>
           ${pay.whole}
           <Text style={styles.cents}>.{pay.cents}</Text>
         </Text>
         <Text style={[styles.balance, short && { color: colors.down }]}>
-          {balance === null ? ' ' : `Balance ${splitDollars(balance).whole}.${splitDollars(balance).cents} USDC`}
-          {short ? ' · not enough' : ''}
+          {balance === null
+            ? ' '
+            : t(short ? 'squads.join.balanceShort' : 'squads.join.balance', { amount: `${splitDollars(balance).whole}.${splitDollars(balance).cents}` })}
         </Text>
         {short && cfg?.testnet && (
           <Text style={styles.faucet} onPress={() => Linking.openURL('https://faucet.circle.com')}>
-            Get free test USDC at faucet.circle.com (pick Base Sepolia)
+            {t('squads.join.faucet')}
           </Text>
         )}
 
         <View style={styles.lines}>
-          <Line label="Seat price" value={dollars(squad.seatPrice)} />
-          <Line label="You get" value={`${ticker}, split evenly`} />
-          <Line label="Network fee" value="Paid from your wallet" last />
+          <Line label={t('squads.join.seatPrice')} value={dollars(squad.seatPrice)} />
+          <Line label={t('squads.join.youGet')} value={t('squads.join.splitEvenly', { ticker })} />
+          <Line label={t('squads.join.networkFee')} value={t('squads.join.paidFromWallet')} last />
         </View>
 
         <View style={styles.cover}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.coverTitle}>Cover a friend’s seat</Text>
-            <Text style={styles.coverSub}>{friend ? `For @${friend.handle}` : 'Pay for one friend as well'}</Text>
+            <Text style={styles.coverTitle}>{t('squads.join.coverTitle')}</Text>
+            <Text style={styles.coverSub}>{friend ? t('squads.join.coverFor', { handle: friend.handle }) : t('squads.join.coverSub')}</Text>
           </View>
           <Switch value={cover} onValueChange={toggleCover} trackColor={{ true: colors.up, false: 'rgba(255,255,255,0.14)' }} />
         </View>
@@ -133,7 +134,7 @@ export function JoinSquad() {
 
       <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
         <PrimaryButton
-          label="Confirm with Face ID"
+          label={t('squads.join.confirm')}
           layout="center"
           leading={<Icon name="faceId" size={22} color={colors.ink} strokeWidth={1.8} />}
           disabled={short || busy || !cfg || !address || (cover && !friend)}
@@ -141,7 +142,7 @@ export function JoinSquad() {
           onPress={confirm}
         />
         <Text style={styles.fine} onPress={() => router.back()}>
-          Refunded in full if the squad doesn’t fill.
+          {t('squads.join.fine')}
         </Text>
       </View>
     </View>

@@ -2,10 +2,19 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { loadWatchlist, saveWatchlist } from '@/features/home/watchlist';
 import { useQuery } from '@/lib/cache';
+import type { Key } from '@/lib/i18n';
 import { queries } from '@/lib/queries';
 
 export const FILTERS = ['All', 'Gainers', 'Losers', 'Watchlist', 'Most stacked'] as const;
 export type StockFilter = (typeof FILTERS)[number];
+/** What each filter chip says on screen. */
+export const FILTER_LABELS: Record<StockFilter, Key> = {
+  All: 'stocks.filter.all',
+  Gainers: 'stocks.filter.gainers',
+  Losers: 'stocks.filter.losers',
+  Watchlist: 'stocks.filter.watchlist',
+  'Most stacked': 'stocks.filter.mostStacked',
+};
 
 /** The stock list with the user's watchlist and the filter chips applied. */
 export function useStocks() {

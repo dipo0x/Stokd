@@ -9,6 +9,7 @@ import { PrimaryButton } from '@/components/PrimaryButton';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { ApiError, emailStatement } from '@/lib/api';
 import { localMoney } from '@/lib/currency';
+import { useT } from '@/lib/i18n';
 import { useViewNetwork } from '@/lib/network';
 import { colors, fonts, tracking } from '@/theme';
 
@@ -21,6 +22,7 @@ const startOfMonth = (y: number, m: number) => new Date(y, m, 1).getTime();
 
 /** Choose a period, what to include and where to send it; the statement arrives as an email with a spreadsheet attached. */
 export function StatementScreen() {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const network = useViewNetwork();
   const { items: all } = useActivity();
@@ -30,13 +32,13 @@ export function StatementScreen() {
     const y = now.getFullYear();
     const m = now.getMonth();
     return [
-      { id: 'this', label: 'This month', from: startOfMonth(y, m) },
-      { id: 'last', label: 'Last month', from: startOfMonth(y, m - 1), to: startOfMonth(y, m) - 1 },
-      { id: '3m', label: 'Last 3 months', from: startOfMonth(y, m - 2) },
-      { id: 'year', label: 'This year', from: startOfMonth(y, 0) },
-      { id: 'all', label: 'All time' },
+      { id: 'this', label: t('activity.statement.thisMonth'), from: startOfMonth(y, m) },
+      { id: 'last', label: t('activity.statement.lastMonth'), from: startOfMonth(y, m - 1), to: startOfMonth(y, m) - 1 },
+      { id: '3m', label: t('activity.statement.last3'), from: startOfMonth(y, m - 2) },
+      { id: 'year', label: t('activity.statement.thisYear'), from: startOfMonth(y, 0) },
+      { id: 'all', label: t('activity.allTime') },
     ];
-  }, []);
+  }, [t]);
 
   const monthPeriods = useMemo<Period[]>(
     () =>
@@ -64,18 +66,20 @@ export function StatementScreen() {
   const rows = useMemo(
     () =>
       (all ?? []).filter((i) => {
-        const t = Date.parse(i.at);
-        return (period.from === undefined || t >= period.from) && (period.to === undefined || t <= period.to) && (!category.kinds || category.kinds.includes(i.kind));
+        const at = Date.parse(i.at);
+        return (period.from === undefined || at >= period.from) && (period.to === undefined || at <= period.to) && (!category.kinds || category.kinds.includes(i.kind));
       }),
     [all, period, category],
   );
   const totals = useMemo(() => flow(rows), [rows]);
+  // Money in is drawn green inside the sentence, so split around it.
+  const [flowBefore, flowAfter = ''] = t('activity.statement.flow', { out: localMoney(totals.out) }).split('{in}');
 
   const send = async () => {
     if (busy) return;
     setError(null);
     if (other && !/^\S+@\S+\.\S+$/.test(email.trim())) {
-      setError('Enter a valid email address.');
+      setError(t('activity.statement.badEmail'));
       return;
     }
     setBusy(true);
@@ -89,7 +93,7 @@ export function StatementScreen() {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setSent({ to: res.to, entries: res.entries });
     } catch (err) {
-      setError(err instanceof ApiError || err instanceof Error ? err.message : 'Couldn’t send it. Try again in a moment.');
+      setError(err instanceof ApiError || err instanceof Error ? err.message : t('activity.statement.sendFail'));
     } finally {
       setBusy(false);
     }
@@ -98,18 +102,18 @@ export function StatementScreen() {
   if (sent) {
     return (
       <View style={styles.root}>
-        <ScreenHeader title="Statements" />
+        <ScreenHeader title={t('activity.statements')} />
         <View style={styles.done}>
           <View style={styles.doneIcon}>
             <Icon name="check" size={30} color={colors.ink} strokeWidth={2.6} />
           </View>
-          <Text style={styles.doneTitle}>Statement sent</Text>
+          <Text style={styles.doneTitle}>{t('activity.statement.sent')}</Text>
           <Text style={styles.doneBody}>
-            {sent.entries} {sent.entries === 1 ? 'entry' : 'entries'} for {period.label.toLowerCase()} went to {sent.to}, with a spreadsheet attached. It can take a minute to arrive.
+            {t(sent.entries === 1 ? 'activity.statement.sentBody.one' : 'activity.statement.sentBody.other', { count: sent.entries, period: period.label.toLowerCase(), to: sent.to })}
           </Text>
         </View>
         <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
-          <PrimaryButton label="Done" layout="center" onPress={() => router.back()} />
+          <PrimaryButton label={t('common.done')} layout="center" onPress={() => router.back()} />
         </View>
       </View>
     );
@@ -117,11 +121,11 @@ export function StatementScreen() {
 
   return (
     <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScreenHeader title="Statements" />
+      <ScreenHeader title={t('activity.statements')} />
       <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 24 }}>
-        <Text style={styles.intro}>Pick what you need and we’ll email it to you with a spreadsheet you can open anywhere.</Text>
+        <Text style={styles.intro}>{t('activity.statement.intro')}</Text>
 
-        <Text style={styles.label}>Period</Text>
+        <Text style={styles.label}>{t('activity.statement.period')}</Text>
         <View style={styles.chips}>
           {periods.map((p) => (
             <Chip key={p.id} label={p.label} on={periodId === p.id} onPress={() => setPeriodId(p.id)} />
@@ -130,7 +134,7 @@ export function StatementScreen() {
 
         {monthPeriods.length > 0 && (
           <>
-            <Text style={styles.label}>Or a single month</Text>
+            <Text style={styles.label}>{t('activity.statement.singleMonth')}</Text>
             <View style={styles.chips}>
               {monthPeriods.map((p) => (
                 <Chip key={p.id} label={p.label} on={periodId === p.id} onPress={() => setPeriodId(p.id)} />
@@ -139,28 +143,28 @@ export function StatementScreen() {
           </>
         )}
 
-        <Text style={styles.label}>Include</Text>
+        <Text style={styles.label}>{t('activity.statement.include')}</Text>
         <View style={styles.chips}>
           {CATEGORIES.map((c) => (
-            <Chip key={c.id} label={c.id === 'all' ? 'Everything' : c.label} on={categoryId === c.id} onPress={() => setCategoryId(c.id)} />
+            <Chip key={c.id} label={c.id === 'all' ? t('activity.statement.everything') : t(c.label)} on={categoryId === c.id} onPress={() => setCategoryId(c.id)} />
           ))}
         </View>
 
-        <Text style={styles.label}>Send to</Text>
+        <Text style={styles.label}>{t('activity.statement.sendTo')}</Text>
         <View style={styles.card}>
           <Pressable accessibilityRole="radio" accessibilityState={{ selected: !other }} onPress={() => setOther(false)} style={styles.radioRow}>
             <Radio on={!other} />
             <View style={{ flex: 1 }}>
-              <Text style={styles.radioTitle}>My account email</Text>
-              <Text style={styles.radioSub}>The verified address on your profile</Text>
+              <Text style={styles.radioTitle}>{t('activity.statement.myEmail')}</Text>
+              <Text style={styles.radioSub}>{t('activity.statement.myEmail.note')}</Text>
             </View>
           </Pressable>
           <View style={styles.rule} />
           <Pressable accessibilityRole="radio" accessibilityState={{ selected: other }} onPress={() => setOther(true)} style={styles.radioRow}>
             <Radio on={other} />
             <View style={{ flex: 1 }}>
-              <Text style={styles.radioTitle}>Another email</Text>
-              <Text style={styles.radioSub}>An accountant, say</Text>
+              <Text style={styles.radioTitle}>{t('activity.statement.otherEmail')}</Text>
+              <Text style={styles.radioSub}>{t('activity.statement.otherEmail.note')}</Text>
             </View>
           </Pressable>
           {other && (
@@ -179,9 +183,11 @@ export function StatementScreen() {
 
         <View style={styles.preview}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.previewKicker}>{rows.length} {rows.length === 1 ? 'ENTRY' : 'ENTRIES'}</Text>
+            <Text style={styles.previewKicker}>{t(rows.length === 1 ? 'activity.statement.entries.one' : 'activity.statement.entries.other', { count: rows.length })}</Text>
             <Text style={styles.previewText}>
-              <Text style={{ color: colors.up }}>{localMoney(totals.inn)}</Text> in · {localMoney(totals.out)} out
+              {flowBefore}
+              <Text style={{ color: colors.up }}>{localMoney(totals.inn)}</Text>
+              {flowAfter}
             </Text>
           </View>
         </View>
@@ -191,7 +197,7 @@ export function StatementScreen() {
 
       <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
         <PrimaryButton
-          label="Email statement"
+          label={t('activity.statement.email')}
           layout="center"
           leading={<Icon name="receipt" size={20} color={colors.ink} strokeWidth={1.9} />}
           disabled={busy}

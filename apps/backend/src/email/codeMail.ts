@@ -11,28 +11,25 @@ const perk = (title: string, text: string) =>
 
 /** The sign-up / sign-in code email. */
 export function codeMail(code: string): Mail {
-  const digits = code
-    .split('')
-    .map(
-      (d) =>
-        `<td style="padding:0 4px"><div style="width:44px;height:58px;line-height:58px;text-align:center;background:${C.raised};border:1px solid ${C.line};border-radius:14px;font:800 28px/58px ${FONT};color:${C.fg}">${esc(d)}</div></td>`,
-    )
-    .join('');
-  const subject = `${code} is your Stokd code`;
+  // One unbroken number, not six boxes: Gmail and iOS only offer "Copy code" / keyboard autofill when they can read
+  // the code as a single run of digits next to the word "code".
+  const block = `<div style="display:inline-block;padding:14px 26px 14px 34px;background:${C.raised};border:1px solid ${C.line};border-radius:16px;font:800 34px/1 ${FONT};letter-spacing:0.28em;color:${C.fg}">${esc(code)}</div>`;
+  // Phrased the way mail apps recognise a sign-in email; the code still shows in the preview line.
+  const subject = 'Your login code for Stokd';
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark light"><meta name="supported-color-schemes" content="dark light"><title>${esc(subject)}</title></head>
 <body style="margin:0;padding:0;background:${C.bg}">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:${C.bg}">Your code is ${esc(code)}. It works for 10 minutes.</div>
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:${C.bg}">Your Stokd login code is ${esc(code)}. It works for 10 minutes.</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.bg}"><tr><td align="center" style="padding:36px 16px 44px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px">
 
 <tr><td style="background:${C.card};border:1px solid ${C.line};border-radius:28px;overflow:hidden" align="center">
 <a href="${esc(env.APP_URL)}" style="display:block;text-decoration:none"><img src="${esc(env.APP_URL)}/email/banner.jpg" width="558" alt="Stokd. Buy stocks together." style="display:block;width:100%;max-width:558px;height:auto;border:0;background:${C.bg};color:${C.fg};font:800 22px ${FONT}"></a>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:34px 28px 36px">
-<div style="font:700 12px ${FONT};letter-spacing:0.16em;color:${C.gold};text-transform:uppercase">Confirm your email</div>
-<h1 style="margin:14px 0 10px;font:800 28px/1.15 ${FONT};letter-spacing:-0.045em;color:${C.fg}">Here’s your code</h1>
-<p style="margin:0 0 28px;font:400 15.5px/1.6 ${FONT};color:${C.body}">Enter it in the Stokd app to finish setting up your account.</p>
-<table role="presentation" cellpadding="0" cellspacing="0" align="center"><tr>${digits}</tr></table>
+<div style="font:700 12px ${FONT};letter-spacing:0.16em;color:${C.gold};text-transform:uppercase">Sign in to Stokd</div>
+<h1 style="margin:14px 0 10px;font:800 28px/1.15 ${FONT};letter-spacing:-0.045em;color:${C.fg}">Your login code</h1>
+<p style="margin:0 0 26px;font:400 15.5px/1.6 ${FONT};color:${C.body}">Your Stokd code is <b style="color:${C.fg}">${esc(code)}</b>. Enter it in the app to continue.</p>
+${block}
 <p style="margin:22px 0 0;font:500 13px/1.5 ${FONT};color:${C.mute}">The code works for 10 minutes and only once.</p>
 </td></tr></table>
 </td></tr>
@@ -54,6 +51,6 @@ Tokenized stocks track a company’s price. They give no ownership or voting rig
 </td></tr>
 
 </table></td></tr></table></body></html>`;
-  const text = `Stokd\n\nYour code is ${code}\n\nEnter it in the Stokd app to finish setting up your account. It works for 10 minutes and only once.\n\nDidn't ask for this? Ignore this email. No one at Stokd will ever ask you for the code.\n\n${env.APP_URL}`;
+  const text = `Your Stokd login code is ${code}\n\nEnter it in the Stokd app to continue. It works for 10 minutes and only once.\n\nDidn't ask for this? Ignore this email. No one at Stokd will ever ask you for the code.\n\n${env.APP_URL}`;
   return { subject, html, text };
 }

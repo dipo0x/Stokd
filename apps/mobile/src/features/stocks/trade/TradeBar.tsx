@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/Icon';
 import { Liquid } from '@/components/Liquid';
 import { useQuery } from '@/lib/cache';
+import { useT } from '@/lib/i18n';
 import { queries } from '@/lib/queries';
 import type { TradeSide } from '@/lib/api';
 import { colors, fonts } from '@/theme';
@@ -30,6 +31,7 @@ type Props = {
  * a stock with no pool says so instead of offering a button that cannot work.
  */
 export function TradeBar({ stock, nav }: Props) {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const marketQuery = useQuery(queries.stockMarket(stock.address));
   const walletQuery = useQuery(queries.wallet(stock.address));
@@ -60,29 +62,29 @@ export function TradeBar({ stock, nav }: Props) {
             {held > 0n && unit != null && (
               <View style={styles.meta}>
                 <Text style={styles.metaText} numberOfLines={1}>
-                  {`You hold ${tokenAmount(heldAmount)} ${stock.symbol} · ${usd(heldAmount * unit)}`}
+                  {t('stocks.tradeBar.youHold', { amount: tokenAmount(heldAmount), symbol: stock.symbol, value: usd(heldAmount * unit) })}
                 </Text>
               </View>
             )}
             <View style={styles.row}>
-              <Liquid accessibilityLabel="Add money" onPress={() => setDeposit(true)} style={styles.icon}>
+              <Liquid accessibilityLabel={t('stocks.tradeBar.addMoney')} onPress={() => setDeposit(true)} style={styles.icon}>
                 <Icon name="wallet" size={22} color={colors.fg} strokeWidth={1.9} />
               </Liquid>
               {held > 0n && (
                 <Liquid tint="rgba(255,77,79,0.2)" onPress={() => open('sell')} style={styles.sell}>
-                  <Text style={[styles.btnText, { color: '#FF7B7D' }]}>Sell</Text>
+                  <Text style={[styles.btnText, { color: '#FF7B7D' }]}>{t('stocks.tradeBar.sell')}</Text>
                 </Liquid>
               )}
               <Liquid variant="solid" gradient={[colors.up, colors.up]} haptic="medium" onPress={() => open('buy')} style={styles.buy}>
-                <Text style={[styles.btnText, { color: colors.ink }]}>Buy {stock.symbol}</Text>
+                <Text style={[styles.btnText, { color: colors.ink }]}>{t('stocks.tradeBar.buy', { symbol: stock.symbol })}</Text>
               </Liquid>
             </View>
           </>
         ) : (
           <Liquid haptic="none" squash={0.97} style={styles.none}>
             <View style={{ alignItems: 'center' }}>
-            <Text style={styles.noneTitle}>{market === undefined ? 'Checking Base markets…' : 'No market on Base yet'}</Text>
-            {market === null && <Text style={styles.noneNote}>Buy appears here as soon as {stock.symbol} has a pool on Base.</Text>}
+            <Text style={styles.noneTitle}>{market === undefined ? t('stocks.tradeBar.checking') : t('stocks.tradeBar.noMarket')}</Text>
+            {market === null && <Text style={styles.noneNote}>{t('stocks.tradeBar.noMarketNote', { symbol: stock.symbol })}</Text>}
             </View>
           </Liquid>
         )}

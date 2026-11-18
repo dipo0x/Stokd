@@ -3,6 +3,7 @@ import Animated, { useAnimatedStyle, withTiming } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GlassIconButton } from '@/components/GlassIconButton';
+import { useT } from '@/lib/i18n';
 import { ease } from '@/motion';
 import { colors } from '@/theme';
 
@@ -23,10 +24,11 @@ function Dot({ active }: { active: boolean }) {
 
 /** Back button and progress pills, shared by the sign-up steps. */
 export function OnboardingHeader({ step, onBack }: { step: number; onBack: () => void }) {
+  const t = useT();
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.row, { top: insets.top + 8 }]}>
-      <GlassIconButton icon="chevronLeft" accessibilityLabel="Back" onPress={onBack} />
+      <GlassIconButton icon="chevronLeft" accessibilityLabel={t('common.back')} onPress={onBack} />
       <View style={styles.dots}>
         {Array.from({ length: STEPS }, (_, i) => (
           <Dot key={i} active={i === (step === 3 ? 1 : step)} />

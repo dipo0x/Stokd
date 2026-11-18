@@ -5,16 +5,18 @@ import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/Icon';
+import { useT } from '@/lib/i18n';
 import { StockRow } from '@/features/home/StockCards';
 import { colors, fonts, tracking } from '@/theme';
 
-import { FILTERS, useStocks } from './useStocks';
+import { FILTER_LABELS, FILTERS, useStocks } from './useStocks';
 
 /**
  * The Stocks tab: every listed tokenized stock, with filters and a watchlist. A virtualized list,
  * since there are hundreds and each row loads a logo.
  */
 export function StocksScreen() {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const { stocks, visible, error, load, watch, toggleWatch, filter, setFilter } = useStocks();
   const [refreshing, setRefreshing] = useState(false);
@@ -23,14 +25,14 @@ export function StocksScreen() {
     <>
       <View style={styles.head}>
         <View>
-          <Text style={styles.title}>Stocks</Text>
-          <Text style={styles.sub}>{stocks ? `${stocks.length} tokenized stocks on Base` : 'Tokenized stocks on Base'}</Text>
+          <Text style={styles.title}>{t('stocks.title')}</Text>
+          <Text style={styles.sub}>{stocks ? t('stocks.countOnBase', { n: stocks.length }) : t('stocks.onBase')}</Text>
         </View>
       </View>
 
       <Pressable accessibilityRole="search" onPress={() => router.push('/search')} style={styles.search}>
         <Icon name="search" size={18} color={colors.mute} strokeWidth={2} />
-        <Text style={styles.searchText}>Search stocks and people</Text>
+        <Text style={styles.searchText}>{t('stocks.searchPrompt')}</Text>
       </Pressable>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
@@ -45,7 +47,7 @@ export function StocksScreen() {
             }}
             style={[styles.chip, filter === name ? styles.chipOn : styles.chipOff]}
           >
-            {name}
+            {t(FILTER_LABELS[name])}
           </Text>
         ))}
       </ScrollView>
@@ -87,12 +89,12 @@ export function StocksScreen() {
         ListEmptyComponent={
           <Text style={styles.empty}>
             {stocks === null
-              ? 'Loading stocks…'
+              ? t('stocks.loading')
               : error
-                ? 'Couldn’t reach the server. Pull down to retry.'
+                ? t('stocks.unreachable')
                 : filter === 'Watchlist'
-                  ? 'Tap the star on a stock to watch it here.'
-                  : 'No stocks listed yet.'}
+                  ? t('stocks.watchlistEmpty')
+                  : t('stocks.none')}
           </Text>
         }
       />

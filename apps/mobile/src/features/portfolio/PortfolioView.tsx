@@ -19,6 +19,7 @@ import type { HistoryRange } from '@/lib/api';
 import { TickerBadge } from '@/features/home/TickerBadge';
 import { useStocks } from '@/features/stocks/useStocks';
 import { useQuery } from '@/lib/cache';
+import { useT, type Key } from '@/lib/i18n';
 import { localMoney, localMoneyUnits, useCurrency } from '@/lib/currency';
 import { queries } from '@/lib/queries';
 import { colors, fonts, tracking, vivid } from '@/theme';
@@ -30,6 +31,7 @@ type Props = {
 };
 
 export function PortfolioView({ handle, own }: Props) {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const portfolio = useQuery(queries.portfolio(handle));
   const data = portfolio.data ?? null;
@@ -56,7 +58,7 @@ export function PortfolioView({ handle, own }: Props) {
   const points = useQuery(data?.user.handle ? queries.portfolioHistory(data.user.handle, range) : null).data ?? null;
   const series = useMemo(() => (points ?? []).map((p) => (mode === 'value' ? p.value : p.value - p.invested)), [points, mode]);
   // The move over the chosen range; all time falls back to the server's P&L before any history exists.
-  const rangeLabel = range === 'all' ? 'all time' : range;
+  const rangeLabel = t(RANGE_LABEL[range]);
   const change =
     series.length > 1 ? series[series.length - 1]! - series[0]! : range === 'all' && perf ? Number(perf.pnl) / 1e6 : null;
   const { stocks } = useStocks();
@@ -67,6 +69,8 @@ export function PortfolioView({ handle, own }: Props) {
   const bottom = own ? 32 : insets.bottom + 40;
 
   const up = (change ?? 0) >= 0;
+  // The count is drawn dimmer than the heading, so split the heading around it.
+  const [positionsBefore, positionsAfter = ''] = t('portfolio.positions').split('{count}');
 
   return (
     <View style={styles.root}>
@@ -87,20 +91,20 @@ export function PortfolioView({ handle, own }: Props) {
       >
         <View style={styles.top}>
           {own ? (
-            <GlassIconButton icon="settings" accessibilityLabel="Settings" onPress={() => router.push('/settings')} />
+            <GlassIconButton icon="settings" accessibilityLabel={t('portfolio.settings')} onPress={() => router.push('/settings')} />
           ) : (
-            <GlassIconButton icon="chevronLeft" accessibilityLabel="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/home'))} />
+            <GlassIconButton icon="chevronLeft" accessibilityLabel={t('common.back')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/home'))} />
           )}
           {own && (
-            <Pressable accessibilityRole="button" accessibilityLabel="Network" onPress={() => setPickNetwork(true)} style={styles.netPill}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('portfolio.network')} onPress={() => setPickNetwork(true)} style={styles.netPill}>
               <BaseLogo size={24} />
-              <Text style={styles.netText}>{network === 'testnet' ? 'Testnet' : 'Base'}</Text>
+              <Text style={styles.netText}>{network === 'testnet' ? t('portfolio.testnet') : 'Base'}</Text>
               <Icon name="chevronDown" size={13} color={colors.mute} strokeWidth={2.2} />
             </Pressable>
           )}
           <View style={{ flexDirection: 'row', gap: 10 }}>
-            {own && <GlassIconButton icon="clock" accessibilityLabel="Activity" onPress={() => router.push('/activity')} />}
-            <GlassIconButton icon="share" accessibilityLabel="Share portfolio" onPress={() => router.push({ pathname: '/share/[handle]', params: { handle } })} />
+            {own && <GlassIconButton icon="clock" accessibilityLabel={t('portfolio.activity')} onPress={() => router.push('/activity')} />}
+            <GlassIconButton icon="share" accessibilityLabel={t('portfolio.share')} onPress={() => router.push({ pathname: '/share/[handle]', params: { handle } })} />
           </View>
         </View>
 
@@ -110,7 +114,7 @@ export function PortfolioView({ handle, own }: Props) {
             <Text style={styles.handle} numberOfLines={1}>@{handle}</Text>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Copy wallet address"
+              accessibilityLabel={t('portfolio.copyAddress')}
               disabled={!data}
               onPress={async () => {
                 if (!data) return;
@@ -124,10 +128,10 @@ export function PortfolioView({ handle, own }: Props) {
               <Icon name={copied ? 'check' : 'copy'} size={14} color={copied ? vivid.mint : colors.mute} />
             </Pressable>
             <Text style={styles.facts} numberOfLines={1}>
-              <Text style={styles.factNum}>{totalSquads}</Text> {totalSquads === 1 ? 'squad' : 'squads'}
+              <Fact text={t(totalSquads === 1 ? 'portfolio.facts.squads.one' : 'portfolio.facts.squads.other')} count={totalSquads} />
               {'   '}
-              <Text style={styles.factNum}>{holdings.length}</Text> {holdings.length === 1 ? 'stock' : 'stocks'}
-              {data ? `   Since ${memberSince(data.user.joinedAt)}` : ''}
+              <Fact text={t(holdings.length === 1 ? 'portfolio.facts.stocks.one' : 'portfolio.facts.stocks.other')} count={holdings.length} />
+              {data ? `   ${t('portfolio.since', { date: memberSince(data.user.joinedAt) })}` : ''}
             </Text>
           </View>
         </View>
@@ -145,7 +149,7 @@ export function PortfolioView({ handle, own }: Props) {
                 {money(Math.abs(change))}
               </Text>
             )}
-            <Text style={styles.pnlNote}>{mode === 'pnl' ? 'P&L' : 'Balance'} · {rangeLabel}</Text>
+            <Text style={styles.pnlNote}>{t('portfolio.pnlNote', { mode: mode === 'pnl' ? t('portfolio.pnl') : t('portfolio.balance'), range: rangeLabel })}</Text>
           </View>
         </View>
 
@@ -168,13 +172,13 @@ export function PortfolioView({ handle, own }: Props) {
               <Icon name="dollar" size={20} color={colors.ink} strokeWidth={2.4} />
             </View>
             <View style={{ flex: 1, gap: 2 }}>
-              <Text style={styles.cashTitle}>Available to invest</Text>
-              <Text style={styles.cashNote}>{cash != null ? localMoneyUnits(cash) : '…'} USDC in your wallet</Text>
+              <Text style={styles.cashTitle}>{t('portfolio.available')}</Text>
+              <Text style={styles.cashNote}>{t('portfolio.inWallet', { amount: cash != null ? localMoneyUnits(cash) : '…' })}</Text>
             </View>
-            <Pressable accessibilityRole="button" accessibilityLabel="Add money" onPress={() => router.push('/add-money')} style={({ pressed }) => [styles.square, pressed && { opacity: 0.7 }]}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('portfolio.addMoney')} onPress={() => router.push('/add-money')} style={({ pressed }) => [styles.square, pressed && { opacity: 0.7 }]}>
               <Icon name="plus" size={20} color={colors.fg} strokeWidth={2.2} />
             </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel="Receive" onPress={() => router.push('/add-money/receive')} style={({ pressed }) => [styles.square, pressed && { opacity: 0.7 }]}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('portfolio.receive')} onPress={() => router.push('/add-money/receive')} style={({ pressed }) => [styles.square, pressed && { opacity: 0.7 }]}>
               <Icon name="qr" size={19} color={colors.fg} strokeWidth={2} />
             </Pressable>
           </View>
@@ -183,14 +187,16 @@ export function PortfolioView({ handle, own }: Props) {
         <BoostVault boosts={boosts.data?.boosts ?? []} />
 
         <Text style={styles.h2}>
-          Positions <Text style={{ color: colors.mute }}>({holdings.length})</Text>
+          {positionsBefore}
+          <Text style={{ color: colors.mute }}>{t('portfolio.positions.count', { count: holdings.length })}</Text>
+          {positionsAfter}
         </Text>
         {error && !data ? (
           <Text accessibilityRole="button" onPress={load} style={styles.note}>
-            Couldn’t load this portfolio. Tap to retry.
+            {t('portfolio.loadFail')}
           </Text>
         ) : holdings.length === 0 ? (
-          <Text style={styles.emptyText}>{data ? 'Nothing held yet. Shares land here once a squad fills.' : 'Loading…'}</Text>
+          <Text style={styles.emptyText}>{data ? t('portfolio.empty') : t('common.loading')}</Text>
         ) : (
           holdings.map((h, i) => {
             const ticker = (h.symbol ?? '?').replace(/c$/, '');
@@ -204,15 +210,15 @@ export function PortfolioView({ handle, own }: Props) {
               >
                 <TickerBadge ticker={ticker} size={42} icon={iconOf(h.stock)} />
                 <View style={styles.holdingText}>
-                  <Text style={styles.holdingName}>{h.symbol ?? 'Stock'}</Text>
+                  <Text style={styles.holdingName}>{h.symbol ?? t('home.stockFallback')}</Text>
                   <Text style={styles.holdingNote}>
-                    {formatShares(h.shares, h.decimals)} · {h.squads} {h.squads === 1 ? 'squad' : 'squads'}
+                    {t(h.squads === 1 ? 'portfolio.holding.one' : 'portfolio.holding.other', { shares: formatShares(h.shares, h.decimals), count: h.squads })}
                   </Text>
                 </View>
                 {spark && spark.length > 1 && <Sparkline data={spark} width={54} height={26} fill={false} />}
                 <View style={styles.holdingRight}>
                   <Text style={styles.holdingValue}>{localMoneyUnits(h.invested)}</Text>
-                  <Text style={styles.holdingNote}>invested</Text>
+                  <Text style={styles.holdingNote}>{t('portfolio.invested')}</Text>
                 </View>
               </Pressable>
             );
@@ -222,10 +228,10 @@ export function PortfolioView({ handle, own }: Props) {
       {own && (
         <OptionSheet
           visible={pickNetwork}
-          title="Network"
+          title={t('portfolio.network')}
           options={[
             { id: 'mainnet', label: 'Base' },
-            { id: 'testnet', label: 'Base Sepolia (testnet)' },
+            { id: 'testnet', label: t('portfolio.network.testnet') },
           ]}
           selected={network}
           onSelect={(id) => setViewNetwork(id as 'mainnet' | 'testnet')}
@@ -233,6 +239,25 @@ export function PortfolioView({ handle, own }: Props) {
         />
       )}
     </View>
+  );
+}
+
+const RANGE_LABEL: Record<HistoryRange, Key> = {
+  '24h': 'portfolio.range.24h',
+  '7d': 'portfolio.range.7d',
+  '30d': 'portfolio.range.30d',
+  all: 'portfolio.range.allTime',
+};
+
+/** "3 squads" with the number in bold; `text` holds a {count} placeholder. */
+function Fact({ text, count }: { text: string; count: number }) {
+  const [before, after = ''] = text.split('{count}');
+  return (
+    <>
+      {before}
+      <Text style={styles.factNum}>{count}</Text>
+      {after}
+    </>
   );
 }
 

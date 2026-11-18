@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GlassIconButton } from '@/components/GlassIconButton';
 import { Person } from '@/features/avatars/Person';
 import { useQuery } from '@/lib/cache';
+import { useT } from '@/lib/i18n';
 import { queries } from '@/lib/queries';
 import { colors, fonts, tracking, vivid } from '@/theme';
 
@@ -12,6 +13,7 @@ const medals = [vivid.amber, '#C9CED6', '#E0905A'];
 
 /** The Ranks tab: the most active members, by squads joined. */
 export function RanksScreen() {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const ranks = useQuery(queries.recommended());
   const users = ranks.data ?? (ranks.error ? [] : null);
@@ -24,10 +26,10 @@ export function RanksScreen() {
         contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: 32 }}
       >
         <View style={styles.back}>
-          <GlassIconButton icon="chevronLeft" size={40} accessibilityLabel="Back" onPress={() => router.back()} />
+          <GlassIconButton icon="chevronLeft" size={40} accessibilityLabel={t('common.back')} onPress={() => router.back()} />
         </View>
-        <Text style={styles.title}>Ranks</Text>
-        <Text style={styles.sub}>Most active members, by squads joined</Text>
+        <Text style={styles.title}>{t('portfolio.ranks.title')}</Text>
+        <Text style={styles.sub}>{t('portfolio.ranks.sub')}</Text>
         <View style={styles.list}>
           {users?.map((u, i) => (
             <Pressable
@@ -41,12 +43,12 @@ export function RanksScreen() {
               <Person avatar={u.avatar} size={44} />
               <Text style={styles.handle}>@{u.handle}</Text>
               <Text style={styles.count}>
-                {u.squads} {u.squads === 1 ? 'squad' : 'squads'}
+                {t(u.squads === 1 ? 'portfolio.squads.one' : 'portfolio.squads.other', { count: u.squads })}
               </Text>
             </Pressable>
           ))}
-          {users === null && <Text style={styles.note}>Loading…</Text>}
-          {users?.length === 0 && <Text style={styles.note}>No one on the board yet.</Text>}
+          {users === null && <Text style={styles.note}>{t('common.loading')}</Text>}
+          {users?.length === 0 && <Text style={styles.note}>{t('portfolio.ranks.empty')}</Text>}
         </View>
       </ScrollView>
     </View>

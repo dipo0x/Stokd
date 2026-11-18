@@ -11,12 +11,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GlassIconButton } from '@/components/GlassIconButton';
 import { Icon, type IconName } from '@/components/Icon';
 import { fetchOnrampReady, fetchOnrampUrl } from '@/lib/api';
+import { t as tr, useT, type Key } from '@/lib/i18n';
 import { colors, fonts, tracking } from '@/theme';
 
 type Option = {
   icon: IconName;
-  title: string;
-  note: string;
+  title: Key;
+  note: Key;
   route: '/add-money/receive' | '/add-money/bank' | '/add-money/card';
   /** Opens a real checkout when switched on. */
   checkout?: 'bank' | 'card';
@@ -25,9 +26,9 @@ type Option = {
 };
 
 const options: Option[] = [
-  { icon: 'qr', title: 'Crypto', note: 'USDC on Base, from any wallet', route: '/add-money/receive', tint: '#2FD574' },
-  { icon: 'bank', title: 'Bank transfer', note: 'Naira to USDC in minutes', route: '/add-money/bank', tint: '#7CC4FF', checkout: 'bank' },
-  { icon: 'card', title: 'Debit card', note: 'Top up in your own currency', route: '/add-money/card', tint: '#FFB04D', checkout: 'card' },
+  { icon: 'qr', title: 'money.add.crypto', note: 'money.add.crypto.note', route: '/add-money/receive', tint: '#2FD574' },
+  { icon: 'bank', title: 'money.bank.title', note: 'money.add.bank.note', route: '/add-money/bank', tint: '#7CC4FF', checkout: 'bank' },
+  { icon: 'card', title: 'money.card.title', note: 'money.add.card.note', route: '/add-money/card', tint: '#FFB04D', checkout: 'card' },
 ];
 
 const liquid = isLiquidGlassAvailable();
@@ -52,6 +53,7 @@ function SheetBody({ children, bottom }: { children: ReactNode; bottom: number }
 
 /** Where cash comes from: a small glass sheet with three choices. */
 export function AddMoney() {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const { height: screenH } = useWindowDimensions();
   // 0 = off the bottom of the screen, 1 = in place.
@@ -79,13 +81,13 @@ export function AddMoney() {
     // Not switched on yet: the "tell me when" page.
     if (o.checkout && !ready) return router.push(o.route);
     if (!o.checkout) return router.push(o.route);
-    setBusy(o.title);
+    setBusy(o.route);
     try {
       const url = await fetchOnrampUrl(o.checkout);
       await WebBrowser.openBrowserAsync(url, { presentationStyle: WebBrowser.WebBrowserPresentationStyle.PAGE_SHEET });
       close();
     } catch {
-      Alert.alert('Couldn’t open checkout', 'Check your connection and try again.');
+      Alert.alert(tr('money.add.checkoutFail'), tr('common.tryAgain'));
     } finally {
       setBusy(null);
     }
@@ -94,23 +96,23 @@ export function AddMoney() {
   return (
     <View style={styles.root}>
       <Animated.View style={[StyleSheet.absoluteFill, styles.scrim, scrimStyle]}>
-        <Pressable accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={close} />
+        <Pressable accessibilityLabel={t('common.close')} style={StyleSheet.absoluteFill} onPress={close} />
       </Animated.View>
       <Animated.View style={sheetStyle}>
       <SheetBody bottom={insets.bottom + 18}>
         <View style={styles.grab} />
         <View style={styles.head}>
           <View>
-            <Text style={styles.title}>Add money</Text>
-            <Text style={styles.sub}>Cash here is USDC on Base</Text>
+            <Text style={styles.title}>{t('money.add.title')}</Text>
+            <Text style={styles.sub}>{t('money.add.sub')}</Text>
           </View>
-          <GlassIconButton icon="close" size={44} accessibilityLabel="Close" onPress={close} />
+          <GlassIconButton icon="close" size={44} accessibilityLabel={t('common.close')} onPress={close} />
         </View>
 
         <View style={styles.list}>
           {options.map((o) => (
             <Pressable
-              key={o.title}
+              key={o.route}
               accessibilityRole="button"
               disabled={busy != null}
               onPress={() => open(o)}
@@ -120,12 +122,12 @@ export function AddMoney() {
                 <Icon name={o.icon} size={25} color={o.tint} strokeWidth={1.9} />
               </View>
               <View style={styles.text}>
-                <Text style={styles.rowTitle}>{o.title}</Text>
+                <Text style={styles.rowTitle}>{t(o.title)}</Text>
                 <Text style={styles.note} numberOfLines={1}>
-                  {o.note}
+                  {t(o.note)}
                 </Text>
               </View>
-              {busy === o.title ? <ActivityIndicator color={colors.mute} /> : o.checkout && !ready ? <Text style={styles.soon}>Soon</Text> : <Icon name="chevronRight" size={18} color={colors.mute} />}
+              {busy === o.route ? <ActivityIndicator color={colors.mute} /> : o.checkout && !ready ? <Text style={styles.soon}>{t('common.soon')}</Text> : <Icon name="chevronRight" size={18} color={colors.mute} />}
             </Pressable>
           ))}
         </View>

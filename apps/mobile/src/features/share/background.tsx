@@ -1,16 +1,19 @@
 import { Alert, Image, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSyncExternalStore } from 'react';
 
-export type Preset = { name: string; card: string; glow: string; page: string };
+import { t, type Key } from '@/lib/i18n';
+
+/** `name` is a translation key; translate it at render time. */
+export type Preset = { name: Key; card: string; glow: string; page: string };
 
 /** The colour backgrounds every share card offers. */
 export const presets: Preset[] = [
-  { name: 'Midnight', card: 'linear-gradient(160deg, #2B1F73, #120D33 60%, #0B0A12)', glow: 'rgba(120,90,255,0.45)', page: '#0B0A12' },
-  { name: 'Emerald', card: 'linear-gradient(160deg, #0F6B4D, #08301F 60%, #06120D)', glow: 'rgba(40,200,130,0.4)', page: '#06120D' },
-  { name: 'Sunset', card: 'linear-gradient(160deg, #A8325A, #4B1530 60%, #170710)', glow: 'rgba(255,110,120,0.38)', page: '#170710' },
-  { name: 'Ocean', card: 'linear-gradient(160deg, #124E9C, #0A2250 60%, #060C1C)', glow: 'rgba(70,150,255,0.4)', page: '#060C1C' },
-  { name: 'Amber', card: 'linear-gradient(160deg, #A8631A, #4A2A08 60%, #180D03)', glow: 'rgba(255,170,50,0.38)', page: '#180D03' },
-  { name: 'Mono', card: 'linear-gradient(160deg, #2A2A2E, #141416 60%, #0A0A0B)', glow: 'rgba(255,255,255,0.12)', page: '#0A0A0B' },
+  { name: 'share.bg.midnight', card: 'linear-gradient(160deg, #2B1F73, #120D33 60%, #0B0A12)', glow: 'rgba(120,90,255,0.45)', page: '#0B0A12' },
+  { name: 'share.bg.emerald', card: 'linear-gradient(160deg, #0F6B4D, #08301F 60%, #06120D)', glow: 'rgba(40,200,130,0.4)', page: '#06120D' },
+  { name: 'share.bg.sunset', card: 'linear-gradient(160deg, #A8325A, #4B1530 60%, #170710)', glow: 'rgba(255,110,120,0.38)', page: '#170710' },
+  { name: 'share.bg.ocean', card: 'linear-gradient(160deg, #124E9C, #0A2250 60%, #060C1C)', glow: 'rgba(70,150,255,0.4)', page: '#060C1C' },
+  { name: 'share.bg.amber', card: 'linear-gradient(160deg, #A8631A, #4A2A08 60%, #180D03)', glow: 'rgba(255,170,50,0.38)', page: '#180D03' },
+  { name: 'share.bg.mono', card: 'linear-gradient(160deg, #2A2A2E, #141416 60%, #0A0A0B)', glow: 'rgba(255,255,255,0.12)', page: '#0A0A0B' },
 ];
 
 type Choice = { preset: number; photo: string | null; usePhoto: boolean };
@@ -47,7 +50,7 @@ export function useShareBackground() {
       try {
         Picker = require('expo-image-picker');
       } catch {
-        Alert.alert('Update needed', 'Choosing your own photo needs the latest version of the app.');
+        Alert.alert(t('share.updateNeeded'), t('share.updateNeededBody'));
         return;
       }
       try {
@@ -61,7 +64,7 @@ export function useShareBackground() {
         if (uri) set({ photo: uri, usePhoto: true });
       } catch (err) {
         console.warn('[share] could not open the photo library:', err);
-        Alert.alert('Couldn’t open your photos', 'Allow photo access for Stokd in Settings and try again.');
+        Alert.alert(t('share.photosFailed'), t('share.photosFailedBody'));
       }
     },
     /** Switches back to the photo picked earlier without opening the library. */

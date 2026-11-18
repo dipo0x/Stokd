@@ -4,6 +4,7 @@ import { Pressable, Text, View, type GestureResponderEvent } from 'react-native'
 import Svg, { ClipPath, Defs, G, Line, LinearGradient, Path, Rect, Stop, Text as SvgText, Circle } from 'react-native-svg';
 
 import type { ChartPoint } from '@/lib/api';
+import { useT, intlTag } from '@/lib/i18n';
 import { colors, fonts } from '@/theme';
 
 import { bollinger, ema, rsi, sma, type ChartSettings } from './chartSettings';
@@ -32,13 +33,13 @@ const fmtPrice = (v: number) => (Math.abs(v) >= 1000 ? v.toLocaleString('en-US',
 /** Axis label format that fits how much time is on screen. */
 function axisTime(unix: number, spanSeconds: number) {
   const d = new Date(unix * 1000);
-  if (spanSeconds <= 2 * 86_400) return d.toLocaleString('en-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit' });
-  if (spanSeconds <= 90 * 86_400) return d.toLocaleString('en-US', { timeZone: TZ, month: 'short', day: 'numeric' });
-  return d.toLocaleString('en-US', { timeZone: TZ, month: 'short', year: '2-digit' });
+  if (spanSeconds <= 2 * 86_400) return d.toLocaleString(intlTag(), { timeZone: TZ, hour: 'numeric', minute: '2-digit' });
+  if (spanSeconds <= 90 * 86_400) return d.toLocaleString(intlTag(), { timeZone: TZ, month: 'short', day: 'numeric' });
+  return d.toLocaleString(intlTag(), { timeZone: TZ, month: 'short', year: '2-digit' });
 }
 
 const tagTime = (unix: number, spanSeconds: number) =>
-  new Date(unix * 1000).toLocaleString('en-US', {
+  new Date(unix * 1000).toLocaleString(intlTag(), {
     timeZone: TZ,
     month: 'short',
     day: 'numeric',
@@ -53,6 +54,7 @@ type Candle = { i: number; o: number; h: number; l: number; c: number };
  * come from `settings`.
  */
 export function PriceChart({ points, width, height, settings, baseline, active, onScrub, onTouching }: Props) {
+  const t = useT();
   const n = points.length;
   const [win, setWin] = useState({ a: 0, b: Math.max(n - 1, 1) });
   const winRef = useRef(win);
@@ -369,7 +371,7 @@ export function PriceChart({ points, width, height, settings, baseline, active, 
                 {ai != null && <Line x1={x(ai)} x2={x(ai)} y1={rsiTop} y2={rsiTop + RSI_H} stroke="rgba(255,255,255,0.3)" strokeWidth={1} />}
               </G>
               <SvgText x={6} y={rsiTop + 12} fontSize={10.5} fontFamily={fonts.semibold} fill="rgba(255,255,255,0.55)">
-                {`RSI 14${rsiNow != null ? `  ${rsiNow.toFixed(0)}` : ''}`}
+                {`${t('stocks.chartSettings.rsi')}${rsiNow != null ? `  ${rsiNow.toFixed(0)}` : ''}`}
               </SvgText>
             </G>
           )}
@@ -411,10 +413,10 @@ export function PriceChart({ points, width, height, settings, baseline, active, 
         <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 20, flexDirection: 'row', gap: 10 }}>
           {(
             [
-              ['O', readout.o],
-              ['H', readout.h],
-              ['L', readout.l],
-              ['C', readout.c],
+              [t('stocks.chart.o'), readout.o],
+              [t('stocks.chart.h'), readout.h],
+              [t('stocks.chart.l'), readout.l],
+              [t('stocks.chart.c'), readout.c],
             ] as const
           ).map(([k, v]) => (
             <Text key={k} style={{ fontFamily: fonts.semibold, fontSize: 11.5, color: 'rgba(255,255,255,0.6)' }}>
@@ -432,7 +434,7 @@ export function PriceChart({ points, width, height, settings, baseline, active, 
           }}
           style={{ position: 'absolute', top: 0, right: 20, height: 26, paddingHorizontal: 11, borderRadius: 13, justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.12)' }}
         >
-          <Text style={{ fontFamily: fonts.bold, fontSize: 12, color: colors.fg }}>Reset zoom</Text>
+          <Text style={{ fontFamily: fonts.bold, fontSize: 12, color: colors.fg }}>{t('stocks.chart.resetZoom')}</Text>
         </Pressable>
       )}
     </View>
