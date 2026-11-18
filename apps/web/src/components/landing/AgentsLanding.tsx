@@ -2,6 +2,8 @@ import Link from 'next/link';
 
 import { dollarsFromUnits, left, type LandingData, tickerOf } from '@/lib/landing';
 import { Mark } from '@/components/Mark';
+import { GetTheApp } from './GetTheApp';
+import { AGENT_APPS } from './AgentLogos';
 
 const Arrow = () => (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -23,9 +25,12 @@ export function Nav() {
       <div className="o-nav-end">
         <span className="o-works" title="Connects to these agents">
           <span>Works with</span>
-          <b>Claude</b><b>Cursor</b><b>Codex</b>
+          {AGENT_APPS.map(({ name, Logo }) => (
+            <b key={name} title={name}><Logo size={15} />{name}</b>
+          ))}
         </span>
-        <Link href="/agents" className="o-btn sm">Open app <Arrow /></Link>
+        <Link href="/agents" className="o-weblink">Web app</Link>
+        <GetTheApp />
       </div>
     </header>
   );
@@ -34,7 +39,6 @@ export function Nav() {
 export function Hero() {
   return (
     <section className="o-hero">
-      <div className="o-chip"><i />Stokd for AI agents</div>
       <h1>
         Your squad’s next buy.
         <br />
@@ -80,9 +84,9 @@ export function Demo() {
       <div className="o-apps">
         <div className="eyebrow">Works in the apps you already use</div>
         <div className="o-app-row">
-          <span>Claude</span>
-          <span>Cursor</span>
-          <span>Codex</span>
+          {AGENT_APPS.map(({ name, Logo }) => (
+            <span key={name}><Logo size={22} />{name}</span>
+          ))}
         </div>
       </div>
     </section>

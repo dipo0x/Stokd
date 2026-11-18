@@ -249,3 +249,8 @@ a.row:hover { background: var(--card2); }
 .load-error .t { font-size: 16px; font-weight: 600; }
 .load-error .s { white-space: normal; max-width: 60ch; line-height: 1.55; }
 .load-error .btn { margin-top: 6px; padding: 9px 16px; font-size: 13.5px; }
+
+/* Long menus (19 languages) scroll inside themselves; menus open on the reading side in right-to-left languages. */
+.pop-menu { max-height: min(70vh, 560px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+[dir="rtl"] .pop-menu { right: auto; left: 0; }
+[dir="rtl"] .pop-menu button { text-align: right; }

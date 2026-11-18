@@ -114,7 +114,10 @@
 /* Nav: "Works with" agent chips beside Open app. Painted backdrops behind the chat demo and the closing. */
 .o-nav-end { display: flex; align-items: center; gap: 14px; }
 .o-works { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--mute); }
-.o-works b { font-weight: 500; color: var(--fg); padding: 5px 9px; border-radius: 99px; border: 1px solid var(--line); background: var(--card); }
+.o-works { gap: 12px; }
+.o-works b { display: inline-flex; align-items: center; gap: 5px; font-weight: 500; color: var(--fg); }
+.o-works b svg { flex: none; }
+.o-works { padding-right: 14px; margin-right: 2px; border-right: 1px solid var(--line); }
 @media (max-width: 1080px) { .o-works { display: none; } }
 .o-demo { background: var(--band) url(/landing/dusk-hills.webp) center 70% / cover no-repeat; }
 .o-closing { background: var(--band2) url(/landing/meadow-dawn.webp) center 75% / cover no-repeat; position: relative; }
@@ -123,3 +126,30 @@
 
 /* Pinned nav: a hairline once the page scrolls under it, like Oren's. */
 .o-nav { border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent); backdrop-filter: blur(14px) saturate(1.2); }
+
+/* Nav end: "Web app" as a plain link, "Get the app" as the filled pill with the iPhone sheet under it. */
+.o-weblink { font-size: 14px; font-weight: 500; color: var(--fg); padding: 8px 4px; transition: opacity .15s; }
+.o-weblink:hover { opacity: .7; }
+.o-getapp { position: relative; }
+.o-btn-app { gap: 8px; border: 0; cursor: pointer; font-family: inherit; }
+.o-getapp-pop { position: absolute; right: 0; top: calc(100% + 12px); z-index: 40; width: 280px; padding: 18px; border-radius: 18px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 30px 60px -24px rgba(29,28,25,.35); display: flex; flex-direction: column; align-items: flex-start; gap: 10px; animation: o-pop .16s ease-out; }
+.o-getapp-pop b { font-size: 15px; font-weight: 600; }
+.o-getapp-pop p { font-size: 13px; line-height: 1.55; color: var(--mute); margin: 0; }
+.o-getapp-qr { align-self: center; width: 160px; height: 160px; border-radius: 12px; padding: 10px; background: #fff; border: 1px solid var(--line); }
+.o-getapp-pop .o-btn { align-self: stretch; justify-content: center; }
+@keyframes o-pop { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@media (max-width: 1240px) { .o-works { display: none; } }
+@media (max-width: 640px) { .o-weblink { display: none; } }
+
+/* First screen: a short headline, then the product right under it. */
+.o-hero { padding: 56px 16px 0; }
+.o-hero h1 { margin-top: 0; font-size: clamp(38px, 5.4vw, 64px); }
+.o-hero p { margin-top: 18px; }
+.o-hero .o-ctas { margin-top: 26px; }
+
+/* The website is English only, so it stays left to right whatever language the dashboard uses. */
+html:has(main.o) { direction: ltr; }
+.o { direction: ltr; }
+
+.o-app-row span { display: inline-flex; align-items: center; gap: 8px; }
+.o-app-row span svg { flex: none; }

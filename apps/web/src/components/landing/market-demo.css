@@ -78,9 +78,11 @@
 .md-cursor.approved { right: 40%; bottom: -10px; opacity: 0; }
 .md-fine { margin-top: 12px; text-align: center; font-size: 12.5px; color: #a29e93; }
 
-.md-pick { position: relative; display: flex; justify-content: center; gap: 8px; margin-top: 22px; }
-.md-pick button { padding: 8px 16px; border-radius: 99px; font-size: 13.5px; font-weight: 600; color: #3c3a34; background: rgba(255,255,255,.62); backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,.75); transition: background-color .2s, color .2s; }
-.md-pick button.on { background: #1d1c19; color: #fbfaf6; border-color: #1d1c19; }
+.md-pick { position: relative; display: flex; width: fit-content; max-width: 100%; margin: 22px auto 0; padding: 4px; gap: 2px; border-radius: 99px; background: rgba(251,250,246,.78); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: 0 1px 0 rgba(255,255,255,.6) inset, 0 6px 20px rgba(29,28,25,.08); overflow-x: auto; scrollbar-width: none; }
+.md-pick button { display: inline-flex; align-items: center; gap: 7px; padding: 6px 14px 6px 8px; border-radius: 99px; font-size: 13px; font-weight: 500; letter-spacing: .01em; color: #6b675e; background: transparent; border: 0; white-space: nowrap; transition: background-color .2s, color .2s, box-shadow .2s; }
+.md-pick button img { width: 18px; height: 18px; border-radius: 50%; object-fit: cover; }
+.md-pick button:hover { color: #1d1c19; }
+.md-pick button.on { background: #fff; color: #1d1c19; box-shadow: 0 1px 3px rgba(29,28,25,.12); }
 .md-note { margin-top: 22px; text-align: center; font-size: 14px; color: var(--mute); }
 
 @keyframes md-draw { to { stroke-dashoffset: 0; } }
@@ -102,3 +104,7 @@
   .md-line { animation: none; stroke-dashoffset: 0; } .md-area, .md-dot { animation: none; opacity: 1; }
   .md-body * { animation: none !important; } .md-cursor { display: none; }
 }
+
+/* As the hero's product shot: no heading of its own, tucked right under the hero copy. */
+.md.md-hero { padding-top: 36px; }
+.md-hero .md-stage { padding-top: clamp(22px, 3.5vw, 48px); }

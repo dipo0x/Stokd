@@ -3,10 +3,20 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 
 import { en, type Dict, type Key } from './en';
+import { ar } from './locales/ar';
 import { de } from './locales/de';
+import { es } from './locales/es';
 import { fr } from './locales/fr';
+import { hi } from './locales/hi';
 import { id } from './locales/id';
+import { it } from './locales/it';
+import { ja } from './locales/ja';
+import { ko } from './locales/ko';
+import { pl } from './locales/pl';
 import { pt_BR } from './locales/pt-BR';
+import { ru } from './locales/ru';
+import { th } from './locales/th';
+import { tr } from './locales/tr';
 import { uk } from './locales/uk';
 import { vi } from './locales/vi';
 import { zh_CN } from './locales/zh-CN';
@@ -25,10 +35,23 @@ export const LOCALES = [
   { code: 'uk', label: 'Українська' },
   { code: 'de', label: 'Deutsch' },
   { code: 'pt-BR', label: 'Português (Brasil)' },
+  { code: 'es', label: 'Español' },
+  { code: 'it', label: 'Italiano' },
+  { code: 'pl', label: 'Polski' },
+  { code: 'tr', label: 'Türkçe' },
+  { code: 'ru', label: 'Русский' },
+  { code: 'ja', label: '日本語' },
+  { code: 'ko', label: '한국어' },
+  { code: 'th', label: 'ไทย' },
+  { code: 'hi', label: 'हिन्दी' },
+  { code: 'ar', label: 'العربية' },
 ] as const;
+
+/** Languages written right to left: the page flips its direction for these. */
+const RTL = new Set<string>(['ar']);
 export type Locale = (typeof LOCALES)[number]['code'];
 
-const DICTS: Record<Locale, Dict> = { en, 'zh-CN': zh_CN, 'zh-TW': zh_TW, fr, id, vi, uk, de, 'pt-BR': pt_BR };
+const DICTS: Record<Locale, Dict> = { en, 'zh-CN': zh_CN, 'zh-TW': zh_TW, fr, id, vi, uk, de, 'pt-BR': pt_BR, es, it, pl, tr, ru, ja, ko, th, hi, ar };
 
 export type Vars = Record<string, string | number>;
 export type T = (key: Key, vars?: Vars) => string;
@@ -66,6 +89,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   }, []);
   useEffect(() => {
     document.documentElement.lang = locale;
+    document.documentElement.dir = RTL.has(locale) ? 'rtl' : 'ltr';
   }, [locale]);
   const setLocale = useCallback((l: Locale) => {
     setLocaleState(l);

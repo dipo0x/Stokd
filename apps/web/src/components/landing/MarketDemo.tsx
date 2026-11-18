@@ -57,8 +57,13 @@ function geometry(spark: number[], w = 600, h = 200, pad = 14) {
  * Chainlink chart for today's biggest movers on Base, cycling on its own; the trade review shows an
  * example $100 buy at the live price and plays the approve step. Nothing is sent.
  */
-export function MarketDemo({ stocks }: { stocks: LStock[] }) {
-  const list = useMemo(() => stocks.filter((s) => s.price?.spark && s.price.spark.length > 2).slice(0, 4), [stocks]);
+export function MarketDemo({ stocks, hero = false }: { stocks: LStock[]; hero?: boolean }) {
+  // NVIDIA always leads, then today's biggest movers.
+  const list = useMemo(() => {
+    const ok = stocks.filter((s) => s.price?.spark && s.price.spark.length > 2);
+    const pinned = ok.filter((s) => tickerOf(s.symbol) === 'NVDA');
+    return [...pinned, ...ok.filter((s) => !pinned.includes(s))].slice(0, 5);
+  }, [stocks]);
   const [i, setI] = useState(0);
   const [phase, setPhase] = useState<Phase>('enter');
   const [seen, setSeen] = useState(false);
@@ -110,8 +115,8 @@ export function MarketDemo({ stocks }: { stocks: LStock[] }) {
     );
 
   return (
-    <section className="md" id="market">
-      <div className="md-copy">
+    <section className={`md ${hero ? 'md-hero' : ''}`} id="market">
+      {!hero && <div className="md-copy">
         <div className="md-eyebrow"><i />Live market</div>
         <h2>
           Pick a stock. <em>Read the week.</em>
@@ -119,7 +124,7 @@ export function MarketDemo({ stocks }: { stocks: LStock[] }) {
           Approve with your passkey.
         </h2>
         <p>The same screen your agent opens for you: live prices from Chainlink on Base, the real seven-day chart, and every trade laid out before it moves.</p>
-      </div>
+      </div>}
 
       <div ref={ref} className={`md-stage ${seen ? 'in' : ''}`}>
         <div className="md-frame">
@@ -239,6 +244,10 @@ export function MarketDemo({ stocks }: { stocks: LStock[] }) {
                 setI(k);
               }}
             >
+              {x.icon ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={x.icon} alt="" width={18} height={18} />
+              ) : null}
               {tickerOf(x.symbol)}
             </button>
           ))}
