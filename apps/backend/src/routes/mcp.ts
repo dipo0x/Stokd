@@ -289,8 +289,19 @@ export async function mcpRoutes(app: FastifyInstance) {
       void transport.close();
       void server.close();
     });
-    await server.connect(transport);
-    await transport.handleRequest(req.raw, reply.raw, req.body);
+    // The reply is hijacked, so Fastify's error handler can't answer for us: never leak or hang.
+    try {
+      await server.connect(transport);
+      await transport.handleRequest(req.raw, reply.raw, req.body);
+    } catch (err) {
+      req.log.error({ err }, 'mcp request failed');
+      if (!reply.raw.headersSent) {
+        reply.raw.writeHead(500, { 'content-type': 'application/json' });
+        reply.raw.end(JSON.stringify({ jsonrpc: '2.0', error: { code: -32603, message: 'Internal error' }, id: null }));
+      } else if (!reply.raw.writableEnded) {
+        reply.raw.end();
+      }
+    }
   });
 
   // No server-to-client stream and no sessions to end.

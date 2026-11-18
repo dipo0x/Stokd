@@ -1,3 +1,4 @@
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 
 /** Thrown from handlers; the server's error handler turns it into a JSON response. */
@@ -31,3 +32,63 @@ export const handleParam = z
   .transform((v) => v.toLowerCase().replace(/^@/, ''))
   .pipe(z.string().regex(HANDLE, 'handles are 3 to 15 characters: a-z, 0-9 and _'));
 export const limitParam = z.coerce.number().int().min(1).max(100).default(30);
+
+/** An Ethereum address, lowercased: for anything user-supplied that should only ever be an address. */
+export const addressString = z
+  .string()
+  .regex(/^0x[0-9a-fA-F]{40}$/, 'must be a 0x address')
+  .transform((v) => v.toLowerCase());
+
+const limitKeys = new WeakMap<FastifyRequest, string>();
+
+/**
+ * A rate limit keyed by something other than the caller's IP (an email, a signed-in wallet), so spreading
+ * requests over many IPs doesn't help. Shares the rate-limit plugin's store (Redis when configured).
+ * `hit` counts one try and throws 429 once the limit is passed; `exceeded` only looks.
+ */
+export function keyedLimit(app: FastifyInstance, name: string, opts: { max: number; timeWindow: string | number }, message?: string) {
+  const check = app.createRateLimit({
+    max: opts.max,
+    timeWindow: opts.timeWindow,
+    keyGenerator: (req) => `kl:${name}:${limitKeys.get(req) ?? req.ip}`,
+  });
+  const run = async (req: FastifyRequest, key: string, increment: boolean) => {
+    limitKeys.set(req, key);
+    const r = await check(req, { increment });
+    return !r.isAllowed && (increment ? r.isExceeded : r.remaining <= 0);
+  };
+  const fail = (seconds?: number) =>
+    new HttpError(429, 'rate_limited', message ?? `Too many tries. Wait ${Math.max(1, seconds ?? 60)} seconds and try again.`);
+  return {
+    async hit(req: FastifyRequest, key: string) {
+      if (await run(req, key, true)) throw fail();
+    },
+    async exceeded(req: FastifyRequest, key: string) {
+      return run(req, key, false);
+    },
+  };
+}
+
+/** Page size for lists that used to return everything: the old behaviour up to 100 rows, never more. */
+export const pageLimit = z.coerce.number().int().min(1).max(100).default(100);
+
+/** An opaque keyset cursor: the last row's sort key, as base64url JSON. */
+export const encodeCursor = (parts: (string | number | boolean)[]) => Buffer.from(JSON.stringify(parts)).toString('base64url');
+
+/** Reads a cursor made by `encodeCursor`, checked against `shape`; 400 when it was tampered with. */
+export function decodeCursor<S extends z.ZodType>(shape: S, raw: string | undefined): z.infer<S> | undefined {
+  if (raw === undefined) return undefined;
+  let value: unknown;
+  try {
+    value = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8'));
+  } catch {
+    throw new HttpError(400, 'invalid_request', 'Bad cursor');
+  }
+  const result = shape.safeParse(value);
+  if (!result.success) throw new HttpError(400, 'invalid_request', 'Bad cursor');
+  return result.data;
+}
+
+export const cursorParam = z.string().max(400).optional();
+export const isoTime = z.string().datetime({ offset: true });
+export const uintDigits = z.string().regex(/^\d{1,78}$/);

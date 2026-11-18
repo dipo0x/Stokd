@@ -1,7 +1,7 @@
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import Animated, { type SharedValue, Easing, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import QR from 'qrcode';
@@ -80,8 +80,10 @@ function Spread({ expand, by }: { expand: SharedValue<number>; by: number }) {
 }
 
 /** The QR grows a little at full screen. */
-function useQrScale(expand: SharedValue<number>) {
-  return useAnimatedStyle(() => ({ transform: [{ scale: 1 + expand.value * 0.22 }], marginVertical: expand.value * 22 }));
+/** Grows the QR as the sheet is pulled up. A component, since the sheet's content is a render callback. */
+function QrScale({ expand, children }: { expand: SharedValue<number>; children: ReactNode }) {
+  const style = useAnimatedStyle(() => ({ transform: [{ scale: 1 + expand.value * 0.22 }], marginVertical: expand.value * 22 }));
+  return <Animated.View style={style}>{children}</Animated.View>;
 }
 
 const QR_SIZE = 188;
@@ -155,7 +157,7 @@ export function ReceiveUsdc() {
         </View>
 
         <Spread expand={expand} by={extra * 0.16} />
-        <Animated.View style={useQrScale(expand)}>
+        <QrScale expand={expand}>
         <View style={styles.qrCard}>
           {address ? (
             <View style={{ width: QR_SIZE, height: QR_SIZE }}>
@@ -168,7 +170,7 @@ export function ReceiveUsdc() {
             <View style={{ width: QR_SIZE, height: QR_SIZE }} />
           )}
         </View>
-        </Animated.View>
+        </QrScale>
         <Spread expand={expand} by={extra * 0.1} />
         {me?.handle && <Text style={styles.handle}>@{me.handle}</Text>}
         <Spread expand={expand} by={extra * 0.1} />

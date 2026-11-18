@@ -5,6 +5,7 @@ import type { StockDetail } from '@/lib/api';
 import { useI18n, useT, type Key } from '@/lib/i18n';
 import { bigNumber, bigUsd, longDate, pctOf, quarterLabel, signedPct, tone, usd } from './fmt';
 import { SIcon } from './icons';
+import { safeHref } from '@/lib/safeUrl';
 
 type Metric = 'revenue' | 'netIncome' | 'eps';
 const METRICS: { id: Metric; label: Key }[] = [
@@ -117,7 +118,7 @@ export function Financials({ detail }: { detail: StockDetail }) {
       </div>
       <div className="tm-fine">
         {t('stock.fin.source', { source: f.source })}
-        {detail.sources.financials && <> · <a className="tm-hl" href={detail.sources.financials} target="_blank" rel="noreferrer">{t('stock.fin.secFilings')} <SIcon name="external" size={11} /></a></>}
+        {safeHref(detail.sources.financials) && <> · <a className="tm-hl" href={safeHref(detail.sources.financials)} target="_blank" rel="noreferrer">{t('stock.fin.secFilings')} <SIcon name="external" size={11} /></a></>}
       </div>
     </div>
   );

@@ -19,6 +19,7 @@ import { joinCalls } from '@/lib/squadChain';
 import { isUserCancel, sendBaseCalls } from '@/lib/wallet';
 import { useQuery } from '@/lib/cache';
 import { t as tr, useT } from '@/lib/i18n';
+import { syncPush } from '@/lib/push';
 import { queries } from '@/lib/queries';
 import { unlockWithBiometrics } from '@/lib/unlock';
 import { colors, fonts, tracking } from '@/theme';
@@ -79,6 +80,8 @@ export function JoinSquad() {
       const calls = await joinCalls(cfg, address, squad.id, BigInt(squad.seatPrice), cover ? friend?.address : undefined);
       await sendBaseCalls(calls, cfg.squadChainId);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      // In a squad: worth being told when it fills, so this is when the notification prompt shows.
+      void syncPush({ ask: true });
       await Promise.all([squadQuery.refresh(), refreshWallet()]);
       Alert.alert(tr('squads.join.inTitle'), cover && friend ? tr('squads.join.inBoth', { handle: friend.handle }) : tr('squads.join.inBody'));
       router.replace({ pathname: '/squad/[id]', params: { id: squad.id } });

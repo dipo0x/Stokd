@@ -23,6 +23,7 @@ import { isUserCancel, sendBaseCalls } from '@/lib/wallet';
 import { colors, fonts, tracking } from '@/theme';
 
 import { hasPerBuyCap, hasWeeklyCap, nameOf, toInvestNow } from './allowance';
+import { GlassSurface, SHEET_GLASS } from '@/components/Glass';
 
 const tickerOf = (s: AllowanceStock) => (s.symbol ?? `${s.address.slice(0, 6)}…`).replace(/c$/, '');
 
@@ -362,7 +363,7 @@ function AmountSheet({
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={close}>
       <Pressable accessibilityLabel={t('sponsor.grant.closeSheet')} style={styles.scrim} onPress={close} />
-      <View style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>
+      <GlassSurface tint={SHEET_GLASS} style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>
         <View style={styles.grab} />
         <Text style={styles.sheetTitle}>{title}</Text>
         <View style={styles.field}>
@@ -393,7 +394,7 @@ function AmountSheet({
             onSubmit(a);
           }}
         />
-      </View>
+      </GlassSurface>
     </Modal>
   );
 }
@@ -449,7 +450,7 @@ const styles = StyleSheet.create({
   ghostText: { fontFamily: fonts.bold, fontSize: 15, color: colors.fg },
 
   scrim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)' },
-  sheet: { paddingHorizontal: 20, paddingTop: 8, backgroundColor: '#161514', borderTopLeftRadius: 32, borderTopRightRadius: 32, gap: 12 },
+  sheet: { paddingHorizontal: 20, paddingTop: 8, borderTopLeftRadius: 32, borderTopRightRadius: 32, gap: 12 },
   grab: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.18)' },
   sheetTitle: { marginTop: 14, fontFamily: fonts.extrabold, fontSize: 22, letterSpacing: tracking(-2, 22), color: colors.fg },
   field: { height: 56, paddingHorizontal: 4, flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.22)' },

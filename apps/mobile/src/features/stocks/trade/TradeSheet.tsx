@@ -21,6 +21,7 @@ import { colors, fonts, tracking } from '@/theme';
 
 import { usd } from '../detail/fmt';
 import { fromUnits, toUnits, tokenAmount, USDC_DECIMALS, venueName } from './units';
+import { GlassChip } from '@/components/Glass';
 
 type Props = {
   visible: boolean;
@@ -53,6 +54,8 @@ export function TradeSheet({ visible, side: initialSide, onClose, stock, usdc, h
 
   const [text, setText] = useState('');
   const [pct, setPct] = useState(100);
+  /** Where the top card ends, so the swap button sits exactly on the seam between the two cards. */
+  const [seam, setSeam] = useState(18 + 150 + 4);
   const [phase, setPhase] = useState<Phase>('edit');
   const [quote, setQuote] = useState<SwapQuote | null>(null);
   const [quoting, setQuoting] = useState(false);
@@ -67,17 +70,22 @@ export function TradeSheet({ visible, side: initialSide, onClose, stock, usdc, h
   const sponsorName = grant ? nameOf(grant.sponsor) : '';
 
   // A fresh sheet each time it opens.
-  useEffect(() => {
-    if (!visible) return;
-    setSide(initialSide);
-    setText('');
-    setPct(100);
-    setPhase('edit');
-    setQuote(null);
-    setProblem(null);
-    setResult(null);
-    setPayWith('wallet');
-  }, [visible, initialSide]);
+  // Reset while rendering, so the last sheet's state never shows for a frame.
+  const openedAs = visible ? initialSide : null;
+  const [lastOpenedAs, setLastOpenedAs] = useState<TradeSide | null>(null);
+  if (openedAs !== lastOpenedAs) {
+    setLastOpenedAs(openedAs);
+    if (openedAs) {
+      setSide(openedAs);
+      setText('');
+      setPct(100);
+      setPhase('edit');
+      setQuote(null);
+      setProblem(null);
+      setResult(null);
+      setPayWith('wallet');
+    }
+  }
 
   const flip = () => {
     if (!buy && held === 0n) return;
@@ -100,14 +108,18 @@ export function TradeSheet({ visible, side: initialSide, onClose, stock, usdc, h
   const asking = !!grant && !!rule && !rule.ok;
 
   // Price the amount after a short pause, dropping any answer for an amount that has since changed.
-  useEffect(() => {
+  // Any change to what would be quoted drops the old quote at once (while rendering).
+  const wantQuote = visible && phase === 'edit' && usable && !short;
+  const quoteFor = `${visible}|${phase}|${usable}|${short}|${amountIn}|${side}|${stock.address}`;
+  const [quotedFor, setQuotedFor] = useState<string | null>(null);
+  if (quoteFor !== quotedFor) {
+    setQuotedFor(quoteFor);
     setQuote(null);
     setProblem(null);
-    if (!visible || phase !== 'edit' || !usable || short) {
-      setQuoting(false);
-      return;
-    }
-    setQuoting(true);
+    setQuoting(wantQuote);
+  }
+  useEffect(() => {
+    if (!wantQuote) return;
     const ctl = new AbortController();
     const timer = setTimeout(() => {
       fetchSwapQuote(stock.address, side, amountIn.toString(), ctl.signal)
@@ -125,7 +137,7 @@ export function TradeSheet({ visible, side: initialSide, onClose, stock, usdc, h
       clearTimeout(timer);
       ctl.abort();
     };
-  }, [visible, phase, usable, short, amountIn, side, stock.address]);
+  }, [wantQuote, amountIn, side, stock.address]);
 
   const press = (key: string) => {
     Haptics.selectionAsync();
@@ -315,7 +327,13 @@ export function TradeSheet({ visible, side: initialSide, onClose, stock, usdc, h
 
             <ScrollView bounces={false} showsVerticalScrollIndicator={false} contentContainerStyle={styles.body}>
               {/* You pay */}
-              <View style={styles.card}>
+              <View
+                style={[styles.card, styles.cardAbove]}
+                onLayout={(e) => {
+                  const { y, height } = e.nativeEvent.layout;
+                  setSeam(y + height + 4);
+                }}
+              >
                 <View style={styles.cardTop}>
                   {buy ? usdcPill : stockPill}
                   <View style={styles.cardChips}>
@@ -363,7 +381,7 @@ export function TradeSheet({ visible, side: initialSide, onClose, stock, usdc, h
                 disabled={busy || (buy && held === 0n)}
                 onPress={flip}
                 // Solid at all times, so the cards never show through it; off just goes quiet.
-                style={({ pressed }) => [styles.flip, buy && held === 0n && styles.flipOff, pressed && { transform: [{ scale: 0.94 }] }]}
+                style={({ pressed }) => [styles.flip, { top: seam - 29 }, buy && held === 0n && styles.flipOff, pressed && { transform: [{ scale: 0.94 }] }]}
               >
                 <Icon name="swap" size={20} color={buy && held === 0n ? colors.mute : colors.ink} strokeWidth={2.3} />
               </Pressable>
@@ -472,11 +490,7 @@ export function TradeSheet({ visible, side: initialSide, onClose, stock, usdc, h
 }
 
 function Chip({ label, on, onPress }: { label: string; on?: boolean; onPress: () => void }) {
-  return (
-    <Pressable accessibilityRole="button" hitSlop={6} onPress={onPress} style={({ pressed }) => [styles.chip, on && styles.chipOn, pressed && { opacity: 0.7 }]}>
-      <Text style={[styles.chipText, on && { color: colors.ink }]}>{label}</Text>
-    </Pressable>
-  );
+  return <GlassChip label={label} selected={on} onPress={onPress} height={30} textStyle={{ fontSize: 12.5 }} />;
 }
 
 function Detail({ k, v, warn, last }: { k: string; v: string; warn?: boolean; last?: boolean }) {
@@ -521,21 +535,20 @@ const styles = StyleSheet.create({
   body: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 8 },
 
   card: { borderRadius: 26, padding: 16, minHeight: 150, backgroundColor: GLASS, borderWidth: StyleSheet.hairlineWidth, borderColor: EDGE },
+  // Room under the balance line for the half of the swap button that overlaps this card.
+  cardAbove: { paddingBottom: 32 },
   cardBelow: { marginTop: 8 },
   cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 36 },
   tokenPill: { height: 36, paddingLeft: 5, paddingRight: 12, borderRadius: 18, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(255,255,255,0.08)' },
   usdcDot: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.goldSoft },
   tokenText: { fontFamily: fonts.bold, fontSize: 14.5, color: colors.fg },
   cardChips: { flexDirection: 'row', gap: 6 },
-  chip: { height: 30, paddingHorizontal: 12, borderRadius: 15, justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.08)' },
-  chipOn: { backgroundColor: colors.pill },
-  chipText: { fontFamily: fonts.bold, fontSize: 12.5, color: colors.subtle },
   big: { marginTop: 10, textAlign: 'center', fontFamily: fonts.extrabold, fontSize: 44, lineHeight: 50, letterSpacing: tracking(-3, 44), color: '#FFFFFF', fontVariant: ['tabular-nums'] },
   balance: { marginTop: 2, textAlign: 'center', fontFamily: fonts.medium, fontSize: 13, color: colors.mute, fontVariant: ['tabular-nums'] },
 
   // Sits on the seam between the two cards.
   // A ring in the page colour cuts the button cleanly out of the two cards it sits between.
-  flip: { position: 'absolute', top: 18 + 150 - 24 + 4 - 5, alignSelf: 'center', width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.goldSoft, borderWidth: 5, borderColor: colors.bg },
+  flip: { position: 'absolute', alignSelf: 'center', width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.goldSoft, borderWidth: 5, borderColor: colors.bg },
   flipOff: { backgroundColor: '#2A2826' },
 
   cta: { marginTop: 14, height: 54, borderRadius: 27, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.pill },

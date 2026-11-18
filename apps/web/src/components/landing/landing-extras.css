@@ -17,8 +17,8 @@
 .lx-built-track { flex: 1; overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent); }
 .lx-built-in { display: flex; gap: 44px; width: max-content; animation: lx-drift 38s linear infinite; }
 .lx-built-track:hover .lx-built-in { animation-play-state: paused; }
-.lx-rail { display: inline-flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 600; letter-spacing: -0.02em; color: color-mix(in srgb, var(--fg) 72%, transparent); white-space: nowrap; }
-.lx-rail i { font-style: normal; width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; font-size: 13px; background: var(--band); color: var(--sage); }
+.lx-rail { display: inline-flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 600; letter-spacing: -0.02em; color: color-mix(in srgb, var(--c, var(--fg)) 82%, var(--fg)); white-space: nowrap; }
+.lx-rail i { font-style: normal; width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; font-size: 13px; background: var(--c, var(--band)); color: #fff; box-shadow: 0 4px 12px -6px var(--c, transparent); }
 
 /* Three-up features with small live visuals. */
 .lx-features { padding: 96px 16px 40px; }

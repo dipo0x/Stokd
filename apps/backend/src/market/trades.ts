@@ -3,6 +3,7 @@
  * sell by anyone, worldwide, not just Stokd users. Cached for a few seconds so many phones share one fetch.
  */
 import { shared } from '../cache.js';
+import { requestJson } from './fetch.js';
 
 export type Trade = {
   time: string;
@@ -36,12 +37,11 @@ type Row = {
 
 export function recentTrades(pair: string, token: string, limit = 40): Promise<Trade[]> {
   return shared(`trades:${pair.toLowerCase()}`, 8, async () => {
-    const res = await fetch(`https://api.geckoterminal.com/api/v2/networks/base/pools/${pair}/trades`, {
-      headers: { accept: 'application/json', 'user-agent': 'stokd-backend' },
-      signal: AbortSignal.timeout(10_000),
+    const body = await requestJson<{ data?: Row[] }>(`https://api.geckoterminal.com/api/v2/networks/base/pools/${pair}/trades`, {
+      timeoutMs: 10_000,
+      attempts: 2,
     });
-    if (!res.ok) throw new Error(`GeckoTerminal ${res.status}`);
-    const rows = ((await res.json()) as { data?: Row[] }).data ?? [];
+    const rows = body.data ?? [];
     const t = token.toLowerCase();
     return rows
       .filter((r) => !r.attributes.is_anomalous)

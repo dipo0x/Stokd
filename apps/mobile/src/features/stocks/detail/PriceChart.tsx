@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, View, type GestureResponderEvent } from 'react-native';
 import Svg, { ClipPath, Defs, G, Line, LinearGradient, Path, Rect, Stop, Text as SvgText, Circle } from 'react-native-svg';
 
@@ -58,7 +58,9 @@ export function PriceChart({ points, width, height, settings, baseline, active, 
   const n = points.length;
   const [win, setWin] = useState({ a: 0, b: Math.max(n - 1, 1) });
   const winRef = useRef(win);
-  winRef.current = win;
+  useLayoutEffect(() => {
+    winRef.current = win;
+  });
   const mode = useRef<'idle' | 'scrub' | 'pinch'>('idle');
   const pinch = useRef<{ d0: number; span0: number; anchor: number } | null>(null);
   const lastIndex = useRef<number | null>(null);
@@ -66,9 +68,11 @@ export function PriceChart({ points, width, height, settings, baseline, active, 
   const edgeTimer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // A new series (another range) starts fully zoomed out.
-  useEffect(() => {
+  const [winFor, setWinFor] = useState(points);
+  if (points !== winFor) {
+    setWinFor(points);
     setWin({ a: 0, b: Math.max(n - 1, 1) });
-  }, [points]);
+  }
 
   const plotW = width - 8;
   const minSpan = Math.min(6, Math.max(n - 1, 1));

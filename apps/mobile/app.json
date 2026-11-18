@@ -63,6 +63,7 @@
         }
       ],
       "expo-secure-store",
+      "expo-notifications",
       "react-native-quick-crypto"
     ],
     "experiments": {

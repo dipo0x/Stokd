@@ -39,9 +39,11 @@ export function TradeBar({ stock, nav }: Props) {
   const [deposit, setDeposit] = useState(false);
   // A link can land straight on the sheet: /stock/<address>?trade=buy (Ask Stokd and shared links use it).
   const params = useLocalSearchParams<{ trade?: string }>();
-  useEffect(() => {
+  const [linkedTrade, setLinkedTrade] = useState<string | undefined>(undefined);
+  if (params.trade !== linkedTrade) {
+    setLinkedTrade(params.trade);
     if (params.trade === 'buy' || params.trade === 'sell') setSide(params.trade);
-  }, [params.trade]);
+  }
 
   const market = marketQuery.data; // undefined while loading, null when there is no pool
   const usdc = BigInt(walletQuery.data?.usdc ?? '0');
@@ -55,7 +57,7 @@ export function TradeBar({ stock, nav }: Props) {
 
   return (
     <View pointerEvents="box-none" style={styles.wrap}>
-      <View pointerEvents="none" style={[styles.fade, { backgroundImage: 'linear-gradient(180deg, rgba(12,11,10,0), #0C0B0A)' }]} />
+      <View pointerEvents="none" style={[styles.fade, { backgroundImage: 'linear-gradient(180deg, rgba(12,11,10,0), rgba(12,11,10,0.72) 55%)' }]} />
       <View style={[styles.bar, { paddingBottom: insets.bottom + 10 }]}>
         {market ? (
           <>
@@ -71,7 +73,7 @@ export function TradeBar({ stock, nav }: Props) {
                 <Icon name="wallet" size={22} color={colors.fg} strokeWidth={1.9} />
               </Liquid>
               {held > 0n && (
-                <Liquid tint="rgba(255,77,79,0.2)" onPress={() => open('sell')} style={styles.sell}>
+                <Liquid tint="rgba(255,77,79,0.28)" onPress={() => open('sell')} style={styles.sell}>
                   <Text style={[styles.btnText, { color: '#FF7B7D' }]}>{t('stocks.tradeBar.sell')}</Text>
                 </Liquid>
               )}
@@ -107,8 +109,9 @@ export function TradeBar({ stock, nav }: Props) {
 
 const styles = StyleSheet.create({
   wrap: { position: 'absolute', left: 0, right: 0, bottom: 0 },
-  fade: { position: 'absolute', left: 0, right: 0, top: -28, height: 28 },
-  bar: { paddingHorizontal: 16, paddingTop: 10, gap: 10, backgroundColor: colors.bg },
+  // A soft shade under the floating glass, so the page shows through it without fighting the labels.
+  fade: { position: 'absolute', left: 0, right: 0, top: -28, bottom: 0 },
+  bar: { paddingHorizontal: 16, paddingTop: 10, gap: 10 },
   meta: { alignItems: 'center' },
   metaText: { fontFamily: fonts.semibold, fontSize: 12.5, color: colors.mute },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },

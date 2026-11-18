@@ -75,6 +75,8 @@ async function acceptsMail(domain: string): Promise<boolean> {
       return true;
     }
   }
+  // Bounded: random domains from callers must not grow this forever.
+  if (verdicts.size >= 5_000) verdicts.clear();
   verdicts.set(domain, { at: Date.now(), ok });
   return ok;
 }

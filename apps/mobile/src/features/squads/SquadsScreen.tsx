@@ -19,6 +19,8 @@ import { colors, fonts, tracking } from '@/theme';
 
 import { SeatBar } from './SeatBar';
 import { useCountdown } from './useCountdown';
+import { GlassChip, GlassGroup } from '@/components/Glass';
+import { useNow } from '@/lib/useNow';
 
 const DAY = 24 * 3600 * 1000;
 /** The same soft glow as Home behind the header; black everywhere else. */
@@ -59,7 +61,7 @@ export function SquadsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const squads = open.data ?? (open.error ? [] : null);
 
-  const now = Date.now();
+  const now = useNow();
   const closest = useMemo(() => (squads ?? []).filter(almostFull).sort((a, b) => fill(b) - fill(a)).slice(0, 8), [squads]);
   const ending = useMemo(
     () => (squads ?? []).filter((s) => endingSoon(s, now)).sort((a, b) => +new Date(a.deadline) - +new Date(b.deadline)).slice(0, 8),
@@ -146,22 +148,19 @@ export function SquadsScreen() {
 
         {/* Sheet */}
         <View style={styles.sheet}>
-          <View style={styles.tabs}>
+          <GlassGroup style={styles.tabs}>
             {(['explore', 'active', 'completed'] as const).map((k) => (
-              <Pressable
+              <GlassChip
                 key={k}
-                accessibilityRole="button"
-                accessibilityState={{ selected: tab === k }}
-                onPress={() => {
-                  Haptics.selectionAsync();
-                  setTab(k);
-                }}
-                style={[styles.tab, tab === k && styles.tabOn]}
-              >
-                <Text style={[styles.tabText, tab === k && styles.tabTextOn]}>{t(`squads.tab.${k}` as Key)}</Text>
-              </Pressable>
+                flex
+                height={50}
+                label={t(`squads.tab.${k}` as Key)}
+                selected={tab === k}
+                onPress={() => setTab(k)}
+                textStyle={{ fontSize: 15.5 }}
+              />
             ))}
-          </View>
+          </GlassGroup>
 
           {tab === 'explore' && (
             <>
@@ -470,10 +469,6 @@ const styles = StyleSheet.create({
 
   sheet: { flexGrow: 1, marginTop: -30, minHeight: 700, paddingTop: 22, paddingBottom: 140, borderTopLeftRadius: 32, borderTopRightRadius: 32, backgroundColor: colors.bg, borderTopWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.08)' },
   tabs: { marginHorizontal: 20, flexDirection: 'row', gap: 10 },
-  tab: { flex: 1, height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.07)' },
-  tabOn: { backgroundColor: colors.pill },
-  tabText: { fontFamily: fonts.bold, fontSize: 15.5, color: colors.subtle },
-  tabTextOn: { color: colors.ink },
 
   search: { marginHorizontal: 20, marginTop: 16, height: 50, paddingHorizontal: 16, borderRadius: 25, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: 'rgba(255,255,255,0.06)' },
   searchInput: { flex: 1, height: '100%', fontFamily: fonts.medium, fontSize: 15.5, color: colors.fg },

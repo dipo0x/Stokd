@@ -42,7 +42,7 @@ async function me(address: string) {
 
 export async function nearbyRoutes(app: FastifyInstance) {
   // Opt in (or refresh your spot).
-  app.put('/v1/me/nearby', { preHandler: requireAuth }, async (req) => {
+  app.put('/v1/me/nearby', { preHandler: requireAuth, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
     const { lat, lng } = parse(coords, req.body);
     const user = await me(req.address);
     const cell = { lat: snap(lat), lng: snap(lng) };
@@ -60,7 +60,8 @@ export async function nearbyRoutes(app: FastifyInstance) {
     return reply.code(204).send();
   });
 
-  app.get('/v1/nearby', { preHandler: requireAuth }, async (req) => {
+  // Limited so nobody can probe many points to narrow down where someone is.
+  app.get('/v1/nearby', { preHandler: requireAuth, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
     const q = parse(queryCoords.extend({ radiusKm: z.coerce.number().min(1).max(100).default(25) }), req.query);
     const user = await me(req.address);
     const here = { lat: snap(q.lat), lng: snap(q.lng) };

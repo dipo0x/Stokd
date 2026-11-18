@@ -1,7 +1,8 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import { api, ApiError, getToken, setToken, type User } from './api';
+import { useQueryClient } from '@tanstack/react-query';
+import { api, ApiError, getToken, SESSION_ENDED, setToken, type User } from './api';
 import { walletProvider } from './wallet';
 
 type State = {
@@ -24,6 +25,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
+  const qc = useQueryClient();
+
+  /** Drops every trace of the session in this browser: token, saved address, cached personal data. */
+  const forget = useCallback(() => {
+    setToken(null);
+    try {
+      localStorage.removeItem(ADDRESS_KEY);
+    } catch {}
+    qc.clear();
+    setAddress(null);
+    setUser(null);
+    setStatus('out');
+  }, [qc]);
+
+  // Any request the API answers 401 ends the session here too (another tab signed out, the token expired).
+  useEffect(() => {
+    // Signing out in another tab removes the shared token; follow it.
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === 'stokd:token' && e.newValue === null) forget();
+    };
+    window.addEventListener(SESSION_ENDED, forget);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener(SESSION_ENDED, forget);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, [forget]);
 
   useEffect(() => {
     (async () => {
@@ -37,11 +65,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } catch (err) {
         // Only a real rejection ends the session. A dropped connection, a rate limit or a server
         // hiccup must not sign anyone out: keep the saved session and carry on.
-        if (err instanceof ApiError && err.status === 401) {
-          setToken(null);
-          setStatus('out');
-          return;
-        }
+        if (err instanceof ApiError && err.status === 401) return forget();
         let saved: string | null = null;
         try {
           saved = localStorage.getItem(ADDRESS_KEY);
@@ -78,11 +102,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(() => {
-    setToken(null);
-    setAddress(null);
-    setUser(null);
-    setStatus('out');
-  }, []);
+    // Ask the server to end the session everywhere. Best effort: request() reads the token before its
+    // first await, so forgetting it right after still sends it; a failure (offline) is ignored.
+    if (getToken()) void api.logout().catch(() => {});
+    forget();
+    // Also end the wallet's connection to this site, so the next sign-in asks again. Best effort.
+    walletProvider()
+      .then((p) => (p as { disconnect?: () => Promise<void> }).disconnect?.())
+      .catch(() => {});
+  }, [forget]);
 
   return <Ctx.Provider value={{ status, address, user, error, signingIn, signIn, signOut }}>{children}</Ctx.Provider>;
 }

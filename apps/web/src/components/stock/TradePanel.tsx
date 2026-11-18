@@ -11,6 +11,7 @@ import { isUserCancel, sendCalls } from '@/lib/wallet';
 import { basescan, fromUnits, price, short, tickerOf, toUnits, tokenAmount, usd, USDC_DECIMALS, venueName } from './fmt';
 import { useWalletFor } from './hooks';
 import { SIcon } from './icons';
+import { logoSrc } from '@/lib/logo';
 
 type Phase = 'edit' | 'sending' | 'waiting' | 'done';
 type Result = { amountOut: number; settled: boolean; requested?: boolean };
@@ -301,7 +302,7 @@ export function TradePanel({ stock, market, unitPrice }: Props) {
           <span className="unit">
             {buy ? 'USDC' : (
               <>
-                <span className="tm-unit-logo">{stock.icon ? <img src={stock.icon} alt="" /> : null}</span>
+                <span className="tm-unit-logo">{stock.icon ? <img src={logoSrc(stock.icon)} alt="" /> : null}</span>
                 {ticker}
               </>
             )}

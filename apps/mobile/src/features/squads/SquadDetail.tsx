@@ -26,10 +26,12 @@ import { colors, fonts, tracking } from '@/theme';
 import { SeatRing } from './SeatRing';
 import { SquadChatSection } from './SquadChat';
 import { useCountdown } from './useCountdown';
+import { useNow } from '@/lib/useNow';
 
 export function SquadDetail() {
   useStockNames();
   const t = useT();
+  const now = useNow();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -69,7 +71,7 @@ export function SquadDetail() {
   const openSeats = Math.max(0, squad.seats - members.length);
 
   const mine = !!address && members.some((m) => m.address.toLowerCase() === address.toLowerCase());
-  const deadlinePassed = new Date(squad.deadline).getTime() < Date.now();
+  const deadlinePassed = new Date(squad.deadline).getTime() < now;
   const isFull = squad.seatsTaken >= squad.seats;
   const canJoin = squad.status === 'open' && !mine && !isFull && !deadlinePassed;
   const canFill = squad.status === 'open' && isFull && mine;

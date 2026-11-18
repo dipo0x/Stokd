@@ -56,7 +56,8 @@ export const RTL = new Set<Locale>(['ar']);
 const DICTS: Record<Locale, Dict> = { en, 'zh-CN': zh_CN, 'zh-TW': zh_TW, fr, id, vi, uk, de, 'pt-BR': pt_BR, es, it, pl, tr, ru, ja, ko, th, hi, ar };
 
 export type Vars = Record<string, string | number>;
-const fill = (text: string, vars?: Vars) => (vars ? text.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : text);
+/** Puts `vars` into `{name}` placeholders; unknown ones are left as written. */
+export const fill = (text: string, vars?: Vars) => (vars ? text.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : text);
 
 const KEY = 'stokd.lang';
 

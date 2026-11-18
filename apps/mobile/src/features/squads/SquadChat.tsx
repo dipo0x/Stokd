@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -16,6 +16,7 @@ import { getCached, setCached, useQuery } from '@/lib/cache';
 import { t as tr, useT } from '@/lib/i18n';
 import { queries } from '@/lib/queries';
 import { colors, fonts, tracking } from '@/theme';
+import { useNow } from '@/lib/useNow';
 
 const POLL_MS = 4_000;
 /** Messages kept on the phone per squad. */
@@ -57,7 +58,9 @@ export function useSquadChat(squadId: string | undefined, enabled: boolean) {
   const [state, setState] = useState<ChatState | null>(() => (squadId ? (getCached<ChatState>(keyOf(squadId)) ?? null) : null));
   const [error, setError] = useState<ApiError | null>(null);
   const latest = useRef(state);
-  latest.current = state;
+  useLayoutEffect(() => {
+    latest.current = state;
+  });
 
   const apply = useCallback(
     (messages: ChatMessage[], members?: PublicUser[], polled?: boolean) => {
@@ -204,6 +207,7 @@ type Pending = { text: string; ask: boolean };
  */
 export function SquadChatScreen() {
   const t = useT();
+  const now = useNow(15_000);
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
   const squadId = String(id);
@@ -255,7 +259,7 @@ export function SquadChatScreen() {
   };
 
   // Our own post shows as soon as it is stored (a poll may bring it back before Stokd has answered).
-  const pendingShown = pending && !chat.messages.some((m) => m.kind === 'text' && m.author?.address.toLowerCase() === myAddress && m.body === pending.text && Date.now() - new Date(m.createdAt).getTime() < 120_000);
+  const pendingShown = pending && !chat.messages.some((m) => m.kind === 'text' && m.author?.address.toLowerCase() === myAddress && m.body === pending.text && now - new Date(m.createdAt).getTime() < 120_000);
 
   if (chat.denied) {
     return (

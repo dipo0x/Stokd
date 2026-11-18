@@ -14,8 +14,10 @@ import { fetchConfig } from '@/lib/api';
 import { useQuery } from '@/lib/cache';
 import { intlTag, t as tr, useT, type Key } from '@/lib/i18n';
 import { isUserCancel, sendBaseCalls } from '@/lib/wallet';
+import { syncPush } from '@/lib/push';
 import { queries } from '@/lib/queries';
 import { colors, fonts, tracking } from '@/theme';
+import { useNow } from '@/lib/useNow';
 
 const MIN_SEATS = 2;
 const MAX_SEATS = 50;
@@ -51,6 +53,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
 /** Start a squad: search for the stock, then type the seats and price per seat and pick when it closes. */
 export function CreateSquad() {
   const t = useT();
+  const now = useNow(15_000);
   const insets = useSafeAreaInsets();
   const stocks = useQuery(queries.stocks()).data ?? null;
   const params = useLocalSearchParams<{ stock?: string }>();
@@ -89,9 +92,9 @@ export function CreateSquad() {
 
   const seatsOk = Number.isInteger(seats) && seats >= MIN_SEATS && seats <= MAX_SEATS;
   const priceOk = Number.isFinite(price) && price >= MIN_PRICE && price <= 250;
-  const timeOk = closesAt.getTime() > Date.now() + 5 * 60_000;
+  const timeOk = closesAt.getTime() > now + 5 * 60_000;
   const ready = !!chosenStock && seatsOk && priceOk && timeOk;
-  const hoursOpen = Math.max(1, Math.round((closesAt.getTime() - Date.now()) / 3_600_000));
+  const hoursOpen = Math.max(1, Math.round((closesAt.getTime() - now) / 3_600_000));
 
   const [busy, setBusy] = useState(false);
   const create = async () => {
@@ -116,6 +119,8 @@ export function CreateSquad() {
       });
       await sendBaseCalls([{ to: cfg.squad, data, value: '0' }], cfg.squadChainId);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      // A squad of your own: worth being told when it fills, so this is when the notification prompt shows.
+      void syncPush({ ask: true });
       Alert.alert(tr('squads.create.createdTitle'), cfg.testnet ? tr('squads.create.createdTest') : tr('squads.create.createdBody'));
       router.replace('/squads');
     } catch (err) {

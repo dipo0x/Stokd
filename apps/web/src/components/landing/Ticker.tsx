@@ -1,4 +1,5 @@
 import { money, tickerOf, type LStock } from '@/lib/landing';
+import { logoSrc } from '@/lib/logo';
 
 /** The thin line of live prices under the nav. */
 export function Ticker({ stocks }: { stocks: LStock[] }) {
@@ -30,7 +31,7 @@ export function TileBand({ stocks }: { stocks: LStock[] }) {
     return (
       <div key={s.address} className="lp-tile">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        {s.icon ? <img className="lp-logo" src={s.icon} alt="" /> : <span className="lp-logo">{t[0]}</span>}
+        {s.icon ? <img className="lp-logo" src={logoSrc(s.icon)} alt="" /> : <span className="lp-logo">{t[0]}</span>}
         <div className="lp-tile-col">
           <b>{t}</b>
           <small>{s.name}</small>

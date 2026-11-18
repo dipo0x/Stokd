@@ -4,3 +4,17 @@ dist/
 .env*.local
 *.tsbuildinfo
 .DS_Store
+
+# Secrets: every .env variant stays local. Templates and the mobile app's public build config are
+# committed on purpose (EXPO_PUBLIC_* values ship inside the app anyway).
+.env.*
+!.env.example
+!apps/mobile/.env.production
+*.pem
+*.p8
+*.p12
+*.key
+*.keystore
+*.jks
+*.mobileprovision
+contracts/.env

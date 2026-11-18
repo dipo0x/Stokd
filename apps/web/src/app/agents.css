@@ -126,6 +126,28 @@
 .o-works b svg { flex: none; }
 .o-works { padding-right: 14px; margin-right: 2px; border-right: 1px solid var(--line); }
 @media (max-width: 1080px) { .o-works { display: none; } }
+
+/*
+ * Agent logos in the nav. Hover (or keyboard focus) springs a bubble up from behind the logo, and the logo
+ * turns by its own shape: Claude's star a quarter turn, the OpenAI knot one petal, Grok's ring a short tilt.
+ * The other two step back so the one under the pointer reads clearly.
+ */
+.o-works { gap: 2px; }
+.o-agent { --spring: cubic-bezier(.34, 1.56, .64, 1); --turn: 0deg; position: relative; display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 999px; color: var(--fg); transition: opacity .25s ease; }
+.o-agent::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--card); border: 1px solid var(--line); box-shadow: 0 6px 16px -8px rgba(29,28,25,.28); opacity: 0; transform: scale(.35); transition: transform .38s var(--spring), opacity .2s ease; }
+.o-agent svg { position: relative; transition: transform .45s var(--spring); }
+.o-agent-claude { --turn: 90deg; }
+.o-agent-chatgpt { --turn: 60deg; }
+.o-agent-grok { --turn: -24deg; }
+.o-agent:hover::before, .o-agent:focus-visible::before { opacity: 1; transform: scale(1); }
+.o-agent:hover svg, .o-agent:focus-visible svg { transform: rotate(var(--turn)) scale(1.12); }
+.o-agent:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+.o-works:hover .o-agent:not(:hover) { opacity: .4; }
+@media (prefers-reduced-motion: reduce) {
+  .o-agent::before { transform: none; transition: opacity .15s ease; }
+  .o-agent svg { transition: none; }
+  .o-agent:hover svg, .o-agent:focus-visible svg { transform: none; }
+}
 .o-demo { background: var(--band) url(/landing/dusk-hills.webp) center 70% / cover no-repeat; }
 .o-closing { background: var(--band2) url(/landing/meadow-dawn.webp) center 75% / cover no-repeat; position: relative; }
 .o-closing h2, .o-closing .o-btn { position: relative; }

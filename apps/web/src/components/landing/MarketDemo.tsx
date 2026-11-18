@@ -1,6 +1,7 @@
 'use client';
 
 import './market-demo.css';
+import { logoSrc } from '@/lib/logo';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 
@@ -109,7 +110,7 @@ export function MarketDemo({ stocks, hero = false }: { stocks: LStock[]; hero?: 
   const logo = (size: number) =>
     s.icon ? (
       // eslint-disable-next-line @next/next/no-img-element
-      <img className="md-logo" src={s.icon} alt="" width={size} height={size} style={{ width: size, height: size }} />
+      <img className="md-logo" src={logoSrc(s.icon)} alt="" width={size} height={size} style={{ width: size, height: size }} />
     ) : (
       <span className="md-logo md-logo-letter" style={{ width: size, height: size }}>{t[0]}</span>
     );
@@ -246,7 +247,7 @@ export function MarketDemo({ stocks, hero = false }: { stocks: LStock[]; hero?: 
             >
               {x.icon ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={x.icon} alt="" width={18} height={18} />
+                <img src={logoSrc(x.icon)} alt="" width={18} height={18} />
               ) : null}
               {tickerOf(x.symbol)}
             </button>

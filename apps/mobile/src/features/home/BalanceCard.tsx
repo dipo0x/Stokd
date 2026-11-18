@@ -9,6 +9,7 @@ import { useT } from '@/lib/i18n';
 import { colors, fonts, tracking } from '@/theme';
 
 import { pctLabel } from './Change';
+import { Liquid } from '@/components/Liquid';
 
 type Props = {
   /** Total already formatted, split so the cents can be dimmer: "$1,234" and "56". */
@@ -183,49 +184,26 @@ export function BalanceCard({ whole, cents, subline, hidden, onToggleHidden, day
       </View>
 
       <View style={styles.actions}>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => {
-            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-            onDeposit();
-          }}
-          style={({ pressed }) => [styles.action, styles.actionMain, pressed && styles.pressed]}
-        >
+        <Liquid variant="solid" accessibilityLabel={t('home.balance.addMoney')} onPress={onDeposit} style={styles.action}>
           <Icon name="addFunds" size={18} color={colors.ink} strokeWidth={2.1} />
           <Text style={[styles.actionText, { color: colors.ink }]} numberOfLines={1}>
             {t('home.balance.addMoney')}
           </Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => {
-            Haptics.selectionAsync();
-            onReceive();
-          }}
-          style={({ pressed }) => [styles.action, pressed && styles.pressed]}
-        >
+        </Liquid>
+        <Liquid accessibilityLabel={t('home.balance.receive')} onPress={onReceive} style={styles.action}>
           <Icon name="qr" size={18} color={colors.fg} strokeWidth={1.9} />
           <Text style={styles.actionText} numberOfLines={1}>
             {t('home.balance.receive')}
           </Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('home.balance.more')}
-          onPress={() => {
-            Haptics.selectionAsync();
-            onMore();
-          }}
-          style={({ pressed }) => [styles.moreBtn, pressed && styles.pressed]}
-        >
+        </Liquid>
+        <Liquid accessibilityLabel={t('home.balance.more')} onPress={onMore} style={styles.moreBtn}>
           <Icon name="more" size={22} color={colors.fg} strokeWidth={3.2} />
-        </Pressable>
+        </Liquid>
       </View>
     </View>
   );
 }
 
-const GLASS = 'rgba(255,255,255,0.07)';
 const EDGE = 'rgba(255,255,255,0.1)';
 
 const styles = StyleSheet.create({
@@ -281,12 +259,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
     paddingHorizontal: 12,
-    backgroundColor: GLASS,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: EDGE,
   },
-  actionMain: { backgroundColor: colors.pill, borderColor: colors.pill },
   actionText: { fontFamily: fonts.bold, fontSize: 15.5, letterSpacing: tracking(-1, 15.5), color: colors.fg },
-  moreBtn: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: GLASS, borderWidth: StyleSheet.hairlineWidth, borderColor: EDGE },
+  moreBtn: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.85, transform: [{ scale: 0.98 }] },
 });

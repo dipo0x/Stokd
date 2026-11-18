@@ -30,6 +30,9 @@ type Props = {
   onClose: () => void;
 };
 
+/** A random whole number from 0 up to, not including, `n`. */
+const randomIndex = (n: number) => Math.floor(Math.random() * n);
+
 /**
  * "Mint your face": the pick sits on a tilted token card over a glow in its own colour,
  * with its traits underneath and the whole collection in a grid. Swipe the card, tap a
@@ -41,8 +44,15 @@ export function AvatarPicker({ visible, selected, onSelect, onClose }: Props) {
   const { width } = useWindowDimensions();
   const [draft, setDraft] = useState<AvatarId>(selected);
   const [rolling, setRolling] = useState(false);
-  const draftRef = useRef(draft);
-  draftRef.current = draft;
+  // Reopening starts again from the saved avatar (set while rendering, not in an effect).
+  const [openFor, setOpenFor] = useState(visible);
+  if (visible !== openFor) {
+    setOpenFor(visible);
+    if (visible) setDraft(selected);
+  }
+  // Mirrors `draft` for the swipe and roll handlers, which outlive the render that made them.
+  // A shared value rather than a ref, since the swipe handlers are built during render.
+  const draftNow = useSharedValue<AvatarId>(selected);
   const rollTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const cardSize = Math.min(width - 120, 260);
@@ -54,8 +64,8 @@ export function AvatarPicker({ visible, selected, onSelect, onClose }: Props) {
 
   useEffect(() => {
     if (!visible) return;
-    setDraft(selected);
-    glow.value = avatarBg(selected);
+    draftNow.set(selected);
+    glow.set(avatarBg(selected));
     return () => clearTimeout(rollTimer.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
@@ -63,14 +73,15 @@ export function AvatarPicker({ visible, selected, onSelect, onClose }: Props) {
   const show = (id: AvatarId, { haptic = true } = {}) => {
     if (haptic) Haptics.selectionAsync();
     setDraft(id);
-    glow.value = withTiming(avatarBg(id), { duration: 260, easing: ease.out });
-    scale.value = withSequence(withTiming(0.9, { duration: 80 }), withSpring(1, { damping: 8, stiffness: 240 }));
+    draftNow.set(id);
+    glow.set(withTiming(avatarBg(id), { duration: 260, easing: ease.out }));
+    scale.set(withSequence(withTiming(0.9, { duration: 80 }), withSpring(1, { damping: 8, stiffness: 240 })));
     // The card wobbles the other way on every change.
-    tilt.value = withSpring(tilt.value > 0 ? -4 : 4, { damping: 7, stiffness: 160 });
+    tilt.set(withSpring(tilt.get() > 0 ? -4 : 4, { damping: 7, stiffness: 160 }));
   };
 
   const step = (delta: number) => {
-    const i = avatarIds.indexOf(draftRef.current);
+    const i = avatarIds.indexOf(draftNow.get());
     show(avatarIds[(i + delta + avatarIds.length) % avatarIds.length]!);
   };
 
@@ -78,11 +89,11 @@ export function AvatarPicker({ visible, selected, onSelect, onClose }: Props) {
   const roll = () => {
     if (rolling) return;
     setRolling(true);
-    const ticks = 9 + Math.floor(Math.random() * 4);
+    const ticks = 9 + randomIndex(4);
     let n = 0;
     const tick = () => {
-      const others = avatarIds.filter((id) => id !== draftRef.current);
-      const next = others[Math.floor(Math.random() * others.length)]!;
+      const others = avatarIds.filter((id) => id !== draftNow.get());
+      const next = others[randomIndex(others.length)]!;
       n += 1;
       const last = n >= ticks;
       show(next, { haptic: !last });

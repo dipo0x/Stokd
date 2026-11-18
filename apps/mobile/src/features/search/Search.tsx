@@ -137,8 +137,10 @@ export function Search() {
   }, []);
 
   const q = query.trim().replace(/^@/, '');
+  // Clearing the box clears the results (while rendering, not after).
+  if (!q && people !== null) setPeople(null);
   useEffect(() => {
-    if (!q) return setPeople(null);
+    if (!q) return;
     const controller = new AbortController();
     // Small delay so typing doesn't fire a request per keystroke.
     const timer = setTimeout(() => {

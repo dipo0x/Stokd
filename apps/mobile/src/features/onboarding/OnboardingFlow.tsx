@@ -77,6 +77,10 @@ export function OnboardingFlow() {
     return () => clearTimeout(hold);
   }, []);
 
+  // The splash dissolves once it has been up long enough and the app knows where to go (and that
+  // isn't straight Home). Marked while rendering; the effect below runs the dissolve.
+  if (!started && splashHeld && restored !== 'pending' && restored !== 'home') setStarted(true);
+
   useEffect(() => {
     if (!splashHeld || restored === 'pending') return;
     // Remembered: Face ID is the only step back in. Cancelling leaves the Welcome screen with
@@ -89,8 +93,7 @@ export function OnboardingFlow() {
       });
       return;
     }
-    setStarted(true);
-    splashOpacity.value = withTiming(0, { duration: SPLASH_DISSOLVE, easing: ease.out });
+    splashOpacity.set(withTiming(0, { duration: SPLASH_DISSOLVE, easing: ease.out }));
     const unmount = setTimeout(() => setShowSplash(false), SPLASH_DISSOLVE);
     return () => clearTimeout(unmount);
   }, [splashHeld, restored, splashOpacity]);

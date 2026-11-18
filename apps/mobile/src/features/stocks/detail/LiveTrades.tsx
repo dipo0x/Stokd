@@ -23,7 +23,7 @@ const shares = (n: number) => (n >= 100 ? n.toFixed(0) : n >= 1 ? n.toFixed(2) :
 export function LiveTrades({ address }: { address: string }) {
   const t = useT();
   const [trades, setTrades] = useState<StockTrade[] | null>(null);
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
     let alive = true;

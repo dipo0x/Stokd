@@ -257,3 +257,42 @@ a.row:hover { background: var(--card2); }
 
 /* While the price ticker is still loading there is nothing under the top bar, so give the page its own breathing room. */
 .topbar + :not(.ticker) { margin-top: 32px; }
+
+/* Ask Stokd: docked on the right of every page, or a floating button when hidden. */
+.shell { grid-template-columns: 232px minmax(0, 1fr); }
+.shell.ask-open { grid-template-columns: 232px minmax(0, 1fr) 380px; }
+.askp { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; border-left: 1px solid var(--line); background: var(--bg); min-width: 0; }
+.askp-head { height: var(--bar-h); flex: none; display: flex; align-items: center; gap: 12px; padding: 0 14px 0 18px; border-bottom: 1px solid var(--line); }
+.askp-mark, .ask-fab-mark { width: 32px; height: 32px; border-radius: 99px; display: grid; place-items: center; background: var(--fg); color: var(--bg); flex: none; }
+.askp-live { display: inline-block; width: 6px; height: 6px; border-radius: 3px; background: var(--up); margin-right: 6px; vertical-align: middle; }
+.askp-icon { width: 34px; height: 34px; border-radius: 99px; display: grid; place-items: center; color: var(--mute); }
+.askp-icon:hover { background: var(--card2); color: var(--fg); }
+.askp-thread { flex: 1; overflow: auto; padding: 18px; display: flex; flex-direction: column; gap: 18px; }
+.askp-intro p { color: var(--mute); font-size: 14px; line-height: 1.6; }
+.askp-starters { display: flex; flex-direction: column; gap: 8px; margin: 16px 0 12px; }
+.askp-starter { text-align: left; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); font-size: 14px; font-weight: 500; }
+.askp-starter:hover { border-color: var(--line2); }
+.askp-typing { display: flex; gap: 5px; padding: 6px 2px; }
+.askp-typing i { width: 7px; height: 7px; border-radius: 4px; background: var(--dim); animation: askp-dot 1.2s ease-in-out infinite; }
+.askp-typing i:nth-child(2) { animation-delay: .15s; } .askp-typing i:nth-child(3) { animation-delay: .3s; }
+@keyframes askp-dot { 50% { opacity: .25; transform: translateY(-2px); } }
+.askp-composer { flex: none; display: flex; gap: 8px; padding: 12px 14px 16px; border-top: 1px solid var(--line); }
+.askp-composer .search { border-radius: 99px; padding-left: 16px; }
+.askp-send { width: 42px; height: 42px; flex: none; border-radius: 99px; display: grid; place-items: center; background: var(--fg); color: var(--bg); }
+.askp-send:disabled { opacity: .35; cursor: default; }
+.askp .mix, .askp .card { max-width: 100%; }
+.ask-fab { position: fixed; right: 22px; bottom: 22px; z-index: 40; display: inline-flex; align-items: center; gap: 10px; height: 52px; padding: 0 20px 0 10px; border-radius: 99px; background: var(--card); border: 1px solid var(--line2); font-weight: 600; font-size: 14.5px; box-shadow: 0 16px 36px -14px rgba(0,0,0,.35); }
+.ask-fab:hover { transform: translateY(-1px); }
+.cash-pill { display: inline-flex; align-items: baseline; gap: 6px; height: 40px; padding: 0 14px; border-radius: 99px; border: 1px solid var(--line); background: var(--card); font-weight: 600; font-size: 14.5px; line-height: 40px; }
+.cash-pill-unit { font-size: 11.5px; color: var(--mute); font-weight: 600; }
+/* Narrow screens: the panel slides over the page instead of taking a column. */
+@media (max-width: 1180px) {
+  .shell.ask-open { grid-template-columns: 208px minmax(0, 1fr); }
+  .askp { position: fixed; right: 0; top: 0; bottom: 0; width: min(400px, 100vw); z-index: 45; box-shadow: -24px 0 60px -30px rgba(0,0,0,.45); }
+}
+@media (max-width: 760px) { .shell.ask-open { grid-template-columns: 1fr; } }
+.askp-starter { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.askp-starter-tag { flex: none; font-size: 11px; font-weight: 600; color: var(--sage); background: var(--sage-soft); padding: 2px 8px; border-radius: 99px; }
+.askp-answer { align-self: flex-start; max-width: 92%; padding: 12px 14px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); font-size: 14px; line-height: 1.6; }
+.askp-more { flex: none; display: flex; gap: 6px; overflow-x: auto; padding: 10px 14px 0; scrollbar-width: none; }
+.askp-more .pill { flex: none; cursor: pointer; color: var(--fg); white-space: nowrap; }

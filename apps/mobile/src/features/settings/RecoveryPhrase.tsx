@@ -9,6 +9,7 @@ import { t as tr } from '@/lib/i18n';
 import { confirmOwner } from '@/lib/unlock';
 import { recoveryPhrase } from '@/lib/wallet';
 import { colors, fonts, tracking } from '@/theme';
+import { GlassSurface, SHEET_GLASS } from '@/components/Glass';
 
 const CAPTURE_KEY = 'recovery-phrase';
 
@@ -23,12 +24,14 @@ export function RecoveryPhrase({ visible, onClose }: { visible: boolean; onClose
   const [words, setWords] = useState<string[] | null>(null);
   const [copied, setCopied] = useState(false);
 
+  // Hidden: forget the words straight away (while rendering, so they never outlive the sheet).
+  if (!visible && (words !== null || copied)) {
+    setWords(null);
+    setCopied(false);
+  }
+
   useEffect(() => {
-    if (!visible) {
-      setWords(null);
-      setCopied(false);
-      return;
-    }
+    if (!visible) return;
     let live = true;
     (async () => {
       if (!(await confirmOwner(tr('settings.phrase.prompt')))) return onClose();
@@ -57,7 +60,7 @@ export function RecoveryPhrase({ visible, onClose }: { visible: boolean; onClose
   return (
     <Modal visible={visible && words !== null} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={styles.scrim} onPress={onClose} />
-      <View style={[styles.sheet, { paddingBottom: insets.bottom + 18 }]}>
+      <GlassSurface tint={SHEET_GLASS} style={[styles.sheet, { paddingBottom: insets.bottom + 18 }]}>
         <Text style={styles.title}>{t('settings.phrase')}</Text>
         <Text style={styles.sub}>{t('settings.phrase.body')}</Text>
         <View style={styles.grid}>
@@ -74,14 +77,14 @@ export function RecoveryPhrase({ visible, onClose }: { visible: boolean; onClose
         <Pressable accessibilityRole="button" onPress={onClose} style={styles.done}>
           <Text style={styles.doneText}>{t('settings.done')}</Text>
         </Pressable>
-      </View>
+      </GlassSurface>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
   scrim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)' },
-  sheet: { padding: 22, gap: 14, borderTopLeftRadius: 28, borderTopRightRadius: 28, backgroundColor: '#161514' },
+  sheet: { padding: 22, gap: 14, borderTopLeftRadius: 28, borderTopRightRadius: 28 },
   title: { fontFamily: fonts.extrabold, fontSize: 22, letterSpacing: tracking(-2, 22), color: colors.fg },
   sub: { fontFamily: fonts.medium, fontSize: 14, lineHeight: 20, color: colors.mute },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },

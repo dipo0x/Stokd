@@ -18,7 +18,7 @@ import { getAddress, type Address, type Hex } from 'viem';
 import { createSiweMessage, generateSiweNonce, parseSiweMessage } from 'viem/siwe';
 import { z } from 'zod';
 
-import { issueSession, requireAuth } from '../auth/session.js';
+import { issueSession, requireAuth, revokeSessions } from '../auth/session.js';
 import { publicClient } from '../chain/client.js';
 import { marketClient } from '../chain/market.js';
 import { db, schema } from '../db/client.js';
@@ -114,11 +114,22 @@ export async function authRoutes(app: FastifyInstance) {
   });
 
   // Sliding session: the app swaps its token for a fresh 30-day one on every launch, so anyone who
-  // opens Stokd at least once a month never has to sign in again.
-  app.post('/v1/auth/refresh', { preHandler: requireAuth }, async (req) => ({
+  // opens Stokd at least once a month never has to sign in again. requireAuth rejects a token issued
+  // before the wallet's sign-out cutoff, so a revoked session can't refresh itself back to life.
+  // Refreshing does not move the cutoff: the wallet's other devices stay signed in.
+  app.post('/v1/auth/refresh', { preHandler: requireAuth, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => ({
     token: await issueSession(req.address),
     address: req.address,
   }));
+
+  // Sign out everywhere: every session this wallet holds, on every device, stops working (within the
+  // cutoff cache's minute at worst, on other API instances racing the write). A wallet with no profile
+  // row has nowhere to keep the cutoff; its tokens run to expiry, and the client forgets its copy.
+  app.post('/v1/auth/logout', { preHandler: requireAuth, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const revoked = await revokeSessions(req.address);
+    req.log.info({ revoked }, 'signed out everywhere');
+    return reply.code(204).send();
+  });
 
   // Stand-in for the passkey until the app carries Base Account. Trusts whatever address it is
   // given (or makes one up), so it only exists when DEV_AUTH is on, which env.ts forbids in production.

@@ -46,9 +46,15 @@ export function FullscreenChart({ visible, onClose, ticker, price, change, fmt, 
   const insets = useSafeAreaInsets();
   const [scrub, setScrub] = useState<number | null>(null);
 
+  // Opening starts with nothing scrubbed (reset while rendering).
+  const [wasVisible, setWasVisible] = useState(false);
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
+    if (visible) setScrub(null);
+  }
+
   useEffect(() => {
     if (!visible) return;
-    setScrub(null);
     lockLandscape();
     return () => {
       lockPortrait();

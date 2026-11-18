@@ -3,7 +3,7 @@
  * in full, and the router calldata a member or sponsor hands the contract for a buy. Everything here is
  * read from the indexed tables; the contract is the source of truth and the wallet does the sending.
  */
-import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, lt, or, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import type { Address } from 'viem';
 import { z } from 'zod';
@@ -11,7 +11,7 @@ import { z } from 'zod';
 import { requireAuth } from '../auth/session.js';
 import { db, schema } from '../db/client.js';
 import { env } from '../env.js';
-import { HttpError, addressParam, parse, uintString } from '../http.js';
+import { HttpError, addressParam, cursorParam, decodeCursor, encodeCursor, isoTime, pageLimit, parse, uintDigits, uintString } from '../http.js';
 import { dexMarket } from '../market/dex.js';
 import { buildSwap } from '../market/swap.js';
 import { MARKET_CHAIN_ID } from '../market/sync.js';
@@ -28,6 +28,11 @@ type StockRow = typeof stocks.$inferSelect;
 type UserRow = typeof users.$inferSelect;
 
 const grantParams = z.object({ grantId: uintString });
+const listQuery = z.object({ limit: pageLimit, before: cursorParam });
+const detailQuery = z.object({ limit: pageLimit, requestsBefore: cursorParam, buysBefore: cursorParam });
+const grantCursor = z.tuple([z.boolean(), isoTime, uintDigits]);
+const requestCursor = z.tuple([isoTime, uintDigits]);
+const buyCursor = z.tuple([isoTime, z.string().regex(/^0x[0-9a-fA-F]{64}$/), z.number().int().min(0)]);
 const swapQuery = z.object({
   stock: addressParam,
   /** USDC base units. */
@@ -143,21 +148,42 @@ export async function allowanceRoutes(app: FastifyInstance) {
 
     // Grants the signed-in wallet funds, and grants it is funded by. Open ones first, newest first.
     authed.get('/v1/me/allowances', async (req) => {
+      const q = parse(listQuery, req.query);
+      const cursor = decodeCursor(grantCursor, q.before);
+      // Keyset on (closed asc, created_at desc, grant_id desc), the order the list is shown in.
+      const after = cursor
+        ? or(
+            gt(allowances.closed, cursor[0]),
+            and(
+              eq(allowances.closed, cursor[0]),
+              or(
+                lt(allowances.createdAt, new Date(cursor[1])),
+                and(eq(allowances.createdAt, new Date(cursor[1])), sql`${allowances.grantId} < ${cursor[2]}::numeric`),
+              ),
+            ),
+          )
+        : undefined;
       const rows = await db
         .select()
         .from(allowances)
-        .where(and(eq(allowances.chainId, chainId), or(eq(allowances.sponsor, req.address), eq(allowances.member, req.address))))
-        .orderBy(asc(allowances.closed), desc(allowances.createdAt));
+        .where(and(eq(allowances.chainId, chainId), or(eq(allowances.sponsor, req.address), eq(allowances.member, req.address)), after))
+        .orderBy(asc(allowances.closed), desc(allowances.createdAt), desc(allowances.grantId))
+        .limit(q.limit);
       const views = await toViews(rows);
+      const last = rows.at(-1);
       return {
         sponsored: views.filter((v) => v.sponsor.address === req.address),
         received: views.filter((v) => v.member.address === req.address),
+        nextCursor: rows.length === q.limit && last ? encodeCursor([last.closed, last.createdAt.toISOString(), last.grantId]) : null,
       };
     });
 
     // One grant in full: the view, every request and every buy so far, newest first.
     authed.get('/v1/allowances/:grantId', async (req) => {
       const { grantId } = parse(grantParams, req.params);
+      const q = parse(detailQuery, req.query);
+      const reqCur = decodeCursor(requestCursor, q.requestsBefore);
+      const buyCur = decodeCursor(buyCursor, q.buysBefore);
       const grant = await grantRow(grantId);
       requireParty(grant, req.address);
 
@@ -166,14 +192,30 @@ export async function allowanceRoutes(app: FastifyInstance) {
         db
           .select()
           .from(allowanceRequests)
-          .where(and(eq(allowanceRequests.chainId, chainId), eq(allowanceRequests.grantId, grantId)))
-          .orderBy(desc(allowanceRequests.createdAt)),
+          .where(
+            and(
+              eq(allowanceRequests.chainId, chainId),
+              eq(allowanceRequests.grantId, grantId),
+              reqCur ? sql`(${allowanceRequests.createdAt}, ${allowanceRequests.requestId}) < (${reqCur[0]}::timestamptz, ${reqCur[1]}::numeric)` : undefined,
+            ),
+          )
+          .orderBy(desc(allowanceRequests.createdAt), desc(allowanceRequests.requestId))
+          .limit(q.limit),
         db
           .select()
           .from(allowanceBuys)
-          .where(and(eq(allowanceBuys.chainId, chainId), eq(allowanceBuys.grantId, grantId)))
-          .orderBy(desc(allowanceBuys.at)),
+          .where(
+            and(
+              eq(allowanceBuys.chainId, chainId),
+              eq(allowanceBuys.grantId, grantId),
+              buyCur ? sql`(${allowanceBuys.at}, ${allowanceBuys.tx}, ${allowanceBuys.logIndex}) < (${buyCur[0]}::timestamptz, ${buyCur[1]}, ${buyCur[2]}::int)` : undefined,
+            ),
+          )
+          .orderBy(desc(allowanceBuys.at), desc(allowanceBuys.tx), desc(allowanceBuys.logIndex))
+          .limit(q.limit),
       ]);
+      const lastRequest = requests.at(-1);
+      const lastBuy = buys.at(-1);
       const stockRows = await stocksByAddress([...requests.map((r) => r.stock), ...buys.map((b) => b.stock)]);
 
       return {
@@ -195,6 +237,9 @@ export async function allowanceRoutes(app: FastifyInstance) {
           requestId: b.requestId,
           at: b.at.toISOString(),
         })),
+        requestsCursor:
+          requests.length === q.limit && lastRequest ? encodeCursor([lastRequest.createdAt.toISOString(), lastRequest.requestId]) : null,
+        buysCursor: buys.length === q.limit && lastBuy ? encodeCursor([lastBuy.at.toISOString(), lastBuy.tx, lastBuy.logIndex]) : null,
       };
     });
 

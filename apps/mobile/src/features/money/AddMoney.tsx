@@ -59,13 +59,15 @@ export function AddMoney() {
   // 0 = off the bottom of the screen, 1 = in place.
   const shown = useSharedValue(0);
   useEffect(() => {
-    shown.value = withSpring(1, { damping: 22, stiffness: 190, mass: 0.9 });
+    shown.set(withSpring(1, { damping: 22, stiffness: 190, mass: 0.9 }));
   }, [shown]);
   const leave = useCallback(() => router.back(), []);
   const close = useCallback(() => {
-    shown.value = withTiming(0, { duration: 240, easing: Easing.in(Easing.cubic) }, (done) => {
-      if (done) runOnJS(leave)();
-    });
+    shown.set(
+      withTiming(0, { duration: 240, easing: Easing.in(Easing.cubic) }, (done) => {
+        if (done) runOnJS(leave)();
+      }),
+    );
   }, [leave, shown]);
   const sheetStyle = useAnimatedStyle(() => ({ transform: [{ translateY: interpolate(shown.value, [0, 1], [screenH * 0.6, 0]) }], opacity: Math.min(1, shown.value * 2.5) }));
   const scrimStyle = useAnimatedStyle(() => ({ opacity: shown.value }));

@@ -1,5 +1,6 @@
 import * as Haptics from 'expo-haptics';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useState } from 'react';
+import { useSharedValue } from 'react-native-reanimated';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -28,6 +29,7 @@ import { queries } from '@/lib/queries';
 import { colors, fonts, tracking } from '@/theme';
 
 import { usd } from './fmt';
+import { GlassSurface, SHEET_GLASS } from '@/components/Glass';
 
 const DAY = 86_400;
 
@@ -69,12 +71,15 @@ export function AlertsSheet({
   const palette = paletteFor(ticker);
   const chartW = width - 40;
 
-  useEffect(() => {
+  // Opening starts from the current price (set while rendering, not in an effect).
+  const [wasVisible, setWasVisible] = useState(false);
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
     if (visible) {
       setText(price != null ? price.toFixed(2) : '');
       setError(null);
     }
-  }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
+  }
 
   const target = Number(text || '0');
   const valid = Number.isFinite(target) && target > 0;
@@ -93,19 +98,22 @@ export function AlertsSheet({
     return { lo: Math.max(lo - pad, 0.01), hi: hi + pad };
   }, [history, price]);
 
-  const geo = useRef({ scale, h });
-  geo.current = { scale, h };
-  const lastTick = useRef(0);
+  // The drag handlers are built once, during render, and read these later: shared values, not refs.
+  const geo = useSharedValue({ scale, h });
+  useLayoutEffect(() => {
+    geo.set({ scale, h });
+  });
+  const lastTick = useSharedValue(0);
 
   const dragTo = (y: number) => {
-    const { scale: s, h: height } = geo.current;
+    const { scale: s, h: height } = geo.get();
     if (!s) return;
     const v = s.hi - (Math.min(Math.max(y, 0), height) / height) * (s.hi - s.lo);
     const rounded = Math.round(v * 100) / 100;
     // A tick under the finger every half a percent of the scale.
     const bucket = Math.round(((v - s.lo) / (s.hi - s.lo)) * 200);
-    if (bucket !== lastTick.current) {
-      lastTick.current = bucket;
+    if (bucket !== lastTick.get()) {
+      lastTick.set(bucket);
       Haptics.selectionAsync();
     }
     setError(null);
@@ -201,7 +209,7 @@ export function AlertsSheet({
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <View style={[styles.sheet, { marginTop: insets.top + 8, paddingBottom: insets.bottom + 12 }]}>
+        <GlassSurface tint={SHEET_GLASS} style={[styles.sheet, { marginTop: insets.top + 8, paddingBottom: insets.bottom + 12 }]}>
           <Pressable accessibilityRole="button" accessibilityLabel={t('stocks.alerts.close')} onPress={onClose} hitSlop={20} style={styles.grabWrap}>
             <View style={styles.grab} />
           </Pressable>
@@ -369,14 +377,14 @@ export function AlertsSheet({
               </View>
             )}
           </Liquid>
-        </View>
+        </GlassSurface>
       </KeyboardAvoidingView>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  sheet: { flex: 1, paddingHorizontal: 20, backgroundColor: '#100F0E', borderTopLeftRadius: 32, borderTopRightRadius: 32 },
+  sheet: { flex: 1, paddingHorizontal: 20, borderTopLeftRadius: 32, borderTopRightRadius: 32 },
   grabWrap: { alignSelf: 'center', paddingTop: 10, paddingBottom: 12 },
   grab: { width: 44, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.2)' },
   head: { flexDirection: 'row', alignItems: 'center', gap: 10 },

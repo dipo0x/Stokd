@@ -11,6 +11,7 @@ import { short } from '@/lib/format';
 import { useT } from '@/lib/i18n';
 import { marked } from '@/components/ui';
 import { Mark } from '@/components/Mark';
+import { oauthRedirect } from '@/lib/safeUrl';
 
 /**
  * Where an AI app sends you to link your Stokd account (the OAuth approval step). Sign in with your
@@ -38,7 +39,10 @@ function Connect() {
     setError(null);
     try {
       const { redirect } = await api.oauthApprove({ client_id: clientId, redirect_uri: redirectUri, code_challenge: challenge, state });
-      window.location.href = redirect;
+      // Only back to the client's own redirect URI, never to wherever a response or a link says.
+      const to = oauthRedirect(redirect, redirectUri);
+      if (!to) throw new Error(t('connect.failed'));
+      window.location.href = to;
     } catch (e) {
       setError(e instanceof Error ? e.message : t('connect.failed'));
       setBusy(false);
@@ -46,7 +50,11 @@ function Connect() {
   };
 
   const cancel = () => {
-    const url = new URL(redirectUri);
+    // redirect_uri comes from the address bar: only follow it once the server has matched it to this client.
+    if (!client.data) return;
+    const safe = oauthRedirect(redirectUri, redirectUri);
+    if (!safe) return;
+    const url = new URL(safe);
     url.searchParams.set('error', 'access_denied');
     if (state) url.searchParams.set('state', state);
     window.location.href = url.toString();
@@ -80,7 +88,7 @@ function Connect() {
                 <div className="cx-who">{t('connect.signedInAs', { name: user?.handle ? `@${user.handle}` : short(address ?? '') })}</div>
                 <div className="cx-actions">
                   <button className="btn" onClick={approve} disabled={busy || client.isLoading}>{busy ? t('connect.connecting') : t('connect.cta', { name })}</button>
-                  <button className="btn ghost" onClick={cancel} disabled={busy}>{t('common.cancel')}</button>
+                  <button className="btn ghost" onClick={cancel} disabled={busy || !client.data}>{t('common.cancel')}</button>
                 </div>
               </>
             ) : (

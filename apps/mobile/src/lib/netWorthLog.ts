@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useMemo, useState } from 'react';
+import { useNow } from './useNow';
 
 type Sample = { t: number; cash: number; stocks: number };
 
@@ -48,8 +49,9 @@ export function useNetWorthSeries(address: string | null | undefined, network: s
     };
   }, [address, network, cash, stocks]);
 
+  // The day window slides with the clock, once a minute.
+  const now = useNow();
   return useMemo(() => {
-    const now = Date.now();
     // The newest point before the window starts anchors the left edge, so the line begins where the day began.
     const inDay = samples.filter((s) => now - s.t <= DAY);
     const before = [...samples].reverse().find((s) => now - s.t > DAY);
@@ -63,5 +65,5 @@ export function useNetWorthSeries(address: string | null | undefined, network: s
     // One lone sample is a flat line to now, which is honest: nothing has moved since we first looked.
     if (series.length === 1) series.push(series[0]!);
     return { series, marks };
-  }, [samples]);
+  }, [samples, now]);
 }

@@ -37,14 +37,22 @@ export function ReviewMix({ mix, iconOf, onClose }: { mix: Mix | null; iconOf: (
   const total = amounts.reduce((a, l) => a + l.units, 0n);
   const tooSmall = amounts.filter((l) => fromUnits(l.units, USDC_DECIMALS) < MIN_LINE_USD);
 
+  // A new mix starts over (reset while rendering, so the old mix's state never shows with it).
+  const [shownMix, setShownMix] = useState(mix);
+  if (mix !== shownMix) {
+    setShownMix(mix);
+    if (mix) {
+      setPhase('review');
+      setProblem(null);
+      setProgress(0);
+      setSent(0);
+      setLines({});
+      setUsdc(null);
+    }
+  }
+
   useEffect(() => {
     if (!mix) return;
-    setPhase('review');
-    setProblem(null);
-    setProgress(0);
-    setSent(0);
-    setLines({});
-    setUsdc(null);
     const ctl = new AbortController();
     fetchWallet()
       .then((w) => !ctl.signal.aborted && setUsdc(BigInt(w.usdc)))

@@ -1,6 +1,7 @@
 'use client';
 
 import './landing-extras.css';
+import { logoSrc } from '@/lib/logo';
 
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -33,7 +34,7 @@ function Logo({ s, size = 28 }: { s: LStock; size?: number }) {
   const t = tickerOf(s.symbol);
   return s.icon ? (
     // eslint-disable-next-line @next/next/no-img-element
-    <img className="lx-logo" src={s.icon} alt="" style={{ width: size, height: size }} />
+    <img className="lx-logo" src={logoSrc(s.icon)} alt="" style={{ width: size, height: size }} />
   ) : (
     <span className="lx-logo lx-logo-letter" style={{ width: size, height: size }}>{t[0]}</span>
   );
@@ -45,18 +46,18 @@ function Logo({ s, size = 28 }: { s: LStock; size?: number }) {
  * The rails Stokd runs on, named in plain text. No third-party logos: the hackathon rules allow naming
  * Base and partners only to state accurately what the product uses.
  */
-const RAILS: { name: string; note: string; glyph: string }[] = [
-  { name: 'Base', note: 'Every buy, squad and refund settles here', glyph: '◼' },
-  { name: 'Tokenized stocks', note: 'US stocks as tokens on Base', glyph: '◆' },
-  { name: 'Chainlink', note: 'Price feeds, read on-chain', glyph: '⬡' },
-  { name: 'USDC', note: 'Seats and trades are paid in dollars', glyph: '$' },
-  { name: 'Passkeys', note: 'Face ID signs, no seed phrase', glyph: '◉' },
-  { name: 'Claude', note: 'The model behind Ask Stokd', glyph: '✳' },
+const RAILS: { name: string; note: string; glyph: string; color: string }[] = [
+  { name: 'Base', note: 'Every buy, squad and refund settles here', glyph: '◼', color: '#0052FF' },
+  { name: 'Tokenized stocks', note: 'US stocks as tokens on Base', glyph: '◆', color: '#12A150' },
+  { name: 'Chainlink', note: 'Price feeds, read on-chain', glyph: '⬡', color: '#375BD2' },
+  { name: 'USDC', note: 'Seats and trades are paid in dollars', glyph: '$', color: '#2775CA' },
+  { name: 'Passkeys', note: 'Face ID signs, no seed phrase', glyph: '◉', color: '#8B5CF6' },
+  { name: 'Claude', note: 'The model behind Ask Stokd', glyph: '✳', color: '#D97757' },
 ];
 
 export function BuiltOn() {
   const row = RAILS.map((r) => (
-    <span key={r.name} className="lx-rail" title={r.note}>
+    <span key={r.name} className="lx-rail" title={r.note} style={{ '--c': r.color } as React.CSSProperties}>
       <i aria-hidden>{r.glyph}</i>
       {r.name}
     </span>
@@ -104,7 +105,7 @@ export function Features() {
   const [ref, inView] = useReveal<HTMLElement>();
   const cards = [
     { no: '01', name: 'Squads', title: 'Buy together.', body: 'One link, a few seats, one purchase. Everyone’s shares land in their own wallet.', vis: <SeatsVisual /> },
-    { no: '02', name: 'Agent', title: 'An agent in your chat.', body: 'Ask Claude, Cursor or Codex to find a stock, start a squad and fill it.', vis: <AgentVisual /> },
+    { no: '02', name: 'Agent', title: 'An agent in your chat.', body: 'Ask Claude or ChatGPT to find a stock, start a squad and fill it.', vis: <AgentVisual /> },
     { no: '03', name: 'Limits', title: 'Rules you sign once.', body: 'A weekly cap and a per-trade cap. Anything outside them waits for your tap.', vis: <LimitVisual /> },
   ];
   return (

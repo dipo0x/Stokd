@@ -6,7 +6,9 @@
  */
 import { Redis } from 'ioredis';
 
-import { env } from './env.js';
+import { env, log as rootLog } from './env.js';
+
+const log = rootLog.child({ mod: 'cache' });
 
 /** Bump when a cached shape changes, so a deploy never reads the old one. */
 const PREFIX = 'stokd:v2:';
@@ -18,15 +20,20 @@ const redis = env.REDIS_URL
       enableOfflineQueue: false,
       maxRetriesPerRequest: 1,
       connectTimeout: 2_000,
+      // A Redis that is up but stuck must not hang requests either: give up on a command after 1s.
+      commandTimeout: 1_000,
+      // Reconnect forever, backing off to at most 5s apart with jitter, so a Redis outage is not hammered.
+      retryStrategy: (times) => Math.min(5_000, 100 * 2 ** Math.min(times, 6)) * (0.5 + Math.random() / 2),
     })
   : null;
 
 let healthy = true;
 redis?.on('error', (err) => {
-  if (healthy) console.warn(`[cache] Redis unavailable, serving from source: ${err.message}`);
+  if (healthy) log.warn({ err: err.message }, 'Redis unavailable, serving from source');
   healthy = false;
 });
 redis?.on('ready', () => {
+  if (!healthy) log.info('Redis back');
   healthy = true;
 });
 
@@ -34,6 +41,18 @@ type Entry<T> = { v: T; at: number };
 
 const memory = new Map<string, { until: number; raw: string }>();
 const pending = new Map<string, Promise<unknown>>();
+
+/** Without Redis the in-memory cache is the only store: bound it so per-pair / per-feed keys can't grow without end. */
+const MEMORY_MAX = 5_000;
+if (!redis) {
+  setInterval(() => {
+    const now = Date.now();
+    for (const [key, hit] of memory) if (hit.until <= now) memory.delete(key);
+  }, 60_000).unref();
+}
+
+/** A source that never answers must not leave every caller of that key waiting on it forever. */
+const LOAD_TIMEOUT_MS = 30_000;
 
 async function read<T>(key: string): Promise<Entry<T> | typeof MISS> {
   let raw: string | null = null;
@@ -44,8 +63,13 @@ async function read<T>(key: string): Promise<Entry<T> | typeof MISS> {
     if (hit && hit.until > Date.now()) raw = hit.raw;
     else memory.delete(key);
   }
-  // Wrapped, so a cached null is still a hit.
-  return raw === null ? MISS : (JSON.parse(raw) as Entry<T>);
+  if (raw === null) return MISS;
+  // Wrapped, so a cached null is still a hit. A corrupt entry is a miss, not a failed request.
+  try {
+    return JSON.parse(raw) as Entry<T>;
+  } catch {
+    return MISS;
+  }
 }
 
 /** How long an answer is kept for serving after it goes stale: long, so nobody waits on a refresh. */
@@ -54,21 +78,51 @@ const keepFor = (ttl: number) => Math.max(ttl * 20, 3600);
 async function write(key: string, value: unknown, ttl: number) {
   const raw = JSON.stringify({ v: value, at: Date.now() } satisfies Entry<unknown>);
   const seconds = keepFor(ttl);
-  if (redis) await redis.set(PREFIX + key, raw, 'EX', seconds).catch(() => {});
-  else memory.set(key, { until: Date.now() + seconds * 1000, raw });
+  if (redis) {
+    await redis.set(PREFIX + key, raw, 'EX', seconds).catch(() => {});
+    return;
+  }
+  memory.delete(key); // re-insert at the end, so the oldest-written key is the first evicted
+  memory.set(key, { until: Date.now() + seconds * 1000, raw });
+  if (memory.size > MEMORY_MAX) memory.delete(memory.keys().next().value!);
+}
+
+/**
+ * Cross-instance single flight for background refreshes: only the API instance (or worker) that wins
+ * this short lock recomputes a stale key; the rest keep serving the stale answer. Without Redis there
+ * is one process, and `pending` already does this.
+ */
+async function claimRefresh(key: string, ttl: number): Promise<boolean> {
+  if (!redis) return true;
+  const ms = Math.min(Math.max(ttl * 1000, 2_000), LOAD_TIMEOUT_MS);
+  const ok = await redis.set(`${PREFIX}lock:${key}`, '1', 'PX', ms, 'NX').catch(() => 'OK');
+  return ok === 'OK';
+}
+
+function withTimeout<T>(promise: Promise<T>, key: string): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`cache load for ${key} timed out`)), LOAD_TIMEOUT_MS);
+    timer.unref();
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
 /** Works `load` out once at a time per key and stores the answer. Errors are passed on, not kept. */
 function refresh<T>(key: string, ttl: number | ((value: T) => number), load: () => Promise<T>): Promise<T> {
   const running = pending.get(key);
   if (running) return running as Promise<T>;
-  const promise = load()
+  const promise = withTimeout(Promise.resolve().then(load), key)
     .then(async (value) => {
       const seconds = typeof ttl === 'function' ? ttl(value) : ttl;
       if (seconds > 0) await write(key, value, seconds);
       return value;
     })
-    .finally(() => pending.delete(key));
+    .finally(() => {
+      pending.delete(key);
+      // Done: release the refresh lock so a `forget` right after is acted on at once, not after the lock expires.
+      redis?.del(`${PREFIX}lock:${key}`).catch(() => {});
+    });
   pending.set(key, promise);
   return promise;
 }
@@ -82,9 +136,40 @@ export async function shared<T>(key: string, ttl: number | ((value: T) => number
   const hit = await read<T>(key);
   if (hit === MISS) return refresh(key, ttl, load);
 
-  const freshFor = (typeof ttl === 'function' ? ttl(hit.v) : ttl) * 1000;
-  if (Date.now() - hit.at > freshFor) refresh(key, ttl, load).catch(() => {});
+  const seconds = typeof ttl === 'function' ? ttl(hit.v) : ttl;
+  if (Date.now() - hit.at > seconds * 1000 && !pending.has(key)) {
+    void claimRefresh(key, seconds).then((mine) => {
+      if (mine) refresh(key, ttl, load).catch((err) => log.debug({ err, key }, 'background refresh failed'));
+    });
+  }
   return hit.v;
+}
+
+/**
+ * Strict cache for answers that must never be served stale (security decisions such as a session
+ * cutoff): a hit older than `ttl` seconds is not used, the source is asked instead. A Redis error is a
+ * miss (the source answers); an error from `load` is passed on, never replaced by a cached answer.
+ * Pair with `drop` when the source changes.
+ */
+export async function fresh<T>(key: string, ttl: number, load: () => Promise<T>): Promise<T> {
+  const hit = await read<T>(key);
+  if (hit !== MISS && Date.now() - hit.at <= ttl * 1000) return hit.v;
+  const value = await load();
+  const raw = JSON.stringify({ v: value, at: Date.now() } satisfies Entry<unknown>);
+  if (redis) {
+    await redis.set(PREFIX + key, raw, 'EX', Math.max(1, Math.ceil(ttl))).catch(() => {});
+  } else {
+    memory.delete(key);
+    memory.set(key, { until: Date.now() + ttl * 1000, raw });
+    if (memory.size > MEMORY_MAX) memory.delete(memory.keys().next().value!);
+  }
+  return value;
+}
+
+/** Deletes `key` everywhere at once, so the next `fresh` read goes to the source. Never throws. */
+export async function drop(key: string): Promise<void> {
+  memory.delete(key);
+  await redis?.del(PREFIX + key).catch(() => {});
 }
 
 /** Recomputes `key` now and stores it, for jobs that keep an answer warm ahead of requests. */
@@ -121,7 +206,10 @@ export async function forget(...prefixes: string[]) {
 }
 
 export async function closeCache() {
-  await redis?.quit().catch(() => {});
+  if (!redis) return;
+  // quit() waits for replies to commands already sent; disconnect if Redis is the thing that's stuck.
+  await Promise.race([redis.quit(), new Promise((r) => setTimeout(r, 2_000).unref())]).catch(() => {});
+  redis.disconnect();
 }
 
 /** For the status page: null when no Redis is configured, else whether it answered a PING and how fast. */

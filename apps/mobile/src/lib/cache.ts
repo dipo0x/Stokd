@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import type { Priority } from './api';
 
@@ -130,8 +130,13 @@ export async function prefetch<T>(query: Query<T>, priority: Priority = 'idle'):
 export function useQuery<T>(query: Query<T> | null) {
   const key = query?.key ?? null;
   const latest = useRef(query);
-  latest.current = query;
-  const [error, setError] = useState<unknown>(null);
+  // Layout effects run before the effects below, so they always see this render's query.
+  useLayoutEffect(() => {
+    latest.current = query;
+  });
+  // A failure belongs to the key it happened on, so switching key starts with no error.
+  const [failure, setFailure] = useState<{ key: string; err: unknown } | null>(null);
+  const error = failure && failure.key === key ? failure.err : null;
 
   const subscribe = useCallback(
     (listener: () => void) => {
@@ -153,16 +158,15 @@ export function useQuery<T>(query: Query<T> | null) {
     if (!q) return;
     try {
       await load(q, 'now');
-      if (isLive()) setError(null);
+      if (isLive()) setFailure(null);
     } catch (err) {
-      if (isLive() && !isAbort(err)) setError(err);
+      if (isLive() && !isAbort(err)) setFailure({ key: q.key, err });
     }
   }, []);
 
   useEffect(() => {
     if (!key) return;
     let live = true;
-    setError(null);
     cacheReady.then(() => {
       const q = latest.current;
       if (live && q?.key === key && !fresh(entries.get(key), q.staleMs)) run(() => live);

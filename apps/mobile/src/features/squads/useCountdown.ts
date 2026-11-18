@@ -4,7 +4,7 @@ import { t } from '@/lib/i18n';
 
 /** Time until `deadline`, ticking every second: "2d 04h", "5h 12m" or "12:03" under an hour. */
 export function useCountdown(deadline: string | undefined) {
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);

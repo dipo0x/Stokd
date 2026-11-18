@@ -18,7 +18,7 @@ const METHODS = new Set(['pm_getPaymasterStubData', 'pm_getPaymasterData']);
 const rpcBody = z.object({
   jsonrpc: z.literal('2.0'),
   id: z.union([z.number(), z.string()]),
-  method: z.string(),
+  method: z.string().max(64),
   params: z.tuple([
     z.object({ sender: z.string(), callData: z.string() }).loose(), // user op
     z.string(), // entry point
@@ -60,7 +60,8 @@ function rejectCall(call: Call): string | null {
 }
 
 export async function paymasterRoutes(app: FastifyInstance) {
-  app.post('/v1/paymaster', async (req, reply) => {
+  // Unauthenticated by design (the wallet calls it), so cap it per IP: every accepted call spends Stokd's gas budget.
+  app.post('/v1/paymaster', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req, reply) => {
     const rpcError = (id: unknown, code: number, message: string) =>
       reply.send({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
 
@@ -85,12 +86,19 @@ export async function paymasterRoutes(app: FastifyInstance) {
       }
     }
 
-    const upstream = await fetch(env.CDP_PAYMASTER_URL, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(parsed.data),
-      signal: AbortSignal.timeout(15_000),
-    });
+    let upstream: Response;
+    try {
+      upstream = await fetch(env.CDP_PAYMASTER_URL, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(parsed.data),
+        signal: AbortSignal.timeout(15_000),
+      });
+    } catch (err) {
+      // Never echo the upstream URL (it carries the CDP key) or its error back to the caller.
+      req.log.warn({ err: (err as Error).name }, 'paymaster upstream unreachable');
+      return rpcError(id, -32603, 'Paymaster unavailable');
+    }
     return reply.code(upstream.status).header('content-type', 'application/json').send(await upstream.text());
   });
 }

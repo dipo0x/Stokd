@@ -38,6 +38,11 @@ export const app = {
 
   // Ask Stokd
   'ask.title': 'Ask Stokd',
+  'ask.panel.sub': 'Your assistant on every page',
+  'ask.panel.hide': 'Hide Ask Stokd',
+  'ask.panel.open': 'Ask Stokd',
+  'ask.panel.new': 'New chat',
+  'ask.panel.mixTag': 'Mix',
   'ask.sub': 'Say what you want. Stokd proposes a mix from live prices on Base. You review every line and your passkey approves each buy.',
   'ask.starter.chips': '$50 across the chip makers',
   'ask.starter.calm': 'A calm mix for a first buy',
@@ -72,7 +77,7 @@ export const app = {
   // Agents
   'agents.eyebrow': 'Agents',
   'agents.title': 'Your AI, inside [your limits.]',
-  'agents.sub': 'Connect Claude, Cursor or Codex. It can research stocks, start squads with friends and buy, and never more than you allow.',
+  'agents.sub': 'Connect Claude, ChatGPT, Cursor or Codex. It can research stocks, start squads with friends and buy, and never more than you allow.',
   'agents.notYet': 'Not yet',
   'agents.setup.title': 'Add Stokd to your app',
   'agents.setup.body': 'One address works in every app that supports connectors.',
@@ -81,6 +86,12 @@ export const app = {
   'agents.steps.claude.1': 'Open Settings, then Connectors.',
   'agents.steps.claude.2': 'Choose Add custom connector. Name it Stokd and paste the address above.',
   'agents.steps.claude.3': 'Click Connect and approve on the Stokd page that opens.',
+  'agents.steps.chatgpt.1': 'On chatgpt.com, open Settings, then Apps. Under Advanced settings, turn on Developer mode.',
+  'agents.steps.chatgpt.2': 'Choose Create app. Name it Stokd, paste the address above and pick OAuth.',
+  'agents.steps.chatgpt.3': 'Approve on the Stokd page that opens. ChatGPT asks you before every buy.',
+  'agents.steps.grok.1': 'On grok.com, open Connectors.',
+  'agents.steps.grok.2': 'Choose Add a custom connector. Name it Stokd and paste the address above.',
+  'agents.steps.grok.3': 'Approve on the Stokd page that opens.',
   'agents.steps.cursor.1': 'Open Cursor Settings, then MCP, then Add new MCP server.',
   'agents.steps.cursor.2': 'Add Stokd with the address above as its URL.',
   'agents.steps.cursor.3': 'Cursor opens Stokd in your browser. Approve it there.',

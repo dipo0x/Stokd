@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { logoSrc } from '@/lib/logo';
 
 import { dollarsFromUnits, left, money, spark, tickerOf, type LSquad, type LStock } from '@/lib/landing';
 
@@ -91,7 +92,7 @@ export function Stocks({ stocks, listed }: { stocks: LStock[]; listed: number })
               <Link key={s.address} href={`/stocks/${s.address}`} className="lp-stock">
                 <div className="lp-stock-top">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  {s.icon ? <img className="lp-logo" src={s.icon} alt="" /> : <span className="lp-logo">{tickerOf(s.symbol)[0]}</span>}
+                  {s.icon ? <img className="lp-logo" src={logoSrc(s.icon)} alt="" /> : <span className="lp-logo">{tickerOf(s.symbol)[0]}</span>}
                   <div><b>{tickerOf(s.symbol)}</b><small>{s.name}</small></div>
                 </div>
                 <svg className="lp-spark-lg" viewBox="0 0 80 26" preserveAspectRatio="none"><path d={spark(s.price!.spark)} stroke={color} /></svg>
@@ -138,7 +139,7 @@ export function Ask({ stocks }: { stocks: LStock[] }) {
               return (
                 <div key={s.address} className="lp-mix-line">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  {s.icon ? <img className="lp-logo" src={s.icon} alt="" /> : <span className="lp-logo">{tickerOf(s.symbol)[0]}</span>}
+                  {s.icon ? <img className="lp-logo" src={logoSrc(s.icon)} alt="" /> : <span className="lp-logo">{tickerOf(s.symbol)[0]}</span>}
                   <div className="lp-mix-col">
                     <div className="lp-mix-top"><b>{tickerOf(s.symbol)}</b><i style={{ background: MIX[i % MIX.length] }} /><span>{pct}%</span><em>{money((budget * pct) / 100)}</em></div>
                     <small>{s.name} · {c >= 0 ? 'up' : 'down'} {Math.abs(c).toFixed(2)}% in 24h at {money(Number(s.price!.value))}</small>
@@ -187,7 +188,7 @@ export function Exchange({ stock }: { stock: LStock | null }) {
             <div className="lp-xtop">
               <span className="lp-xtoken">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                {stock?.icon ? <img className="lp-logo" src={stock.icon} alt="" /> : <i>{t[0]}</i>}
+                {stock?.icon ? <img className="lp-logo" src={logoSrc(stock.icon)} alt="" /> : <i>{t[0]}</i>}
                 {t}
               </span>
             </div>

@@ -5,13 +5,13 @@
  * NAV is frozen. Both answers are kept for a few seconds so many viewers share one request.
  */
 import { shared } from '../cache.js';
+import { requestJson } from './fetch.js';
 
 export type LivePoint = { t: number; v: number };
 
-async function json<T>(url: string, headers: Record<string, string> = {}): Promise<T> {
-  const res = await fetch(url, { headers: { 'user-agent': 'stokd-backend', ...headers }, signal: AbortSignal.timeout(8_000) });
-  if (!res.ok) throw new Error(`${new URL(url).host} returned ${res.status}`);
-  return (await res.json()) as T;
+/** Short timeout and one retry at most: these answers are only good for seconds, and the cache serves the last one. */
+function json<T>(url: string, headers: Record<string, string> = {}): Promise<T> {
+  return requestJson<T>(url, { headers, timeoutMs: 8_000, attempts: 2 });
 }
 
 /** Close of each of the last ~2 hours of minutes that had trades, oldest first. */

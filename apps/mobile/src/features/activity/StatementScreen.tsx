@@ -15,6 +15,7 @@ import { colors, fonts, tracking } from '@/theme';
 
 import { CATEGORIES, flow, monthKey, monthName } from './shared';
 import { useActivity } from './useActivity';
+import { GlassChip } from '@/components/Glass';
 
 type Period = { id: string; label: string; from?: number; to?: number };
 
@@ -210,19 +211,7 @@ export function StatementScreen() {
 }
 
 function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ selected: on }}
-      onPress={() => {
-        Haptics.selectionAsync();
-        onPress();
-      }}
-      style={[styles.chip, on && styles.chipOn]}
-    >
-      <Text style={[styles.chipText, on && { color: colors.ink }]}>{label}</Text>
-    </Pressable>
-  );
+  return <GlassChip label={label} selected={on} onPress={onPress} style={{ paddingHorizontal: 0 }} />;
 }
 
 function Radio({ on }: { on: boolean }) {
@@ -236,9 +225,6 @@ const styles = StyleSheet.create({
   intro: { marginTop: 6, fontFamily: fonts.medium, fontSize: 14.5, lineHeight: 21, color: colors.mute },
   label: { marginTop: 26, marginBottom: 10, fontFamily: fonts.semibold, fontSize: 13, color: colors.mute },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { height: 40, paddingHorizontal: 16, borderRadius: 20, justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.07)' },
-  chipOn: { backgroundColor: colors.pill },
-  chipText: { fontFamily: fonts.bold, fontSize: 14, color: colors.subtle },
   card: { borderRadius: 20, backgroundColor: colors.card, overflow: 'hidden' },
   radioRow: { paddingHorizontal: 16, paddingVertical: 15, flexDirection: 'row', alignItems: 'center', gap: 14 },
   rule: { height: StyleSheet.hairlineWidth, marginLeft: 16, backgroundColor: 'rgba(255,255,255,0.1)' },

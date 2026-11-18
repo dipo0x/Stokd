@@ -1,7 +1,9 @@
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
 import { sql } from 'drizzle-orm';
+import { randomUUID } from 'node:crypto';
 import Fastify from 'fastify';
+import { Redis } from 'ioredis';
 
 import { db } from './db/client.js';
 import { env } from './env.js';
@@ -28,25 +30,70 @@ import { statementRoutes } from './routes/statement.js';
 import { tradeRoutes } from './routes/trade.js';
 import { userRoutes } from './routes/users.js';
 
+const TRUST_PROXY_HOPS = env.TRUST_PROXY_HOPS;
+
 export async function buildServer() {
   const app = Fastify({
     logger: {
       level: env.LOG_LEVEL,
-      redact: ['req.headers.authorization'],
+      redact: ['req.headers.authorization', 'req.headers.cookie', 'req.headers["x-api-key"]', '*.token', '*.refresh_token', '*.code'],
+      serializers: {
+        // Fastify's default request fields, with the value of any `t` query parameter hidden: the
+        // unsubscribe and account-deletion links carry their signed token there.
+        req: (req: { method: string; url: string; host?: string; ip?: string; socket?: { remotePort?: number } }) => ({
+          method: req.method,
+          url: req.url.replace(/([?&]t=)[^&#]*/g, '$1[redacted]'),
+          host: req.host,
+          remoteAddress: req.ip,
+          remotePort: req.socket?.remotePort,
+        }),
+      },
     },
-    trustProxy: true,
+    // A request id on every log line and response, so one request can be followed across the logs. A caller's id
+    // is kept only if it looks like one; otherwise a fresh UUID.
+    requestIdHeader: 'x-request-id',
+    requestIdLogLabel: 'reqId',
+    genReqId: (req) => {
+      const given = req.headers['x-request-id'];
+      return typeof given === 'string' && /^[A-Za-z0-9._-]{8,64}$/.test(given) ? given : randomUUID();
+    },
+    // Trust only the hops in front of us (Railway's edge: one). `true` would take the left-most
+    // X-Forwarded-For entry, which the caller writes, so anyone could pick their own IP and walk
+    // around every per-IP rate limit.
+    trustProxy: (_address: string, hop: number) => hop < TRUST_PROXY_HOPS,
+    // Nothing Stokd accepts is large (the biggest is an MCP call or a signed spend permission).
+    bodyLimit: 128 * 1024,
   });
 
+  // No cookies anywhere: auth is a Bearer header, so credentials stay off and CSRF has nothing to ride on.
   await app.register(cors, { origin: env.CORS_ORIGINS, credentials: false });
-  // Off by default; sensitive routes opt in with `config: { rateLimit: { max, timeWindow } }`. Counted per client IP
-  // (trustProxy is on, so that is the real caller behind Railway).
+
+  // Shared counters when Redis is set, so limits hold across instances and restarts. Redis being down
+  // lets requests through (skipOnError) rather than locking everyone out.
+  const limitRedis = env.REDIS_URL
+    ? new Redis(env.REDIS_URL, { enableOfflineQueue: false, maxRetriesPerRequest: 1, connectTimeout: 2_000 })
+    : null;
+  limitRedis?.on('error', () => {});
+  app.addHook('onClose', async () => {
+    limitRedis?.disconnect();
+  });
+
+  // Off by default; sensitive routes opt in with `config: { rateLimit: { max, timeWindow } }`. Counted per client IP.
   await app.register(rateLimit, {
     global: false,
+    ...(limitRedis ? { redis: limitRedis, nameSpace: 'stokd:rl:', skipOnError: true } : {}),
     errorResponseBuilder: (_req, ctx) => ({
       statusCode: 429,
       error: 'rate_limited',
       message: `Too many tries. Wait ${Math.max(1, Math.ceil(ctx.ttl / 1000))} seconds and try again.`,
     }),
+  });
+
+  app.addHook('onSend', async (req, reply) => {
+    reply.header('x-request-id', req.id);
+    reply.header('x-content-type-options', 'nosniff');
+    reply.header('x-frame-options', 'DENY');
+    reply.header('referrer-policy', 'no-referrer');
   });
 
   app.setErrorHandler((err, req, reply) => {

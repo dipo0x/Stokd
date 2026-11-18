@@ -1,4 +1,3 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Application from 'expo-application';
 import * as Clipboard from 'expo-clipboard';
 import Constants from 'expo-constants';
@@ -20,6 +19,7 @@ import { CURRENCIES, localMoneyUnits, setCurrency, useCurrency } from '@/lib/cur
 import { isChosen, LOCALES, needsRelaunch, setLocale, t as tr, useLocale, useT } from '@/lib/i18n';
 import { setViewNetwork, useCash } from '@/lib/network';
 import { queries } from '@/lib/queries';
+import { DEFAULT_PREFS, readAlertPrefs, saveAlertPrefs, syncPush, type AlertPrefs } from '@/lib/push';
 import { signOut } from '@/lib/wallet';
 import { colors, fonts, tracking, vivid } from '@/theme';
 
@@ -28,9 +28,7 @@ import { LanguagePicker } from './LanguagePicker';
 import { RecoveryPhrase } from './RecoveryPhrase';
 
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
-const PREFS_KEY = 'stokd.prefs';
-
-type Prefs = { squadAlerts: boolean; boostAlerts: boolean };
+type Prefs = AlertPrefs;
 
 // Tile colours: saturated, one per row, white glyph on top.
 const tint = {
@@ -121,7 +119,7 @@ export function SettingsScreen() {
   const cashUnits = cash !== null ? cash.toString() : null;
   // Stock is only held on mainnet; the testnet view shows faucet cash alone.
   const stockUnits = network === 'testnet' ? '0' : (portfolio.data?.performance?.value ?? null);
-  const [prefs, setPrefs] = useState<Prefs>({ squadAlerts: true, boostAlerts: true });
+  const [prefs, setPrefs] = useState<Prefs>(DEFAULT_PREFS);
   const [copied, setCopied] = useState(false);
   const [currencyOpen, setCurrencyOpen] = useState(false);
   const [networkOpen, setNetworkOpen] = useState(false);
@@ -130,18 +128,16 @@ export function SettingsScreen() {
   const activeCurrency = CURRENCIES.find((c) => c.code === currency);
 
   useEffect(() => {
-    AsyncStorage.getItem(PREFS_KEY)
-      .then((raw) => raw && setPrefs((prev) => ({ ...prev, ...(JSON.parse(raw) as Partial<Prefs>) })))
-      .catch(() => {});
+    readAlertPrefs().then(setPrefs);
   }, []);
 
   const setPref = (key: keyof Prefs, value: boolean) => {
     Haptics.selectionAsync();
-    setPrefs((prev) => {
-      const next = { ...prev, [key]: value };
-      AsyncStorage.setItem(PREFS_KEY, JSON.stringify(next)).catch(() => {});
-      return next;
-    });
+    const next = { ...prefs, [key]: value };
+    setPrefs(next);
+    // Saved here, then on the server (best effort). Turning an alert on may show the notification
+    // prompt (only if never answered); both off stops pushes to this phone.
+    void saveAlertPrefs(next, { [key]: value }).then(() => syncPush({ ask: value }));
   };
 
   const copy = async () => {

@@ -12,6 +12,7 @@ import Animated, {
 
 import { Icon, type IconName } from "@/components/Icon";
 import { colors, fonts } from "@/theme";
+import { GlassSurface } from '@/components/Glass';
 
 type Item<T extends string> = { id: T; label: string; live?: boolean };
 
@@ -68,7 +69,7 @@ export function RangeBar<T extends string>({
   return (
     <View style={styles.wrap}>
       <View style={styles.row}>
-        <View style={styles.ranges}>
+        <GlassSurface style={styles.ranges}>
           <Animated.View pointerEvents="none" style={[styles.pill, pill]} />
           {items.map((it) => {
             const on = it.id === value;
@@ -101,7 +102,7 @@ export function RangeBar<T extends string>({
               </Pressable>
             );
           })}
-        </View>
+        </GlassSurface>
       </View>
       {tools.length > 0 && (
         <View style={styles.tools}>
@@ -154,19 +155,22 @@ function LiveDot() {
 const styles = StyleSheet.create({
   wrap: { marginTop: 10, gap: 10 },
   row: { flexDirection: "row", alignItems: "center" },
+  // The ranges sit on a glass track; the selected one is a brighter lens that slides along it.
   ranges: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    padding: 3,
+    borderRadius: 20,
   },
   pill: {
     position: "absolute",
     left: 0,
-    top: 0,
-    bottom: 0,
+    top: 3,
+    bottom: 3,
     borderRadius: 17,
-    backgroundColor: "rgba(255,255,255,0.1)",
+    backgroundColor: "rgba(255,255,255,0.16)",
   },
   tab: {
     height: 34,

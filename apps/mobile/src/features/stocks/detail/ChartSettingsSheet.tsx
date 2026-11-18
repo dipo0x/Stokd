@@ -6,6 +6,7 @@ import { useT, type Key } from '@/lib/i18n';
 import { colors, fonts, tracking } from '@/theme';
 
 import type { ChartSettings, ChartType } from './chartSettings';
+import { GlassChip, GlassGroup, GlassSurface, SHEET_GLASS } from '@/components/Glass';
 
 const TYPES: { id: ChartType; label: Key }[] = [
   { id: 'area', label: 'stocks.chartSettings.area' },
@@ -39,25 +40,24 @@ export function ChartSettingsSheet({
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={styles.scrim} onPress={onClose} />
-      <View style={[styles.sheet, { paddingBottom: insets.bottom + 18 }]}>
+      <GlassSurface tint={SHEET_GLASS} style={[styles.sheet, { paddingBottom: insets.bottom + 18 }]}>
         <View style={styles.grab} />
         <Text style={styles.title}>{t('stocks.chartSettings.title')}</Text>
 
         <Text style={styles.label}>{t('stocks.chartSettings.style')}</Text>
-        <View style={styles.segment}>
+        <GlassGroup style={styles.segment}>
           {TYPES.map((ty) => (
-            <Text
+            <GlassChip
               key={ty.id}
-              onPress={() => {
-                Haptics.selectionAsync();
-                onChange({ ...settings, type: ty.id });
-              }}
-              style={[styles.seg, settings.type === ty.id ? styles.segOn : styles.segOff]}
-            >
-              {t(ty.label)}
-            </Text>
+              flex
+              height={38}
+              label={t(ty.label)}
+              selected={settings.type === ty.id}
+              onPress={() => onChange({ ...settings, type: ty.id })}
+              textStyle={{ fontSize: 14.5 }}
+            />
           ))}
-        </View>
+        </GlassGroup>
 
         <Text style={styles.label}>{t('stocks.chartSettings.indicators')}</Text>
         {TOGGLES.map((tg) => (
@@ -80,21 +80,18 @@ export function ChartSettingsSheet({
           </View>
         ))}
         <Text style={styles.fine}>{t('stocks.chartSettings.note')}</Text>
-      </View>
+      </GlassSurface>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
   scrim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)' },
-  sheet: { paddingHorizontal: 20, paddingTop: 10, backgroundColor: '#1A1917', borderTopLeftRadius: 28, borderTopRightRadius: 28 },
+  sheet: { paddingHorizontal: 20, paddingTop: 10, borderTopLeftRadius: 28, borderTopRightRadius: 28 },
   grab: { alignSelf: 'center', width: 38, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.2)' },
   title: { marginTop: 16, fontFamily: fonts.extrabold, fontSize: 22, letterSpacing: tracking(-2, 22), color: colors.fg },
   label: { marginTop: 20, marginBottom: 8, fontFamily: fonts.semibold, fontSize: 12.5, color: colors.mute },
   segment: { flexDirection: 'row', gap: 8 },
-  seg: { overflow: 'hidden', flex: 1, height: 38, lineHeight: 38, textAlign: 'center', borderRadius: 19, fontFamily: fonts.bold, fontSize: 14.5 },
-  segOn: { backgroundColor: colors.pill, color: colors.ink },
-  segOff: { backgroundColor: 'rgba(255,255,255,0.08)', color: colors.fg },
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 9, gap: 12 },
   rowTitle: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   dot: { width: 8, height: 8, borderRadius: 4 },

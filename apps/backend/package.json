@@ -13,6 +13,8 @@
     "start:worker": "node --env-file-if-exists=.env dist/worker.js",
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:db": "vitest run test/db",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file=.env src/db/migrate.ts",
     "db:migrate:prod": "node dist/db/migrate.js",
@@ -21,10 +23,12 @@
     "email:preview": "tsx --env-file-if-exists=.env src/email/preview.ts"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.5.16",
     "@types/node": "^26.6.6",
     "drizzle-kit": "^0.31.11",
     "tsx": "^4.23.15",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.0"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.10.0",

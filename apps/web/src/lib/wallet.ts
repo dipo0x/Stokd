@@ -11,7 +11,8 @@ let provider: Awaited<ReturnType<Awaited<ReturnType<typeof load>>['getProvider']
 async function load() {
   const { createBaseAccountSDK } = await import('@base-org/account');
   // Base Sepolia too: squads (and the agents' spend permission) run there while testing.
-  return createBaseAccountSDK({ appName: 'Stokd', appChainIds: [8453, 84532] });
+  // Telemetry off: the SDK runs it by injecting an inline <script>, which the site's CSP blocks by design.
+  return createBaseAccountSDK({ appName: 'Stokd', appChainIds: [8453, 84532], preference: { telemetry: false } });
 }
 
 export async function walletProvider() {

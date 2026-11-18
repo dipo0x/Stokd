@@ -17,16 +17,22 @@ import {
   customType,
   doublePrecision,
   index,
+  foreignKey,
   integer,
   jsonb,
+  numeric,
   pgEnum,
   pgTable,
   primaryKey,
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+
+/** `col >= 0` for a uint column. numeric(78,0) itself accepts negatives; the chain never emits them. */
+const nonNegative = (name: string, col: unknown) => check(name, sql`${col} >= 0`);
 
 /** uint256-safe amount, returned as a decimal string. */
 const uint = customType<{ data: string; driverData: string }>({
@@ -53,30 +59,68 @@ export const users = pgTable(
     email: text(),
     /** Squad, receipt and digest email. Off after an unsubscribe. */
     emailOptIn: boolean().notNull().default(true),
+    /**
+     * Session JWTs issued before this instant are rejected (sign out everywhere, account deletion).
+     * Null: every unexpired session is valid. Read through a ~60s cache in auth/session.ts.
+     */
+    sessionsValidAfter: timestamp({ withTimezone: true }),
+    /** Push kinds this person wants (Settings > Squad alerts / Boost alerts). Enforced server side in push/expo.ts. */
+    pushSquads: boolean().notNull().default(true),
+    pushBoosts: boolean().notNull().default(true),
     createdAt: createdAt(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     check('users_address_lower', sql`${t.address} = lower(${t.address})`),
     check('users_handle_format', sql`${t.handle} ~ '^[a-z0-9_]{3,15}$'`),
+    // One account per email. Emails are lowercased before they are stored, so a plain unique index is
+    // case-insensitive in practice and is the one `email = $1` lookups can use.
+    check('users_email_lower', sql`${t.email} = lower(${t.email})`),
+    uniqueIndex('users_email_unique').on(t.email),
+    // Handle prefix search (`handle LIKE 'abc%'`). Handles are lowercase by the format check, so the
+    // search needs no ILIKE; text_pattern_ops lets a prefix LIKE use the index under any collation.
+    index('users_handle_prefix_index').using('btree', t.handle.op('text_pattern_ops')),
   ],
 );
 
+/**
+ * Session cutoffs for wallets whose `users` row was erased (account deletion). The cutoff on `users`
+ * goes with the row, so it is kept here: session JWTs for this wallet issued before `revoked_at` are
+ * rejected by `requireAuth`; a fresh sign-in afterwards is valid. Holds only a public address and a time.
+ */
+export const revokedWallets = pgTable(
+  'revoked_wallets',
+  {
+    address: address().primaryKey(),
+    revokedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [check('revoked_wallets_address_lower', sql`${t.address} = lower(${t.address})`)],
+);
+
 /** One-time SIWE nonces. Rows are consumed on verify and swept after expiry. */
-export const authNonces = pgTable('auth_nonces', {
-  nonce: text().primaryKey(),
-  createdAt: createdAt(),
-  expiresAt: timestamp({ withTimezone: true }).notNull(),
-});
+export const authNonces = pgTable(
+  'auth_nonces',
+  {
+    nonce: text().primaryKey(),
+    createdAt: createdAt(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  // The sweep on every nonce request deletes by expiry.
+  (t) => [index().on(t.expiresAt)],
+);
 
 /** One pending email sign-in code per address. Only a hash is stored; the row is deleted once it is used. */
-export const emailCodes = pgTable('email_codes', {
-  email: text().primaryKey(),
-  codeHash: text().notNull(),
-  attempts: integer().notNull().default(0),
-  sentAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-  expiresAt: timestamp({ withTimezone: true }).notNull(),
-});
+export const emailCodes = pgTable(
+  'email_codes',
+  {
+    email: text().primaryKey(),
+    codeHash: text().notNull(),
+    attempts: integer().notNull().default(0),
+    sentAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [check('email_codes_attempts_non_negative', sql`${t.attempts} >= 0`), index().on(t.expiresAt)],
+);
 
 export const pushPlatform = pgEnum('push_platform', ['ios', 'android', 'web']);
 
@@ -108,13 +152,17 @@ export const priceAlerts = pgTable(
     /** Token address on the market chain (Base mainnet). */
     stock: address().notNull(),
     direction: alertDirection().notNull(),
-    /** Dollars per share of NAV. */
-    target: doublePrecision().notNull(),
+    /** Dollars per share of NAV. Exact decimal in the database; a JS number in code. */
+    target: numeric({ precision: 24, scale: 8, mode: 'number' }).notNull(),
     createdAt: createdAt(),
     triggeredAt: timestamp({ withTimezone: true }),
-    triggeredPrice: doublePrecision(),
+    triggeredPrice: numeric({ precision: 24, scale: 8, mode: 'number' }),
   },
-  (t) => [index().on(t.userId), index().on(t.triggeredAt, t.stock)],
+  (t) => [
+    index().on(t.userId),
+    index().on(t.triggeredAt, t.stock),
+    check('price_alerts_target_positive', sql`${t.target} > 0`),
+  ],
 );
 
 /**
@@ -213,6 +261,14 @@ export const squads = pgTable(
     index().on(t.status, t.deadline),
     index().on(t.creator),
     index().on(t.stock),
+    // GET /v1/squads (non-open feeds): chain_id = $1 [AND created_at < cursor] ORDER BY created_at DESC.
+    index().on(t.chainId, t.createdAt, t.squadId),
+    // The contract enforces these; here they stop a bad replay from writing nonsense.
+    check('squads_seats_positive', sql`${t.seats} > 0`),
+    check('squads_seats_taken_range', sql`${t.seatsTaken} >= 0 and ${t.seatsTaken} <= ${t.seats}`),
+    nonNegative('squads_seat_price_non_negative', t.seatPrice),
+    nonNegative('squads_usdc_in_non_negative', t.usdcIn),
+    nonNegative('squads_stock_out_non_negative', t.stockOut),
   ],
 );
 
@@ -232,8 +288,13 @@ export const seats = pgTable(
     takenAt: timestamp({ withTimezone: true }).notNull(),
   },
   (t) => [
+    // One seat per member per squad: matches the contract's SeatAlreadyTaken rule.
     primaryKey({ columns: [t.chainId, t.squadId, t.member] }),
     index().on(t.member),
+    // Activity reads `member = $1 OR payer = $1`; without this the payer arm scans the table.
+    index().on(t.payer),
+    nonNegative('seats_amount_non_negative', t.amount),
+    nonNegative('seats_shares_non_negative', t.shares),
   ],
 );
 
@@ -259,7 +320,15 @@ export const squadMessages = pgTable(
     replyTo: bigint({ mode: 'bigint' }),
     createdAt: createdAt(),
   },
-  (t) => [index().on(t.chainId, t.squadId, t.id)],
+  (t) => [
+    index().on(t.chainId, t.squadId, t.id),
+    foreignKey({ name: 'squad_messages_reply_to_fk', columns: [t.replyTo], foreignColumns: [t.id] }).onDelete('set null'),
+    check('squad_messages_kind', sql`${t.kind} in ('text', 'stokd', 'system')`),
+    check('squad_messages_body_length', sql`char_length(${t.body}) between 1 and 4000`),
+    check('squad_messages_author_lower', sql`${t.author} = lower(${t.author})`),
+    // Members write as themselves; only Stokd and system notes have no author.
+    check('squad_messages_author_kind', sql`(${t.kind} = 'text') = (${t.author} is not null)`),
+  ],
 );
 
 // ---------------------------------------------------------------- portfolio history
@@ -277,7 +346,13 @@ export const portfolioSnapshots = pgTable(
     value: uint().notNull(),
     invested: uint().notNull(),
   },
-  (t) => [primaryKey({ columns: [t.userId, t.at] }), index().on(t.userId, t.at)],
+  // The primary key (user_id, at) already serves every read; a second index on the same columns only
+  // cost writes, so it is dropped.
+  (t) => [
+    primaryKey({ columns: [t.userId, t.at] }),
+    nonNegative('portfolio_snapshots_value_non_negative', t.value),
+    nonNegative('portfolio_snapshots_invested_non_negative', t.invested),
+  ],
 );
 
 // ---------------------------------------------------------------- boosts
@@ -300,7 +375,16 @@ export const boostPools = pgTable(
     createdTx: text().notNull(),
     createdAt: timestamp({ withTimezone: true }).notNull(),
   },
-  (t) => [primaryKey({ columns: [t.chainId, t.poolId] }), index().on(t.sponsor), index().on(t.stock)],
+  (t) => [
+    primaryKey({ columns: [t.chainId, t.poolId] }),
+    index().on(t.sponsor),
+    index().on(t.stock),
+    check('boost_pools_rate_bps_range', sql`${t.rateBps} >= 0 and ${t.rateBps} <= 10000`),
+    nonNegative('boost_pools_cap_per_buyer_non_negative', t.capPerBuyer),
+    nonNegative('boost_pools_deposited_non_negative', t.deposited),
+    nonNegative('boost_pools_spent_non_negative', t.spent),
+    nonNegative('boost_pools_withdrawn_non_negative', t.withdrawn),
+  ],
 );
 
 export const boostGrantStatus = pgEnum('boost_grant_status', ['locked', 'vested', 'forfeited']);
@@ -327,6 +411,8 @@ export const boostGrants = pgTable(
     primaryKey({ columns: [t.chainId, t.poolId, t.squadId, t.member] }),
     index().on(t.member),
     index().on(t.status, t.vestsAt),
+    nonNegative('boost_grants_usdc_spent_non_negative', t.usdcSpent),
+    nonNegative('boost_grants_stock_amount_non_negative', t.stockAmount),
   ],
 );
 
@@ -355,7 +441,15 @@ export const allowances = pgTable(
     createdAt: timestamp({ withTimezone: true }).notNull(),
     updatedAt: timestamp({ withTimezone: true }).notNull(),
   },
-  (t) => [primaryKey({ columns: [t.chainId, t.grantId] }), index().on(t.sponsor), index().on(t.member)],
+  (t) => [
+    primaryKey({ columns: [t.chainId, t.grantId] }),
+    index().on(t.sponsor),
+    index().on(t.member),
+    nonNegative('allowances_balance_non_negative', t.balance),
+    nonNegative('allowances_weekly_cap_non_negative', t.weeklyCap),
+    nonNegative('allowances_per_buy_cap_non_negative', t.perBuyCap),
+    nonNegative('allowances_spent_this_week_non_negative', t.spentThisWeek),
+  ],
 );
 
 /** The allowed-stock set per grant. `allowed = false` rows are stocks that were later removed. */
@@ -393,6 +487,7 @@ export const allowanceRequests = pgTable(
     primaryKey({ columns: [t.chainId, t.requestId] }),
     index().on(t.chainId, t.grantId, t.status),
     index().on(t.member),
+    nonNegative('allowance_requests_amount_non_negative', t.amount),
   ],
 );
 
@@ -412,7 +507,12 @@ export const allowanceBuys = pgTable(
     requestId: uint(),
     at: timestamp({ withTimezone: true }).notNull(),
   },
-  (t) => [primaryKey({ columns: [t.chainId, t.tx, t.logIndex] }), index().on(t.chainId, t.grantId, t.at)],
+  (t) => [
+    primaryKey({ columns: [t.chainId, t.tx, t.logIndex] }),
+    index().on(t.chainId, t.grantId, t.at),
+    nonNegative('allowance_buys_usdc_in_non_negative', t.usdcIn),
+    nonNegative('allowance_buys_stock_out_non_negative', t.stockOut),
+  ],
 );
 
 // ---------------------------------------------------------------- notifications
@@ -427,7 +527,64 @@ export const notificationsSent = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     sentAt: createdAt(),
   },
-  (t) => [unique().on(t.key, t.userId)],
+  (t) => [
+    unique().on(t.key, t.userId),
+    // Squad chat's push throttle: user_id IN (...) AND sent_at > now() - 2 min. The (key, user_id) unique
+    // index cannot serve that (its leading column is matched with LIKE 'prefix%').
+    index().on(t.userId, t.sentAt),
+  ],
+);
+
+/**
+ * Pushes claimed for sending and not yet delivered. A row is written before the send (so two senders
+ * never both send it), deleted once Expo accepts the push for at least one of the user's devices (the
+ * (key, user) pair then moves to `notifications_sent`), and retried after a transient failure until
+ * `attempts` reaches the cap. Rows at the cap are dead: kept a while so a re-indexed event can't resend.
+ */
+export const pushOutbox = pgTable(
+  'push_outbox',
+  {
+    key: text().notNull(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    title: text().notNull(),
+    body: text().notNull(),
+    data: jsonb().$type<Record<string, unknown>>(),
+    /** Failed sends so far. */
+    attempts: integer().notNull().default(0),
+    /** Not picked up for a retry before this (also the lease while a send is in flight). */
+    nextAttemptAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    lastError: text(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.key, t.userId] }),
+    check('push_outbox_attempts_non_negative', sql`${t.attempts} >= 0`),
+    // The retry pass: attempts < cap AND next_attempt_at <= now().
+    index().on(t.nextAttemptAt),
+    index().on(t.userId),
+  ],
+);
+
+/**
+ * Expo push tickets waiting for their receipt. Expo only says whether a push reached Apple / Google
+ * about 15 minutes after the send (the second stage); the worker reads the receipts then, deletes
+ * tokens that come back DeviceNotRegistered, and drops the row. Rows older than a day are swept.
+ */
+export const pushReceipts = pgTable(
+  'push_receipts',
+  {
+    ticketId: text().primaryKey(),
+    token: text().notNull(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    pushKey: text().notNull(),
+    createdAt: createdAt(),
+  },
+  // The receipt pass: created_at <= now() - 15 min, oldest first.
+  (t) => [index().on(t.createdAt), index().on(t.userId)],
 );
 
 // ---------------------------------------------------------------- agents (AI apps connected over MCP)
@@ -441,14 +598,21 @@ export const oauthClients = pgTable('oauth_clients', {
 });
 
 /** One-time authorization codes, hashed, valid for a few minutes. */
-export const oauthCodes = pgTable('oauth_codes', {
-  codeHash: text().primaryKey(),
-  clientId: text().notNull(),
-  address: address().notNull(),
-  redirectUri: text().notNull(),
-  codeChallenge: text().notNull(),
-  expiresAt: timestamp({ withTimezone: true }).notNull(),
-});
+export const oauthCodes = pgTable(
+  'oauth_codes',
+  {
+    codeHash: text().primaryKey(),
+    clientId: text()
+      .notNull()
+      .references(() => oauthClients.id, { onDelete: 'cascade' }),
+    address: address().notNull(),
+    redirectUri: text().notNull(),
+    codeChallenge: text().notNull(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  // Swept by expiry on every approval.
+  (t) => [index().on(t.expiresAt)],
+);
 
 /** A person's AI app linked to their Stokd account. Revoking it kills its tokens on the next call. */
 export const agentConnections = pgTable(
@@ -456,14 +620,21 @@ export const agentConnections = pgTable(
   {
     id: uuid().primaryKey().defaultRandom(),
     address: address().notNull(),
-    clientId: text().notNull(),
+    clientId: text()
+      .notNull()
+      .references(() => oauthClients.id, { onDelete: 'cascade' }),
     clientName: text().notNull(),
     refreshHash: text().notNull(),
     createdAt: createdAt(),
     lastUsedAt: timestamp({ withTimezone: true }),
     revokedAt: timestamp({ withTimezone: true }),
   },
-  (t) => [index().on(t.address)],
+  (t) => [
+    index().on(t.address),
+    // Every token refresh looks the connection up by this hash; unique also makes a collision impossible.
+    uniqueIndex().on(t.refreshHash),
+    check('agent_connections_address_lower', sql`${t.address} = lower(${t.address})`),
+  ],
 );
 
 /**
@@ -471,12 +642,17 @@ export const agentConnections = pgTable(
  * as a Base Account spend permission (enforced on chain). `permission` is the signed permission as the
  * wallet returned it.
  */
-export const agentLimits = pgTable('agent_limits', {
-  address: address().primaryKey(),
-  perTrade: uint().notNull(),
-  daily: uint().notNull(),
-  chainId: integer().notNull(),
-  permission: jsonb().$type<Record<string, unknown>>().notNull(),
-  permissionHash: text(),
-  updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-});
+export const agentLimits = pgTable(
+  'agent_limits',
+  {
+    address: address().primaryKey(),
+    perTrade: uint().notNull(),
+    daily: uint().notNull(),
+    chainId: integer().notNull(),
+    permission: jsonb().$type<Record<string, unknown>>().notNull(),
+    permissionHash: text(),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  // Same rule PUT /v1/me/agent-limits checks: above zero and no more than the daily cap.
+  (t) => [check('agent_limits_caps', sql`${t.perTrade} > 0 and ${t.perTrade} <= ${t.daily}`)],
+);

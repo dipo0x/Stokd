@@ -1,3 +1,4 @@
+import pino from 'pino';
 import { isAddress, type Address } from 'viem';
 import { z } from 'zod';
 
@@ -52,6 +53,21 @@ const schema = z.object({
 
   /** Shared cache (stock list, prices, charts, squads). Without it each process caches in memory. */
   REDIS_URL: optionalString,
+  /** Postgres pool size (read by db/client.ts; validated here so a typo fails the boot). */
+  DB_POOL_MAX: z.coerce.number().int().min(1).max(200).optional(),
+  /** Tags Postgres connections (application_name) so the API and worker are told apart. Read by db/client.ts. */
+  STOKD_PROCESS: z.string().trim().regex(/^[a-z0-9_-]{1,32}$/, 'lowercase letters, digits, - or _').optional(),
+  /**
+   * Reverse proxies in front of the API whose X-Forwarded-For entries are trusted (Railway's edge = 1).
+   * server.ts should read env.TRUST_PROXY_HOPS instead of process.env (it still reads process.env today).
+   */
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(1),
+  /** Postgres timeouts, read by db/client.ts (validated here so a typo fails the boot). */
+  DB_STATEMENT_TIMEOUT_MS: z.coerce.number().int().min(100).optional(),
+  DB_IDLE_TX_TIMEOUT_MS: z.coerce.number().int().min(100).optional(),
+  DB_LOCK_TIMEOUT_MS: z.coerce.number().int().min(100).optional(),
+  /** How long SIGTERM waits for in-flight requests, the indexer batch and the jobs before exiting anyway. */
+  SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(120_000).default(20_000),
 
   /** Onramper (bank transfer and card top-ups). Both must be set to turn top-ups on. */
   ONRAMPER_API_KEY: optionalString,
@@ -66,9 +82,9 @@ const schema = z.object({
   /** Sender. The domain must be verified in Resend (DKIM/SPF) before real mail leaves. */
   EMAIL_FROM: z.string().trim().default('Stokd <hello@stokdapp.xyz>'),
   /** Where emails link to. */
-  APP_URL: z.string().trim().default('https://www.stokdapp.xyz'),
+  APP_URL: z.string().trim().url().default('https://www.stokdapp.xyz'),
   /** Public base of this API, for the one-click unsubscribe link. */
-  API_PUBLIC_URL: z.string().trim().default('https://api-production-e68c2eb6.up.railway.app'),
+  API_PUBLIC_URL: z.string().trim().url().default('https://api-production-e68c2eb6.up.railway.app'),
   /** Privy server credentials, used only to read the verified email behind a wallet. */
   PRIVY_APP_ID: optionalString,
   PRIVY_APP_SECRET: optionalString,
@@ -84,16 +100,52 @@ const schema = z.object({
 
   /** Enables POST /v1/auth/dev, a stand-in for passkey sign-in. Never in production. */
   DEV_AUTH: z.stringbool().default(false),
-}).refine((e) => !(e.DEV_AUTH && e.NODE_ENV === 'production'), {
-  message: 'DEV_AUTH must be off in production',
-  path: ['DEV_AUTH'],
-});
+})
+  .refine((e) => !(e.DEV_AUTH && e.NODE_ENV === 'production'), {
+    message: 'DEV_AUTH must be off in production',
+    path: ['DEV_AUTH'],
+  })
+  // Production talks to the outside world over TLS only.
+  .refine((e) => e.NODE_ENV !== 'production' || [e.RPC_URL, e.MARKET_RPC_URL, e.APP_URL, e.API_PUBLIC_URL].every((u) => u.startsWith('https://')), {
+    message: 'RPC_URL, MARKET_RPC_URL, APP_URL and API_PUBLIC_URL must be https:// in production',
+    path: ['NODE_ENV'],
+  });
 
 const parsed = schema.safeParse(process.env);
 if (!parsed.success) {
-  console.error('Invalid environment:\n' + z.prettifyError(parsed.error));
+  // Zod's pretty error names the variable and the rule it broke; it never echoes the value, so no secret is printed.
+  console.error(JSON.stringify({ level: 'fatal', msg: 'Invalid environment', issues: z.prettifyError(parsed.error) }));
   process.exit(1);
 }
 
 export const env = parsed.data;
 export type Env = typeof env;
+
+/**
+ * Structured JSON logger for code outside a request (cache, market sources, indexer, jobs). Request
+ * logs come from Fastify's own pino instance, which carries the request id. Secret-shaped fields are
+ * redacted wherever they appear, so a logged error or config object can't leak a key.
+ */
+export const log = pino({
+  level: env.LOG_LEVEL,
+  base: { service: 'stokd-backend', pid: process.pid },
+  redact: {
+    paths: [
+      'authorization',
+      '*.authorization',
+      'headers.authorization',
+      '*.headers.authorization',
+      'token',
+      '*.token',
+      'apiKey',
+      '*.apiKey',
+      'privateKey',
+      '*.privateKey',
+      'secret',
+      '*.secret',
+      'password',
+      '*.password',
+    ],
+    censor: '[redacted]',
+  },
+});

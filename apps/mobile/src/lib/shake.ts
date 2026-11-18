@@ -1,5 +1,5 @@
 import { requireOptionalNativeModule } from 'expo';
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 
 const THRESHOLD = 2.3; // g, above resting 1g
 const COOLDOWN = 900;
@@ -10,7 +10,9 @@ const COOLDOWN = 900;
  */
 export function useShake(onShake: () => void) {
   const cb = useRef(onShake);
-  cb.current = onShake;
+  useLayoutEffect(() => {
+    cb.current = onShake;
+  });
 
   useEffect(() => {
     if (!requireOptionalNativeModule('ExponentAccelerometer')) return;

@@ -2,7 +2,7 @@
  * Read side of the indexed chain data: squad feeds, squad detail, boost vault,
  * sponsor console numbers and the marketing site's live counter.
  */
-import { and, asc, desc, eq, inArray, lt, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, lt, or, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import type { Address } from 'viem';
 import { z } from 'zod';
@@ -16,7 +16,7 @@ import { shared } from '../cache.js';
 import { dexMarkets } from '../market/dex.js';
 import { db, schema } from '../db/client.js';
 import { env } from '../env.js';
-import { HttpError, addressParam, limitParam, parse, uintString } from '../http.js';
+import { HttpError, addressParam, cursorParam, decodeCursor, encodeCursor, isoTime, limitParam, pageLimit, parse, uintDigits, uintString } from '../http.js';
 import { agentSpender } from './agents.js';
 import { toPublicUser } from './users.js';
 
@@ -28,8 +28,24 @@ const listQuery = z.object({
   stock: addressParam.optional(),
   member: addressParam.optional(),
   creator: addressParam.optional(),
-  /** Pagination: pass the previous page's `nextCursor`. */
-  before: z.coerce.date().optional(),
+  /**
+   * Pagination: pass the previous page's `nextCursor`, `<ISO time>|<squad id>`. A bare ISO time (the old
+   * cursor) still works.
+   */
+  before: z
+    .string()
+    .max(80)
+    .regex(/^[0-9TZ:.+-]{10,40}(\|\d{1,78})?$/, 'must be a nextCursor')
+    .transform((v, ctx) => {
+      const [ts, id] = v.split('|');
+      const at = new Date(ts!);
+      if (Number.isNaN(at.getTime())) {
+        ctx.addIssue({ code: 'custom', message: 'must be a nextCursor' });
+        return z.NEVER;
+      }
+      return { at, id: id ?? null };
+    })
+    .optional(),
   limit: limitParam,
 });
 
@@ -140,12 +156,21 @@ export async function squadRoutes(app: FastifyInstance) {
   app.get('/v1/squads', async (req) => {
     const q = parse(listQuery, req.query);
     // Lists change only when the indexer writes, and it drops these when it does.
+    const limit = q.status === 'open' ? Math.min(q.limit, 50) : q.limit;
     return shared(`squads:list:${JSON.stringify(q)}`, 15, async () => {
       const where = [eq(squads.chainId, chainId)];
       if (q.status) where.push(eq(squads.status, q.status));
       if (q.stock) where.push(eq(squads.stock, q.stock));
       if (q.creator) where.push(eq(squads.creator, q.creator));
-      if (q.before) where.push(lt(squads.createdAt, q.before));
+      if (q.before) {
+        // Keyset on (created_at, squad_id), so squads created in the same instant are neither skipped nor repeated.
+        const { at, id } = q.before;
+        where.push(
+          id === null
+            ? lt(squads.createdAt, at)
+            : or(lt(squads.createdAt, at), and(eq(squads.createdAt, at), lt(squads.squadId, id)))!,
+        );
+      }
       if (q.member) {
         where.push(
           inArray(
@@ -167,14 +192,15 @@ export async function squadRoutes(app: FastifyInstance) {
         .orderBy(
           ...(q.status === 'open'
             ? [desc(sql`${squads.seatsTaken}::float / ${squads.seats}`), asc(squads.deadline)]
-            : [desc(squads.createdAt)]),
+            : [desc(squads.createdAt), desc(squads.squadId)]),
         )
-        .limit(q.limit);
+        // The open feed has no cursor (it is ordered by how full each squad is), so it stays one page of at most 50.
+        .limit(limit);
 
       const last = rows.at(-1);
       return {
         squads: rows.map((r) => toSquad(r.squad, r.stock)),
-        nextCursor: rows.length === q.limit && q.status !== 'open' && last ? last.squad.createdAt.toISOString() : null,
+        nextCursor: rows.length === limit && q.status !== 'open' && last ? `${last.squad.createdAt.toISOString()}|${last.squad.squadId}` : null,
       };
     });
   });
@@ -213,6 +239,9 @@ export async function squadRoutes(app: FastifyInstance) {
   // Boost vault for any wallet (the "Their portfolio" screen reads this too).
   app.get('/v1/wallets/:address/boosts', async (req) => {
     const { address } = parse(z.object({ address: addressParam }), req.params);
+    const q = parse(z.object({ limit: pageLimit, before: cursorParam }), req.query);
+    // Keyset on (vests_at, pool_id, squad_id), ascending like the list.
+    const cur = decodeCursor(z.tuple([isoTime, uintDigits, uintDigits]), q.before);
     const rows = await db
       .select({ grant: boostGrants, pool: boostPools, symbol: stocks.symbol, decimals: stocks.decimals, icon: stocks.icon })
       .from(boostGrants)
@@ -221,9 +250,19 @@ export async function squadRoutes(app: FastifyInstance) {
         and(eq(boostPools.chainId, boostGrants.chainId), eq(boostPools.poolId, boostGrants.poolId)),
       )
       .leftJoin(stocks, and(eq(stocks.chainId, MARKET_CHAIN_ID), eq(stocks.address, boostPools.stock)))
-      .where(and(eq(boostGrants.chainId, chainId), eq(boostGrants.member, address)))
-      .orderBy(asc(boostGrants.vestsAt));
+      .where(
+        and(
+          eq(boostGrants.chainId, chainId),
+          eq(boostGrants.member, address),
+          cur ? sql`(${boostGrants.vestsAt}, ${boostGrants.poolId}, ${boostGrants.squadId}) > (${cur[0]}::timestamptz, ${cur[1]}::numeric, ${cur[2]}::numeric)` : undefined,
+        ),
+      )
+      .orderBy(asc(boostGrants.vestsAt), asc(boostGrants.poolId), asc(boostGrants.squadId))
+      .limit(q.limit);
+    const lastGrant = rows.at(-1)?.grant;
     return {
+      nextCursor:
+        rows.length === q.limit && lastGrant ? encodeCursor([lastGrant.vestsAt.toISOString(), lastGrant.poolId, lastGrant.squadId]) : null,
       boosts: rows.map(({ grant, pool, symbol, decimals, icon }) => ({
         poolId: grant.poolId,
         squadId: grant.squadId,
@@ -243,6 +282,9 @@ export async function squadRoutes(app: FastifyInstance) {
   // Sponsor console: spend, buyers and cost per real buyer, per pool.
   app.get('/v1/sponsors/:address/pools', async (req) => {
     const { address } = parse(z.object({ address: addressParam }), req.params);
+    const q = parse(z.object({ limit: pageLimit, before: cursorParam }), req.query);
+    // Keyset on (created_at, pool_id), newest first.
+    const cur = decodeCursor(z.tuple([isoTime, uintDigits]), q.before);
     const pools = await db
       .select({
         pool: boostPools,
@@ -255,11 +297,20 @@ export async function squadRoutes(app: FastifyInstance) {
         boostGrants,
         and(eq(boostGrants.chainId, boostPools.chainId), eq(boostGrants.poolId, boostPools.poolId)),
       )
-      .where(and(eq(boostPools.chainId, chainId), eq(boostPools.sponsor, address)))
+      .where(
+        and(
+          eq(boostPools.chainId, chainId),
+          eq(boostPools.sponsor, address),
+          cur ? sql`(${boostPools.createdAt}, ${boostPools.poolId}) < (${cur[0]}::timestamptz, ${cur[1]}::numeric)` : undefined,
+        ),
+      )
       .groupBy(boostPools.chainId, boostPools.poolId)
-      .orderBy(desc(boostPools.createdAt));
+      .orderBy(desc(boostPools.createdAt), desc(boostPools.poolId))
+      .limit(q.limit);
+    const lastPool = pools.at(-1)?.pool;
 
     return {
+      nextCursor: pools.length === q.limit && lastPool ? encodeCursor([lastPool.createdAt.toISOString(), lastPool.poolId]) : null,
       pools: pools.map(({ pool, buyers, stayed }) => ({
         poolId: pool.poolId,
         stock: pool.stock,

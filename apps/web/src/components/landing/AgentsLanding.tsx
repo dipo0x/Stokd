@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { dollarsFromUnits, left, type LandingData, tickerOf } from '@/lib/landing';
 import { Mark } from '@/components/Mark';
 import { GetTheApp } from './GetTheApp';
-import { AGENT_APPS } from './AgentLogos';
+import { AGENT_APPS, GROK_READY, HEADER_APPS } from './AgentLogos';
 
 const Arrow = () => (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -23,10 +23,11 @@ export function Nav() {
         <a href="#faq">Questions</a>
       </nav>
       <div className="o-nav-end">
-        <span className="o-works" title="Connects to these agents">
-          <span>Works with</span>
-          {AGENT_APPS.map(({ name, Logo }) => (
-            <b key={name} title={name}><Logo size={15} />{name}</b>
+        <span className="o-works">
+          {HEADER_APPS.map(({ name, Logo }) => (
+            <Link key={name} href="/agents" className={`o-agent o-agent-${name.toLowerCase()}`} title={name} aria-label={`Use Stokd in ${name}`}>
+              <Logo size={18} />
+            </Link>
           ))}
         </span>
         <Link href="/agents" className="o-weblink">Web app</Link>
@@ -45,7 +46,7 @@ export function Hero() {
         <span>Starts in your chat.</span>
       </h1>
       <p>
-        Ask Claude, Cursor or Codex to find a tokenized stock, start a squad with your friends and fill it. All inside
+        Ask Claude{GROK_READY ? ', ChatGPT or Grok' : ' or ChatGPT'} to find a tokenized stock, start a squad with your friends and fill it. All inside
         limits you sign.
       </p>
       <div className="o-ctas">
@@ -85,7 +86,7 @@ export function Demo() {
         <div className="eyebrow">Works in the apps you already use</div>
         <div className="o-app-row">
           {AGENT_APPS.map(({ name, Logo }) => (
-            <span key={name}><Logo size={22} />{name}</span>
+            <span key={name} title={name} aria-label={name}><Logo size={30} /></span>
           ))}
         </div>
       </div>
@@ -166,7 +167,7 @@ const STEPS = [
   { t: 'Sign in to Stokd', d: 'Use your passkey and confirm your email. Your wallet is yours; Stokd never holds your keys.', cta: { label: 'Sign in', href: '/agents' } },
   { t: 'Add USDC', d: 'Your agent can only use what’s in your wallet. Nothing else is ever touched.' },
   { t: 'Set your limits', d: 'Pick a per-buy amount and a daily amount, and sign them with your wallet. The daily cap is enforced on chain.', cta: { label: 'Agent limits', href: '/agents' } },
-  { t: 'Add Stokd to your app', d: 'Paste one address into Claude, Cursor or Codex and approve it. About a minute.', cta: { label: 'Setup steps', href: '/agents' } },
+  { t: 'Add Stokd to your app', d: `Paste one address into Claude${GROK_READY ? ', ChatGPT or Grok' : ' or ChatGPT'} and approve it. About a minute.`, cta: { label: 'Setup steps', href: '/agents' } },
   { t: 'Ask it to start or join a squad', d: 'Inside your limits it acts. Above them, it asks you first.' },
 ];
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import { fetchLive, type ChartPoint } from '@/lib/api';
@@ -19,7 +19,9 @@ export type Live = {
 export function useLive(address: string, enabled: boolean, paused = false): Live {
   const [live, setLive] = useState<Live>({ points: null, price: null, tick: null });
   const pausedRef = useRef(paused);
-  pausedRef.current = paused;
+  useLayoutEffect(() => {
+    pausedRef.current = paused;
+  });
 
   useEffect(() => {
     if (!enabled) return;

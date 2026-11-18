@@ -16,6 +16,7 @@ import { intlTag, t as tr, useT, type Key } from '@/lib/i18n';
 import { queries } from '@/lib/queries';
 import { copyViewImage, shareView, type ViewHandle } from '@/lib/snapshot';
 import { fonts, tracking } from '@/theme';
+import { useNow } from '@/lib/useNow';
 
 /** Frame colours. Solid, one per swatch. */
 const FRAMES = ['#5B4BFF', '#1FA36B', '#E0527A', '#2F7BEA', '#E08A2A', '#3A3A3F'];
@@ -237,7 +238,7 @@ function Chart({ series, width, up, hide, range }: { series: number[]; width: nu
   const LABEL = 46;
   const w = width - 36 - LABEL;
   const tone = up ? UP : DOWN;
-  const now = Date.now();
+  const now = useNow();
   const span = range === '24h' ? 864e5 : range === '7d' ? 7 * 864e5 : 30 * 864e5;
   const fmt = (t: number) =>
     new Date(t).toLocaleString(intlTag(), range === '24h' ? { month: 'short', day: 'numeric', hour: 'numeric' } : { month: 'short', day: 'numeric' });

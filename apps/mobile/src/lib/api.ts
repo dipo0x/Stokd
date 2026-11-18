@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { AppState } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
@@ -8,8 +9,14 @@ import { assertSafeSwapCalls } from './swapGuard';
 
 /** EXPO_PUBLIC_API_URL wins; in development the API runs on the machine serving Metro. */
 function resolveBaseUrl() {
-  const fromEnv = process.env.EXPO_PUBLIC_API_URL;
-  if (fromEnv) return fromEnv.replace(/\/$/, '');
+  const fromEnv = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
+  // Release builds talk to the API over TLS only: the session token rides on every request.
+  if (!__DEV__) {
+    if (!fromEnv?.startsWith('https://')) throw new Error('EXPO_PUBLIC_API_URL must be an https:// URL in release builds');
+    return fromEnv;
+  }
+  if (fromEnv) return fromEnv;
+  // Development only: the API runs on the machine serving Metro, over the local network.
   const host = Constants.expoConfig?.hostUri?.split(':')[0] ?? 'localhost';
   return `http://${host}:4000`;
 }
@@ -21,12 +28,16 @@ const TOKEN_KEY = 'stokd.session';
 const ADDRESS_KEY = 'stokd.address';
 /** Last profile we saw, so a relaunch without signal still lands on the right screen. */
 const USER_KEY = 'stokd.user';
+/** The Expo push token this phone last registered with the server, so sign-out can remove it. */
+const PUSH_TOKEN_KEY = 'stokd.pushToken';
 /**
  * Readable whenever the phone has been unlocked once since boot. The default (only while
  * unlocked) fails when iOS pre-launches the app in the background, which used to look like
- * "no saved session" and sent people back to sign-in.
+ * "no saved session" and sent people back to sign-in. THIS_DEVICE_ONLY: never in an iCloud /
+ * iTunes backup and never restored onto another phone. Existing items pick this up the next time
+ * the session is refreshed (refreshSession re-saves them on every launch).
  */
-const KEYCHAIN = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK };
+const KEYCHAIN = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
 
 export type User = {
   id: string;
@@ -360,10 +371,76 @@ export async function saveProfile(profile: { handle: string; avatar: string; cou
   return user;
 }
 
+/**
+ * Signs out: first asks the server to end every session of this wallet (best effort, a few seconds at
+ * most; offline or an already-rejected token is fine), then forgets the session on this device.
+ */
 export async function signOut() {
+  const current = token ?? (await SecureStore.getItemAsync(TOKEN_KEY, KEYCHAIN).catch(() => null));
+  const pushToken = await SecureStore.getItemAsync(PUSH_TOKEN_KEY, KEYCHAIN).catch(() => null);
+  if (current && pushToken) {
+    // Stop this phone's pushes for the account first, while the session is still good: logout ends it.
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3_000);
+    await fetch(`${API_URL}/v1/me/push-tokens/${encodeURIComponent(pushToken)}`, {
+      method: 'DELETE',
+      headers: { authorization: `Bearer ${current}` },
+      signal: controller.signal,
+    })
+      .catch(() => {})
+      .finally(() => clearTimeout(timer));
+  }
+  if (current) {
+    // A plain fetch, not request(): no retry queue, no recursion into signOut on a 401.
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4_000);
+    await fetch(`${API_URL}/v1/auth/logout`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${current}` },
+      signal: controller.signal,
+    })
+      .catch(() => {})
+      .finally(() => clearTimeout(timer));
+  }
   token = null;
   forgetAccount();
-  await Promise.all([TOKEN_KEY, ADDRESS_KEY, USER_KEY].map((key) => SecureStore.deleteItemAsync(key)));
+  await Promise.all([TOKEN_KEY, ADDRESS_KEY, USER_KEY, PUSH_TOKEN_KEY].map((key) => SecureStore.deleteItemAsync(key)));
+  // An alert-switch change that never reached the server belongs to this account; don't send it for the next one.
+  await AsyncStorage.removeItem('stokd.prefs.pending').catch(() => {});
+}
+
+/** Whether a session is held on this phone (not whether the server still accepts it). */
+export async function hasSession() {
+  return !!(token ?? (await SecureStore.getItemAsync(TOKEN_KEY, KEYCHAIN).catch(() => null)));
+}
+
+/** The push token this phone last registered for the signed-in account, if any. */
+export function registeredPushToken() {
+  return SecureStore.getItemAsync(PUSH_TOKEN_KEY, KEYCHAIN).catch(() => null);
+}
+
+/** Which pushes the account wants, shared across its phones. */
+export type PushPrefs = { squadAlerts: boolean; boostAlerts: boolean };
+
+export function getPushPrefs() {
+  return request<PushPrefs>('/v1/me/push-prefs');
+}
+
+/** Saves one or both switches; the server answers with both. */
+export function savePushPrefs(prefs: Partial<PushPrefs>) {
+  return request<PushPrefs>('/v1/me/push-prefs', { method: 'PUT', body: prefs });
+}
+
+/** Sends this phone's Expo push token to the server for the signed-in account. */
+export async function registerPushToken(pushToken: string, platform: 'ios' | 'android') {
+  await request<void>('/v1/me/push-tokens', { method: 'POST', body: { token: pushToken, platform } });
+  await SecureStore.setItemAsync(PUSH_TOKEN_KEY, pushToken, KEYCHAIN);
+}
+
+/** Stops pushes to this phone for the signed-in account. */
+export async function unregisterPushToken(pushToken: string) {
+  await request<void>(`/v1/me/push-tokens/${encodeURIComponent(pushToken)}`, { method: 'DELETE' });
+  await SecureStore.deleteItemAsync(PUSH_TOKEN_KEY);
 }
 
 export type OpenSquad = {

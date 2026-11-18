@@ -7,6 +7,7 @@ import { encodeFunctionData, erc20Abi, type Address, type Hex } from 'viem';
 
 import { HttpError } from '../http.js';
 import { BASE_USDC } from './dex.js';
+import { backoff } from './fetch.js';
 
 const API = 'https://api.paraswap.io';
 const NETWORK = 8453;
@@ -40,8 +41,24 @@ export type Quote = {
   slippageBps: number;
 };
 
+/**
+ * One call to Velora. A quote (GET) is idempotent, so a dropped connection or a 5xx/429 gets one more
+ * try after a short jittered pause; building the transaction (POST) is never retried here.
+ */
 async function velora<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API}${path}`, { ...init, signal: AbortSignal.timeout(10_000) });
+  const idempotent = !init?.method || init.method === 'GET';
+  let res: Response | null = null;
+  for (let attempt = 0; attempt < (idempotent ? 2 : 1); attempt++) {
+    if (attempt > 0) await new Promise((r) => setTimeout(r, backoff(attempt, 300, 1_500)));
+    try {
+      res = await fetch(`${API}${path}`, { ...init, signal: AbortSignal.timeout(10_000) });
+    } catch {
+      if (!idempotent || attempt === 1) throw new HttpError(502, 'router_unavailable', 'The swap router did not answer. Try again.');
+      continue;
+    }
+    if (!(idempotent && (res.status === 429 || res.status >= 500))) break;
+  }
+  if (!res) throw new HttpError(502, 'router_unavailable', 'The swap router did not answer. Try again.');
   const body = (await res.json().catch(() => ({}))) as T & { error?: string };
   if (!res.ok) {
     const msg = String(body.error ?? res.status);

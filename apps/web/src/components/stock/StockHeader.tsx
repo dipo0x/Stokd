@@ -8,6 +8,7 @@ import { bigUsd, marketTime, price, ratio, rich, short, signedPct, signedUsd, ti
 import { SIcon } from './icons';
 import type { Hover } from './PriceChart';
 import { Sparkline } from './Sparkline';
+import { logoSrc } from '@/lib/logo';
 
 type Props = {
   detail: StockDetail;
@@ -63,7 +64,7 @@ export function StockHeader({ detail, market, live, spark, hover, watching, hold
     <section className="tm-card tm-head">
       <div className="tm-head-top">
         <div className="tm-id">
-          <div className="tm-logo">{stock.icon ? <img src={stock.icon} alt="" /> : ticker.slice(0, 3)}</div>
+          <div className="tm-logo">{stock.icon ? <img src={logoSrc(stock.icon)} alt="" /> : ticker.slice(0, 3)}</div>
           <div className="tm-id-text">
             <div className="tm-id-line">
               <h1>{ticker}</h1>

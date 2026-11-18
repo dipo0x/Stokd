@@ -1,4 +1,3 @@
-import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -10,6 +9,7 @@ import { StockRow } from '@/features/home/StockCards';
 import { colors, fonts, tracking } from '@/theme';
 
 import { FILTER_LABELS, FILTERS, useStocks } from './useStocks';
+import { GlassChip } from '@/components/Glass';
 
 /**
  * The Stocks tab: every listed tokenized stock, with filters and a watchlist. A virtualized list,
@@ -37,18 +37,7 @@ export function StocksScreen() {
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
         {FILTERS.map((name) => (
-          <Text
-            key={name}
-            accessibilityRole="button"
-            accessibilityState={{ selected: filter === name }}
-            onPress={() => {
-              Haptics.selectionAsync();
-              setFilter(name);
-            }}
-            style={[styles.chip, filter === name ? styles.chipOn : styles.chipOff]}
-          >
-            {t(FILTER_LABELS[name])}
-          </Text>
+          <GlassChip key={name} label={t(FILTER_LABELS[name])} selected={filter === name} onPress={() => setFilter(name)} />
         ))}
       </ScrollView>
     </>
@@ -111,9 +100,6 @@ const styles = StyleSheet.create({
   title: { fontFamily: fonts.extrabold, fontSize: 32, letterSpacing: tracking(-4, 32), color: colors.fg },
   sub: { marginTop: 2, fontFamily: fonts.medium, fontSize: 14, color: colors.mute },
   chips: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 6, gap: 8 },
-  chip: { overflow: 'hidden', height: 40, lineHeight: 40, paddingHorizontal: 18, borderRadius: 20, fontFamily: fonts.bold, fontSize: 14 },
-  chipOn: { backgroundColor: colors.pill, color: colors.ink },
-  chipOff: { backgroundColor: 'rgba(255,255,255,0.08)', color: colors.fg },
   item: { marginHorizontal: 20 },
   empty: { paddingVertical: 28, textAlign: 'center', fontFamily: fonts.medium, fontSize: 14, color: colors.mute },
 });

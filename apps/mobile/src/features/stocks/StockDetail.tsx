@@ -45,6 +45,7 @@ import { LiveTrades } from './detail/LiveTrades';
 import { useLive } from './detail/useLive';
 import { QuarterBars } from './detail/QuarterBars';
 import { TradeBar, TRADE_BAR_HEIGHT } from './trade/TradeBar';
+import { GlassChip, GlassGroup } from '@/components/Glass';
 
 type Range = ChartRange | 'LIVE';
 const RANGES: { id: Range; label: Key; caption: Key }[] = [
@@ -97,22 +98,11 @@ function summarizeLive(points: { t: number; v: number }[]) {
 
 function Chips<T extends string>({ items, value, onChange }: { items: { id: T; label: string }[]; value: T; onChange: (v: T) => void }) {
   return (
-    <View style={styles.chips}>
+    <GlassGroup style={styles.chips}>
       {items.map((it) => (
-        <Text
-          key={it.id}
-          accessibilityRole="button"
-          accessibilityState={{ selected: value === it.id }}
-          onPress={() => {
-            Haptics.selectionAsync();
-            onChange(it.id);
-          }}
-          style={[styles.chip, value === it.id ? styles.chipOn : styles.chipOff]}
-        >
-          {it.label}
-        </Text>
+        <GlassChip key={it.id} height={34} label={it.label} selected={value === it.id} onPress={() => onChange(it.id)} />
       ))}
-    </View>
+    </GlassGroup>
   );
 }
 
@@ -673,9 +663,6 @@ const styles = StyleSheet.create({
   fine: { marginTop: 12, fontFamily: fonts.medium, fontSize: 12, lineHeight: 12 * 1.5, color: colors.dim },
 
   chips: { flexDirection: 'row', gap: 8, marginTop: 12 },
-  chip: { overflow: 'hidden', height: 34, lineHeight: 34, paddingHorizontal: 16, borderRadius: 17, fontFamily: fonts.bold, fontSize: 14 },
-  chipOn: { backgroundColor: 'rgba(255,255,255,0.1)', color: '#FFFFFF' },
-  chipOff: { backgroundColor: 'transparent', color: colors.mute },
 
   statGrid: { marginTop: 12, flexDirection: 'row', flexWrap: 'wrap', rowGap: 10, columnGap: 10 },
   stat: {

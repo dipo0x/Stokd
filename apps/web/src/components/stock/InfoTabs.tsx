@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import type { Holder, OpenSquad, StockDetail, StockTrade } from '@/lib/api';
 import { usdc } from '@/lib/format';
+import { safeHref } from '@/lib/safeUrl';
 import { useT } from '@/lib/i18n';
 import { About } from './About';
 import { Financials } from './Financials';
@@ -132,8 +133,8 @@ function News({ items }: { items: StockDetail['news'] }) {
   if (!items || items.length === 0) return <div className="tm-empty sm">{t('stock.tabs.noNews')}</div>;
   return (
     <div>
-      {items.map((n) => (
-        <a key={n.url} className="tm-news" href={n.url} target="_blank" rel="noreferrer">
+      {items.filter((n) => safeHref(n.url)).map((n) => (
+        <a key={n.url} className="tm-news" href={safeHref(n.url)} target="_blank" rel="noreferrer">
           <div className="tm-news-meta">{n.source ?? t('stock.tabs.news')} · {agoShort(n.publishedAt, t)}</div>
           <div className="tm-news-t">{n.title}</div>
           <SIcon name="external" size={13} />

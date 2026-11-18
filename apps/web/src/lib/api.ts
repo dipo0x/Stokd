@@ -9,13 +9,36 @@ export class ApiError extends Error {
 }
 
 const TOKEN_KEY = 'stokd:token';
+/** Fired on window when the API rejects the saved session, so the auth state can sign out everywhere. */
+export const SESSION_ENDED = 'stokd:session-ended';
 let token: string | null = null;
 
-export function getToken() {
-  if (token) return token;
+/** Seconds-since-epoch expiry from the session JWT's payload; null when it can't be read. */
+function expiryOf(jwt: string): number | null {
   try {
-    token = localStorage.getItem(TOKEN_KEY);
-  } catch {}
+    const part = jwt.split('.')[1];
+    if (!part) return null;
+    const json = JSON.parse(atob(part.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(part.length / 4) * 4, '=')));
+    return typeof json.exp === 'number' ? json.exp : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The session token. It lives in localStorage (the API takes a Bearer header, not a cookie), so an expired or
+ * unreadable one is dropped here rather than sent: the server would reject it anyway.
+ */
+export function getToken() {
+  if (!token) {
+    try {
+      token = localStorage.getItem(TOKEN_KEY);
+    } catch {}
+  }
+  if (token) {
+    const exp = expiryOf(token);
+    if (exp == null || exp * 1000 <= Date.now()) setToken(null);
+  }
   return token;
 }
 export function setToken(t: string | null) {
@@ -39,6 +62,11 @@ export async function request<T>(path: string, init: { method?: string; body?: u
   });
   if (res.status === 204) return undefined as T;
   const json = await res.json().catch(() => null);
+  if (res.status === 401 && t) {
+    // The saved session is no longer accepted (expired, revoked, secret rotated): forget it.
+    setToken(null);
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event(SESSION_ENDED));
+  }
   if (!res.ok) throw new ApiError(res.status, json?.error ?? 'error', json?.message ?? `Request failed (${res.status})`);
   return json as T;
 }
@@ -159,6 +187,8 @@ type Api = {
   nonceMessage: (address: string) => Promise<{ message: string }>;
   verify: (message: string, signature: string) => Promise<Session & { token: string }>;
   refresh: () => Promise<{ token: string; address: string }>;
+  /** Ends every session of this wallet, on every device. */
+  logout: () => Promise<void>;
   me: () => Promise<User>;
   balance: () => Promise<string>;
   stocks: () => Promise<Stock[]>;
@@ -204,6 +234,7 @@ export const api: Api = {
   verify: (message: string, signature: string) =>
     request<Session & { token: string }>('/v1/auth/verify', { method: 'POST', body: { message, signature } }),
   refresh: () => request<{ token: string; address: string }>('/v1/auth/refresh', { method: 'POST' }),
+  logout: () => request<void>('/v1/auth/logout', { method: 'POST' }),
   me: () => request<{ user: User }>('/v1/me').then((r) => r.user),
   balance: () => request<{ usdc: string }>('/v1/me/balance').then((r) => r.usdc),
   stocks: () => request<{ stocks: Stock[] }>('/v1/stocks').then((r) => r.stocks),

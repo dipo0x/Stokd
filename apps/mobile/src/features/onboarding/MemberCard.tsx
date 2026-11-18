@@ -117,24 +117,26 @@ export function MemberCard({ active, handle }: { active: boolean; handle: string
   // Leaving the screen puts the member card back in front.
   useEffect(() => {
     if (active) return;
-    flip.front.value = 0;
-    flip.progress.value = 0;
+    flip.front.set(0);
+    flip.progress.set(0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
 
   const settle = (commit: boolean) => {
     const { front, progress } = flip;
-    const remaining = commit ? 1 - progress.value : progress.value;
-    progress.value = withTiming(
-      commit ? 1 : 0,
-      { duration: Math.max(180, FLIP_MS * remaining), easing: ease.inOut },
-      (finished) => {
-        'worklet';
-        if (finished && commit) {
-          front.value = 1 - front.value;
-          progress.value = 0;
-        }
-      },
+    const remaining = commit ? 1 - progress.get() : progress.get();
+    progress.set(
+      withTiming(
+        commit ? 1 : 0,
+        { duration: Math.max(180, FLIP_MS * remaining), easing: ease.inOut },
+        (finished) => {
+          'worklet';
+          if (finished && commit) {
+            front.set(1 - front.get());
+            progress.set(0);
+          }
+        },
+      ),
     );
     if (commit) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   };
@@ -148,18 +150,18 @@ export function MemberCard({ active, handle }: { active: boolean; handle: string
         onPanResponderTerminationRequest: () => false,
         onPanResponderMove: (_e, g) => {
           if (Math.abs(g.dx) < 6) return;
-          flip.dir.value = g.dx >= 0 ? 1 : -1;
-          flip.progress.value = Math.min(1, Math.abs(g.dx) / DRAG_DISTANCE);
+          flip.dir.set(g.dx >= 0 ? 1 : -1);
+          flip.progress.set(Math.min(1, Math.abs(g.dx) / DRAG_DISTANCE));
         },
         onPanResponderRelease: (_e, g) => {
           const tap = Math.abs(g.dx) < 6 && Math.abs(g.dy) < 6;
           if (tap) {
-            flip.dir.value = 1;
+            flip.dir.set(1);
             settle(true);
             return;
           }
-          const fling = Math.abs(g.vx) > 0.5 && Math.sign(g.vx) === flip.dir.value;
-          settle(fling || flip.progress.value > COMMIT_AT);
+          const fling = Math.abs(g.vx) > 0.5 && Math.sign(g.vx) === flip.dir.get();
+          settle(fling || flip.progress.get() > COMMIT_AT);
         },
         onPanResponderTerminate: () => settle(false),
       }),

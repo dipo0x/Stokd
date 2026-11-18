@@ -19,8 +19,9 @@ import { env } from '../env.js';
 import { addressParam, HttpError, parse } from '../http.js';
 import { count, leave, ping } from '../market/presence.js';
 import { MARKET_CHAIN_ID } from '../market/sync.js';
+import { buildStockList, STOCKS_KEY, STOCKS_TTL } from './squads.js';
 
-const { users, stocks, priceAlerts, boostPools } = schema;
+const { users, stocks, priceAlerts, boostPools, seats, squads } = schema;
 
 async function stockRow(address: string) {
   const row = await db.query.stocks.findFirst({
@@ -40,13 +41,16 @@ const MAX_OPEN_ALERTS = 30;
 
 export async function stockExtraRoutes(app: FastifyInstance) {
   // ------------------------------------------------------------ watching now
-  app.post('/v1/stocks/:address/presence', async (req) => {
+  app.post('/v1/stocks/:address/presence', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req) => {
     const { address } = parse(z.object({ address: addressParam }), req.params);
     const { viewer, leaving } = parse(
       z.object({ viewer: z.string().min(8).max(64), leaving: z.boolean().optional() }),
       req.body,
     );
     const key = address.toLowerCase();
+    // Only listed stocks: the counts live in memory, and made-up addresses would otherwise pile up there.
+    const { stocks: listed } = await shared(STOCKS_KEY, STOCKS_TTL, buildStockList);
+    if (!listed.some((s) => s.address.toLowerCase() === key)) throw new HttpError(404, 'not_found', 'No such stock');
     if (leaving) {
       leave(key, viewer);
       return { watching: count(key) };
@@ -59,10 +63,21 @@ export async function stockExtraRoutes(app: FastifyInstance) {
     const { address } = parse(z.object({ address: addressParam }), req.params);
     return shared(`stock:holders:${address.toLowerCase()}`, 60, async () => {
       const row = await stockRow(address);
+      // Candidates are Stokd members who took a seat in a squad for this stock (not 500 arbitrary users);
+      // the on-chain balance below still decides who actually holds it now.
       const members = await db
-        .select({ address: users.address, handle: users.handle, avatar: users.avatar })
-        .from(users)
-        .where(isNotNull(users.handle))
+        .selectDistinct({ address: users.address, handle: users.handle, avatar: users.avatar })
+        .from(seats)
+        .innerJoin(squads, and(eq(squads.chainId, seats.chainId), eq(squads.squadId, seats.squadId)))
+        .innerJoin(users, eq(users.address, seats.member))
+        .where(
+          and(
+            eq(seats.chainId, env.SQUAD_CHAIN_ID),
+            eq(squads.stock, row.address),
+            eq(seats.refunded, false),
+            isNotNull(users.handle),
+          ),
+        )
         .limit(500);
       if (members.length === 0) return { holders: [], count: 0 };
 
@@ -159,16 +174,20 @@ export async function stockExtraRoutes(app: FastifyInstance) {
     const row = await stockRow(body.stock);
     if (!row.priceFeed) throw new HttpError(400, 'no_feed', 'This stock has no live price to alert on yet');
 
-    const open = await db.query.priceAlerts.findMany({
-      columns: { id: true },
-      where: and(eq(priceAlerts.userId, userId), eq(priceAlerts.stock, row.address)),
+    // Count and insert under one per-(person, stock) lock, so parallel requests can't all pass the cap.
+    const created = await db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`alerts:${userId}:${row.address}`}, 0))`);
+      const [open] = await tx
+        .select({ n: sql<number>`count(*)::int` })
+        .from(priceAlerts)
+        .where(and(eq(priceAlerts.userId, userId), eq(priceAlerts.stock, row.address)));
+      if ((open?.n ?? 0) >= MAX_OPEN_ALERTS) throw new HttpError(400, 'too_many', 'Delete an alert before adding another');
+      const [inserted] = await tx
+        .insert(priceAlerts)
+        .values({ userId, stock: row.address, direction: body.direction, target: body.target })
+        .returning();
+      return inserted;
     });
-    if (open.length >= MAX_OPEN_ALERTS) throw new HttpError(400, 'too_many', 'Delete an alert before adding another');
-
-    const [created] = await db
-      .insert(priceAlerts)
-      .values({ userId, stock: row.address, direction: body.direction, target: body.target })
-      .returning();
     return reply.code(201).send({
       id: created!.id,
       stock: created!.stock,

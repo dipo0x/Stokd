@@ -64,28 +64,26 @@ type HandleStatus = 'empty' | 'short' | 'checking' | 'available' | 'taken' | 'un
 
 /** Debounced availability check against GET /v1/handles/:handle. */
 function useHandleStatus(handle: string, ownHandle: string | null | undefined): HandleStatus {
-  const [status, setStatus] = useState<HandleStatus>('empty');
+  // The server's answer, kept with the handle it was for so a stale one never shows.
+  const [answer, setAnswer] = useState<{ handle: string; status: HandleStatus } | null>(null);
+  const local: HandleStatus | null = !handle ? 'empty' : !HANDLE.test(handle) ? 'short' : handle === ownHandle ? 'available' : null;
 
   useEffect(() => {
-    if (!handle) return setStatus('empty');
-    if (!HANDLE.test(handle)) return setStatus('short');
-    if (handle === ownHandle) return setStatus('available');
-
-    setStatus('checking');
+    if (local) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
       checkHandle(handle, controller.signal)
-        .then((res) => setStatus(res.available ? 'available' : 'taken'))
+        .then((res) => setAnswer({ handle, status: res.available ? 'available' : 'taken' }))
         // Offline: let them try; saving reports the real answer.
-        .catch((err) => err instanceof ApiError && err.code !== 'aborted' && setStatus('unknown'));
+        .catch((err) => err instanceof ApiError && err.code !== 'aborted' && setAnswer({ handle, status: 'unknown' }));
     }, 350);
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [handle, ownHandle]);
+  }, [handle, local]);
 
-  return status;
+  return local ?? (answer?.handle === handle ? answer.status : 'checking');
 }
 
 function HandleStatusView({ status }: { status: HandleStatus }) {
@@ -124,12 +122,14 @@ export function Profile({ active, session, emailProof, onDone }: Props) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!saved) return;
+  // A saved profile fills the form in (while rendering, whenever a different one arrives).
+  const [filledFrom, setFilledFrom] = useState<typeof saved>(undefined);
+  if (saved && saved !== filledFrom) {
+    setFilledFrom(saved);
     if (isAvatarId(saved.avatar)) setAvatar(saved.avatar);
     if (saved.handle) setHandle(saved.handle);
     if (saved.country) setCountry(countryByCode(saved.country));
-  }, [saved]);
+  }
 
   // Prefer where they really are over the phone's region setting, unless they
   // already chose one or have a saved profile.
