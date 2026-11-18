@@ -6,8 +6,16 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 import { Ambient, topGlows } from '@/components/Ambient';
 import { sendEmailCode, signOut as endSession, restoreSession, verifyEmailCode, type Session } from '@/lib/api';
 import { preloadHome } from '@/lib/preload';
+import {
+  createPasskey,
+  isNoPasskey,
+  isPasskeyCancel,
+  isPasskeyMisconfigured,
+  passkeysSupported,
+  signInWithPasskeyCredential,
+} from '@/lib/passkey';
 import { passkeyEnabled, setPasskeyEnabled, unlockWithBiometrics } from '@/lib/unlock';
-import { createAccount, discardWallet, hasWallet, restoreAccount, signInWithPasskey, signOut } from '@/lib/wallet';
+import { createAccount, discardWallet, hasWallet, restoreAccount, signInWithPasskey, signOut, walletAddress } from '@/lib/wallet';
 import { ease } from '@/motion';
 import { colors } from '@/theme';
 
@@ -104,13 +112,34 @@ export function OnboardingFlow() {
   const [pending, setPending] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
-  // Continue with passkey: Face ID opens the wallet on this phone, then straight in. Signing up with email
-  // is what links the email to it the first time.
+  // Continue with passkey: the system passkey sheet (Face ID, iCloud Keychain) signs in. When this phone
+  // has no Stokd passkey, or the build can't do passkeys, Face ID opens the wallet on this phone instead.
   const authenticate = async () => {
     if (pending) return;
     setPending(true);
     setAuthError(null);
     try {
+      if (passkeysSupported()) {
+        try {
+          const next = await signInWithPasskeyCredential();
+          setSession(next);
+          // The passkey opened the account. Sending money still needs its wallet on this phone.
+          const local = (await hasWallet()) ? (await walletAddress()).toLowerCase() : null;
+          if (local !== next.address.toLowerCase()) {
+            setMode('restore');
+            setStep(3);
+            return;
+          }
+          if (next.user?.handle) finish();
+          else startCreate();
+          return;
+        } catch (e) {
+          if (isPasskeyCancel(e)) return;
+          if (isPasskeyMisconfigured(e)) console.warn('[passkey] associated domain or AASA is wrong:', e);
+          // No passkey yet (an older account, or one made before passkeys): the wallet path below.
+          else if (!isNoPasskey(e)) throw e;
+        }
+      }
       if (!(await hasWallet())) {
         // Nothing on this phone: it may be a new phone, so confirm the email and use the recovery phrase.
         startRestore();
@@ -120,8 +149,10 @@ export function OnboardingFlow() {
       const next = await signInWithPasskey();
       if (!next) return;
       setSession(next);
-      if (next.user?.handle) finish();
-      else startCreate();
+      if (!next.user?.handle) return startCreate();
+      // Signed in the old way: offer a real passkey so next time is one Face ID tap on any of their devices.
+      if (passkeysSupported()) offerPasskey();
+      else finish();
     } catch (e) {
       setAuthError(e instanceof Error ? e.message : 'Couldn’t sign in. Try again.');
     } finally {
@@ -144,8 +175,19 @@ export function OnboardingFlow() {
         text: 'Turn on',
         isPreferred: true,
         onPress: async () => {
-          // Confirm it works now, so the first return isn't the first time Face ID is asked.
-          if (await unlockWithBiometrics()) await setPasskeyEnabled(true);
+          // A real passkey when the build has it: Face ID saves it to iCloud Keychain. Otherwise confirm
+          // Face ID works now, so the first return isn't the first time it is asked.
+          if (passkeysSupported()) {
+            try {
+              await createPasskey();
+              await setPasskeyEnabled(true);
+            } catch (e) {
+              if (!isPasskeyCancel(e)) {
+                console.warn('[passkey] could not make a passkey:', e);
+                Alert.alert('Passkey not saved', e instanceof Error ? e.message : 'Try again from Welcome next time.');
+              }
+            }
+          } else if (await unlockWithBiometrics()) await setPasskeyEnabled(true);
           finish();
         },
       },

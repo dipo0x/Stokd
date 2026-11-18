@@ -11,6 +11,7 @@ import { activityRoutes } from './routes/activity.js';
 import { allowanceRoutes } from './routes/allowances.js';
 import { askRoutes } from './routes/ask.js';
 import { authRoutes } from './routes/auth.js';
+import { passkeyRoutes } from './routes/passkey.js';
 import { emailAuthRoutes } from './routes/emailAuth.js';
 import { marketRoutes } from './routes/market.js';
 import { mcpRoutes } from './routes/mcp.js';
@@ -71,6 +72,7 @@ export async function buildServer() {
   });
 
   await app.register(authRoutes);
+  await app.register(passkeyRoutes);
   await app.register(emailAuthRoutes);
   await app.register(userRoutes);
   await app.register(squadRoutes);

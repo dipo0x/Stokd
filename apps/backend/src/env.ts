@@ -32,6 +32,20 @@ const schema = z.object({
   /** Other domains a wallet may put in the sign-in message it writes itself (comma separated). */
   SIWE_EXTRA_DOMAINS: z.string().default('keys.coinbase.com'),
 
+  /**
+   * Passkey relying party: the domain the app's passkeys belong to. It must serve
+   * /.well-known/apple-app-site-association (webcredentials) and match ios.associatedDomains in the app.
+   */
+  PASSKEY_RP_ID: z.string().trim().default('www.stokdapp.xyz'),
+  /**
+   * Origins a passkey response may come from (comma separated). iOS reports https://<rp id>; Android
+   * reports android:apk-key-hash:<hash of the signing cert>, so add that when Android passkeys go live.
+   */
+  PASSKEY_ORIGINS: z
+    .string()
+    .default('https://www.stokdapp.xyz')
+    .transform((v) => v.split(',').map((s) => s.trim()).filter(Boolean)),
+
   /** Stokd runs on Base mainnet only. Any other value (an old deploy setting, say) is read as 8453. */
   CHAIN_ID: z.coerce.number().int().default(8453).transform((): 8453 => 8453),
   /** Chain the Squad and Boost contracts live on: 8453 (Base mainnet) or 84532 (Base Sepolia, for testing squads). */

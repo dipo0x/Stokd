@@ -78,6 +78,37 @@ export const emailCodes = pgTable('email_codes', {
   expiresAt: timestamp({ withTimezone: true }).notNull(),
 });
 
+/**
+ * Passkeys (WebAuthn credentials) a person made in the app. The private key never leaves their
+ * iCloud Keychain / Google Password Manager; only the public key is kept to check sign-ins.
+ */
+export const passkeys = pgTable(
+  'passkeys',
+  {
+    /** Credential id, base64url. */
+    id: text().primaryKey(),
+    address: address().notNull(),
+    /** COSE public key, base64url. */
+    publicKey: text().notNull(),
+    counter: bigint({ mode: 'number' }).notNull().default(0),
+    /** Comma separated authenticator transports (internal, hybrid, ...). */
+    transports: text(),
+    /** True when the passkey syncs (iCloud Keychain and the like). */
+    backedUp: boolean().notNull().default(false),
+    createdAt: createdAt(),
+    lastUsedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [index('passkeys_address_idx').on(t.address)],
+);
+
+/** One-time WebAuthn challenges. `address` is set for registration, null for sign-in. Consumed on verify. */
+export const passkeyChallenges = pgTable('passkey_challenges', {
+  challenge: text().primaryKey(),
+  address: address(),
+  createdAt: createdAt(),
+  expiresAt: timestamp({ withTimezone: true }).notNull(),
+});
+
 export const pushPlatform = pgEnum('push_platform', ['ios', 'android', 'web']);
 
 export const pushTokens = pgTable(

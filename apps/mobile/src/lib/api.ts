@@ -230,6 +230,11 @@ export async function verifySignIn(message: string, signature: string): Promise<
     method: 'POST',
     body: { message, signature },
   });
+  return startSession(res);
+}
+
+/** Keeps a fresh session from the server: token, address and profile, in memory and the keychain. */
+async function startSession(res: Session & { token: string }): Promise<Session> {
   token = res.token;
   // Another wallet may have been signed in on this phone before; none of its data carries over.
   forgetAccount();
@@ -240,6 +245,30 @@ export async function verifySignIn(message: string, signature: string): Promise<
     rememberUser(res.user),
   ]);
   return { address: res.address, user: res.user };
+}
+
+/** Passkey sign-in: the server's request options for the OS passkey sheet. */
+export function passkeyLoginOptions() {
+  return request<{ challenge: string; rpId: string; timeout?: number; userVerification?: 'required' | 'preferred' | 'discouraged' }>(
+    '/v1/auth/passkey/login/options',
+    { method: 'POST', body: {} },
+  );
+}
+
+/** Checks what the passkey signed and starts the session, the same as a wallet sign-in. */
+export async function verifyPasskeyLogin(response: unknown): Promise<Session> {
+  const res = await request<Session & { token: string }>('/v1/auth/passkey/login/verify', { method: 'POST', body: { response } });
+  return startSession(res);
+}
+
+/** Options for making a passkey for the signed-in account. */
+export function passkeyRegisterOptions() {
+  return request<Record<string, unknown> & { challenge: string }>('/v1/auth/passkey/register/options', { method: 'POST', body: {} });
+}
+
+/** Saves the new passkey's public key on the server. */
+export function verifyPasskeyRegistration(response: unknown) {
+  return request<{ ok: true; id: string }>('/v1/auth/passkey/register/verify', { method: 'POST', body: { response } });
 }
 
 export type Restored =
