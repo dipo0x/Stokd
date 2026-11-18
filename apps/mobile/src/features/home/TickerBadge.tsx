@@ -33,14 +33,18 @@ export function paletteFor(ticker: string): Palette {
   const h = Math.round(((hash * 0.618033988749895) % 1) * 360) % 360;
   const mid = hsl(h, 70, 50);
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(mid.slice(i, i + 2), 16));
-  const p = { from: hsl(h, 78, 66), to: hsl(h, 72, 40), tint: `rgba(${r},${g},${b},0.32)` };
+  // The tint is pre-blended into the card colour and kept opaque: gradients interpolate without
+  // premultiplying alpha, so a translucent stop reads far more saturated across the run than at its end.
+  const card = [26, 25, 23] as const;
+  const mix = [r, g, b].map((c, i) => Math.round(card[i]! + (c - card[i]!) * 0.22).toString(16).padStart(2, '0')).join('');
+  const p = { from: hsl(h, 78, 66), to: hsl(h, 72, 40), tint: `#${mix}` };
   cache.set(ticker, p);
   return p;
 }
 
 /**
  * Round stock tile: the company icon from Coinbase's Tokenized Stocks API when there is one,
- * otherwise a gradient disc with the ticker's first letter. A broken image falls back too.
+ * otherwise a solid disc in the ticker's colour with the ticker's first letter. A broken image falls back too.
  */
 export function TickerBadge({ ticker, size, icon }: { ticker: string; size: number; icon?: string | null }) {
   const [failed, setFailed] = useState(false);
@@ -55,8 +59,9 @@ export function TickerBadge({ ticker, size, icon }: { ticker: string; size: numb
     );
   }
   return (
-    <View style={[styles.badge, round, { backgroundImage: `linear-gradient(180deg, ${p.from}, ${p.to})` }]}>
-      <Text style={[styles.letter, { fontSize: size * 0.42, color: p.ink ?? '#FFFFFF' }]}>{ticker.charAt(0)}</Text>
+    // No logo: the ticker's own colour, solid, so every stock reads as itself instead of one grey.
+    <View style={[styles.badge, round, { backgroundColor: p.to }]}>
+      <Text style={[styles.letter, { fontSize: size * 0.42, color: '#FFFFFF' }]}>{ticker.charAt(0)}</Text>
     </View>
   );
 }

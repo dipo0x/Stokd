@@ -94,7 +94,14 @@ export async function quoteSwap(opts: { side: Side; token: Address; tokenDecimal
   return { quote: summarize(opts.side, priceRoute, opts.slippageBps), priceRoute };
 }
 
-/** The wallet calls for a swap: approve the router for exactly the amount, then swap. */
+/**
+ * The wallet calls for a swap: approve the router for exactly the amount, then swap.
+ *
+ * `beneficiary` is for swaps a contract makes on someone's behalf (Squad.fill, Allowance.buy / approve):
+ * the contract is the one calling the router and the bought token must land on it, so it is the router's
+ * user and receiver instead of `taker`. The caller then hands the contract `swapData` and lets it do the
+ * approve itself; the `calls` are only for a wallet swapping directly.
+ */
 export async function buildSwap(opts: {
   side: Side;
   token: Address;
@@ -102,6 +109,7 @@ export async function buildSwap(opts: {
   amountIn: bigint;
   slippageBps: number;
   taker: Address;
+  beneficiary?: Address;
 }) {
   const { src, dest } = route(opts.side, opts.token, opts.tokenDecimals, opts.amountIn);
   const { quote, priceRoute } = await quoteSwap(opts);
@@ -113,7 +121,7 @@ export async function buildSwap(opts: {
       destToken: dest,
       srcAmount: priceRoute.srcAmount,
       priceRoute,
-      userAddress: opts.taker,
+      userAddress: opts.beneficiary ?? opts.taker,
       slippage: opts.slippageBps,
     }),
   });
@@ -123,5 +131,5 @@ export async function buildSwap(opts: {
     value: '0',
   };
   const swap: Call = { to: tx.to, data: tx.data, value: tx.value ?? '0' };
-  return { quote, calls: [approve, swap] };
+  return { quote, calls: [approve, swap], router: tx.to, swapData: tx.data };
 }

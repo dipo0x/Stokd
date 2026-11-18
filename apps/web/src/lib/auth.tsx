@@ -1,7 +1,8 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import { api, getToken, setToken, type User } from './api';
+import { api, ApiError, getToken, setToken, type User } from './api';
+import { walletProvider } from './wallet';
 
 type State = {
   status: 'loading' | 'out' | 'in';
@@ -16,11 +17,6 @@ type State = {
 const Ctx = createContext<State | null>(null);
 const ADDRESS_KEY = 'stokd:address';
 
-async function walletProvider() {
-  const { createBaseAccountSDK } = await import('@base-org/account');
-  const sdk = createBaseAccountSDK({ appName: 'Stokd', appChainIds: [8453] });
-  return sdk.getProvider();
-}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<State['status']>('loading');
@@ -38,9 +34,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setAddress(r.address);
         setUser(await api.me().catch(() => null));
         setStatus('in');
-      } catch {
-        setToken(null);
-        setStatus('out');
+      } catch (err) {
+        // Only a real rejection ends the session. A dropped connection, a rate limit or a server
+        // hiccup must not sign anyone out: keep the saved session and carry on.
+        if (err instanceof ApiError && err.status === 401) {
+          setToken(null);
+          setStatus('out');
+          return;
+        }
+        let saved: string | null = null;
+        try {
+          saved = localStorage.getItem(ADDRESS_KEY);
+        } catch {}
+        setAddress(saved);
+        setStatus('in');
       }
     })();
   }, []);

@@ -95,6 +95,43 @@
 .lp-faceid svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .lp-mark { display: block; width: 34px; height: 34px; border-radius: 11px; background: linear-gradient(135deg, #efe7cc, #b8ae7e); }
 
+/* Ask Stokd (chat + mix card) */
+.lp-chat { width: min(520px, 100%); display: flex; flex-direction: column; gap: 12px; }
+.lp-you { align-self: flex-end; max-width: 80%; padding: 10px 14px; border-radius: 18px; background: var(--p-line); font-weight: 600; font-size: 15px; }
+.lp-mix { background: var(--p-card); border: 1px solid var(--p-card-line); border-radius: 24px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+.lp-mix-head b { display: block; font-size: 19px; letter-spacing: -.03em; } .lp-mix-head small { display: block; margin-top: 3px; color: var(--p-mute); font-size: 12.5px; }
+.lp-mix-bar { display: flex; gap: 3px; height: 5px; margin: 2px 0 4px; } .lp-mix-bar i { display: block; border-radius: 2px; }
+.lp-mix-line { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--p-card-line); }
+.lp-mix-line .lp-logo { width: 36px; height: 36px; border-radius: 12px; }
+.lp-mix-col { flex: 1; min-width: 0; } .lp-mix-top { display: flex; align-items: center; gap: 7px; } .lp-mix-top b { font-size: 15px; } .lp-mix-top i { width: 6px; height: 6px; border-radius: 3px; } .lp-mix-top span { font-size: 12.5px; font-weight: 700; color: var(--p-mute); } .lp-mix-top em { margin-left: auto; font-weight: 800; font-variant-numeric: tabular-nums; }
+.lp-mix-col small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--p-mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lp-tweaks { display: flex; flex-wrap: wrap; gap: 6px; } .lp-tweaks span { font-size: 12.5px; font-weight: 700; padding: 7px 12px; border-radius: 99px; background: var(--p-line); color: var(--p-fg); }
+.lp-mix-cta { align-self: stretch; margin-top: 4px; }
+
+/* Buy panel (two cards, flip, details) */
+.lp-xchg { width: min(420px, 100%); display: flex; flex-direction: column; gap: 8px; position: relative; }
+.lp-xcard { background: var(--p-card); border: 1px solid var(--p-card-line); border-radius: 24px; padding: 16px 16px 18px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.lp-xtop { align-self: stretch; display: flex; justify-content: space-between; align-items: center; min-height: 34px; }
+.lp-xtoken { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px 0 5px; border-radius: 17px; background: var(--p-line); font-weight: 800; font-size: 14px; }
+.lp-xtoken i, .lp-xtoken .lp-logo { width: 24px; height: 24px; border-radius: 12px; font-size: 11px; display: grid; place-items: center; font-style: normal; }
+.lp-xtoken i.usdc { background: #d9d0ae; color: #15120a; font-weight: 800; }
+.lp-xchips { display: flex; gap: 6px; } .lp-xchips em { font-size: 12px; font-weight: 800; padding: 6px 11px; border-radius: 99px; background: var(--p-line); }
+.lp-xbig { font-size: 44px; font-weight: 800; letter-spacing: -.05em; line-height: 1; margin-top: 8px; font-variant-numeric: tabular-nums; }
+.lp-xcard small { color: var(--p-mute); font-size: 12.5px; }
+.lp-xflip { position: absolute; left: 50%; top: 143px; transform: translateX(-50%); width: 44px; height: 44px; border-radius: 22px; background: #d9d0ae; color: #15120a; display: grid; place-items: center; font-size: 18px; font-weight: 800; box-shadow: 0 8px 20px rgba(0,0,0,.35); z-index: 1; }
+.lp-xcta { align-self: stretch; margin-top: 6px; }
+.lp-xdetails { background: var(--p-card); border: 1px solid var(--p-card-line); border-radius: 18px; padding: 4px 16px; }
+.lp-xdetails div { display: flex; justify-content: space-between; align-items: center; height: 38px; font-size: 13.5px; border-top: 1px solid var(--p-card-line); } .lp-xdetails div:first-child { border-top: 0; }
+.lp-xdetails span { color: var(--p-mute); } .lp-xdetails b { font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* Sponsored squads rules card */
+.lp-rules { width: min(520px, 100%); background: var(--p-card); border: 1px solid var(--p-card-line); border-radius: 24px; padding: 26px; display: flex; flex-direction: column; gap: 10px; }
+.lp-rules-head { display: flex; justify-content: space-between; align-items: center; } .lp-rules-head em { font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; padding: 6px 10px; border-radius: 99px; background: var(--p-line); color: var(--p-mute); }
+.lp-rules .lp-kicker { color: var(--p-accent); } .lp-rules .lp-kicker i { background: var(--p-accent); }
+.lp-rules-title { font-size: 28px; font-weight: 800; letter-spacing: -.04em; margin: 4px 0 10px; }
+.lp-rule { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 12px 0; border-top: 1px solid var(--p-card-line); font-size: 15px; } .lp-rule span { color: var(--p-mute); } .lp-rule b { text-align: right; }
+.lp-rules .lp-note { margin-top: 10px; }
+
 /* Counters (cream panel) */
 .lp-counters { padding: clamp(40px, 5vw, 64px) var(--pad) clamp(32px, 4vw, 48px); }
 .lp-counters .lp-eyebrow { margin-bottom: 0; }

@@ -6,15 +6,25 @@ import Fastify from 'fastify';
 import { db } from './db/client.js';
 import { env } from './env.js';
 import { HttpError } from './http.js';
+import { accountRoutes } from './routes/account.js';
+import { activityRoutes } from './routes/activity.js';
+import { allowanceRoutes } from './routes/allowances.js';
+import { askRoutes } from './routes/ask.js';
 import { authRoutes } from './routes/auth.js';
+import { emailAuthRoutes } from './routes/emailAuth.js';
 import { marketRoutes } from './routes/market.js';
+import { mcpRoutes } from './routes/mcp.js';
+import { agentRoutes } from './routes/agents.js';
 import { nearbyRoutes } from './routes/nearby.js';
 import { stockExtraRoutes } from './routes/stockExtras.js';
 import { emailRoutes } from './routes/email.js';
 import { paymasterRoutes } from './routes/paymaster.js';
 import { squadRoutes } from './routes/squads.js';
+import { squadChatRoutes } from './routes/squadChat.js';
+import { healthRoutes } from './routes/health.js';
 import { historyRoutes } from './routes/history.js';
 import { onrampRoutes } from './routes/onramp.js';
+import { statementRoutes } from './routes/statement.js';
 import { tradeRoutes } from './routes/trade.js';
 import { userRoutes } from './routes/users.js';
 
@@ -61,16 +71,26 @@ export async function buildServer() {
   });
 
   await app.register(authRoutes);
+  await app.register(emailAuthRoutes);
   await app.register(userRoutes);
   await app.register(squadRoutes);
+  await app.register(squadChatRoutes);
+  await app.register(allowanceRoutes);
   await app.register(marketRoutes);
   await app.register(stockExtraRoutes);
   await app.register(nearbyRoutes);
   await app.register(tradeRoutes);
+  await app.register(askRoutes);
   await app.register(onrampRoutes);
   await app.register(historyRoutes);
+  await app.register(activityRoutes);
+  await app.register(statementRoutes);
+  await app.register(accountRoutes);
   await app.register(paymasterRoutes);
   await app.register(emailRoutes);
+  await app.register(healthRoutes);
+  await app.register(agentRoutes);
+  await app.register(mcpRoutes);
 
   return app;
 }

@@ -36,8 +36,8 @@ export function Hero({ stocks, squads, testnet }: { stocks: LStock[]; squads: LS
           <div className="lp-eyebrow"><span>{testnet ? 'Tokenized stocks on Base · squads on the test network' : 'Tokenized stocks on Base'}</span></div>
           <h1><span>Own stocks.</span><span>With your people.</span></h1>
           <p className="lp-lead">
-            Start a squad, send one link, and split one stock purchase. Everyone’s shares land in their own wallet, and
-            the proof is on Base.
+            Ask for a mix and approve it from your wallet. Start a squad, send one link, and split one purchase. Everyone’s
+            shares land in their own wallet, and the proof is on Base.
           </p>
           <div className="lp-cta">
             <Link href="/dashboard" className="lp-btn solid">Open web app</Link>

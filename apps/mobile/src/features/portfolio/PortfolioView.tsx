@@ -10,15 +10,17 @@ import { Icon } from '@/components/Icon';
 import { BoostVault } from '@/features/boost/BoostVault';
 import { Person } from '@/features/avatars/Person';
 import { formatShares, memberSince } from '@/features/home/numbers';
-import { Change } from '@/features/home/Change';
 import { Sparkline } from '@/features/home/Sparkline';
-import { PortfolioHistory } from '@/features/portfolio/PortfolioHistory';
+import { HistoryChart, HistoryControls, type ChartMode } from '@/features/portfolio/PortfolioHistory';
+import { OptionSheet } from '@/components/OptionSheet';
+import { BaseLogo } from '@/features/activity/BaseLogo';
+import { setViewNetwork, useCash } from '@/lib/network';
+import type { HistoryRange } from '@/lib/api';
 import { TickerBadge } from '@/features/home/TickerBadge';
 import { useStocks } from '@/features/stocks/useStocks';
 import { useQuery } from '@/lib/cache';
 import { localMoney, localMoneyUnits, useCurrency } from '@/lib/currency';
 import { queries } from '@/lib/queries';
-import { countryByCode, flagOf } from '@/lib/countries';
 import { colors, fonts, tracking, vivid } from '@/theme';
 
 type Props = {
@@ -39,14 +41,24 @@ export function PortfolioView({ handle, own }: Props) {
   const perf = data?.performance ?? null;
   useCurrency();
   const money = localMoney;
-  const headline = perf ? Number(perf.value) / 1e6 : data ? Number(data.invested) / 1e6 : 0;
+  const avatar = data?.user.avatar;
+  // Your own page counts the cash in your wallet too, on whichever network Settings shows.
+  const { network, cash } = useCash();
+  const cashUsd = own && cash != null ? Number(cash) / 1e6 : 0;
+  const held = perf ? Number(perf.value) / 1e6 : data ? Number(data.invested) / 1e6 : 0;
+  const headline = held + cashUsd;
   const [whole, cents] = money(headline).split('.');
-  const pnl = perf ? Number(perf.pnl) / 1e6 : 0;
   const totalInvested = data ? Number(data.invested) : 0;
 
-  const avatar = data?.user.avatar;
-  const balance = useQuery(own ? queries.balance() : null);
-  const cash = balance.data != null ? BigInt(balance.data) : null;
+  const [mode, setMode] = useState<ChartMode>('pnl');
+  const [range, setRange] = useState<HistoryRange>('all');
+  const [pickNetwork, setPickNetwork] = useState(false);
+  const points = useQuery(data?.user.handle ? queries.portfolioHistory(data.user.handle, range) : null).data ?? null;
+  const series = useMemo(() => (points ?? []).map((p) => (mode === 'value' ? p.value : p.value - p.invested)), [points, mode]);
+  // The move over the chosen range; all time falls back to the server's P&L before any history exists.
+  const rangeLabel = range === 'all' ? 'all time' : range;
+  const change =
+    series.length > 1 ? series[series.length - 1]! - series[0]! : range === 'all' && perf ? Number(perf.pnl) / 1e6 : null;
   const { stocks } = useStocks();
   const iconOf = useStockIcons();
   const sparkOf = useMemo(() => new Map((stocks ?? []).map((st) => [st.address.toLowerCase(), st.price?.spark ?? null])), [stocks]);
@@ -54,7 +66,7 @@ export function PortfolioView({ handle, own }: Props) {
   const totalSquads = holdings.reduce((n, h) => n + h.squads, 0);
   const bottom = own ? 32 : insets.bottom + 40;
 
-  const up = pnl >= 0;
+  const up = (change ?? 0) >= 0;
 
   return (
     <View style={styles.root}>
@@ -79,6 +91,13 @@ export function PortfolioView({ handle, own }: Props) {
           ) : (
             <GlassIconButton icon="chevronLeft" accessibilityLabel="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/home'))} />
           )}
+          {own && (
+            <Pressable accessibilityRole="button" accessibilityLabel="Network" onPress={() => setPickNetwork(true)} style={styles.netPill}>
+              <BaseLogo size={24} />
+              <Text style={styles.netText}>{network === 'testnet' ? 'Testnet' : 'Base'}</Text>
+              <Icon name="chevronDown" size={13} color={colors.mute} strokeWidth={2.2} />
+            </Pressable>
+          )}
           <View style={{ flexDirection: 'row', gap: 10 }}>
             {own && <GlassIconButton icon="clock" accessibilityLabel="Activity" onPress={() => router.push('/activity')} />}
             <GlassIconButton icon="share" accessibilityLabel="Share portfolio" onPress={() => router.push({ pathname: '/share/[handle]', params: { handle } })} />
@@ -86,7 +105,7 @@ export function PortfolioView({ handle, own }: Props) {
         </View>
 
         <View style={styles.profile}>
-          <Person avatar={avatar} size={72} />
+          <Person avatar={avatar} size={68} />
           <View style={styles.profileText}>
             <Text style={styles.handle} numberOfLines={1}>@{handle}</Text>
             <Pressable
@@ -102,40 +121,38 @@ export function PortfolioView({ handle, own }: Props) {
               style={styles.addr}
             >
               <Text style={styles.addrText}>{data ? `${data.user.address.slice(0, 6)}…${data.user.address.slice(-4)}` : '…'}</Text>
-              <Icon name={copied ? 'check' : 'copy'} size={13} color={copied ? vivid.mint : colors.mute} />
+              <Icon name={copied ? 'check' : 'copy'} size={14} color={copied ? vivid.mint : colors.mute} />
             </Pressable>
+            <Text style={styles.facts} numberOfLines={1}>
+              <Text style={styles.factNum}>{totalSquads}</Text> {totalSquads === 1 ? 'squad' : 'squads'}
+              {'   '}
+              <Text style={styles.factNum}>{holdings.length}</Text> {holdings.length === 1 ? 'stock' : 'stocks'}
+              {data ? `   Since ${memberSince(data.user.joinedAt)}` : ''}
+            </Text>
           </View>
         </View>
-        <Text style={styles.meta}>
-          {[data?.user.country ? `${flagOf(data.user.country)} ${countryByCode(data.user.country)?.name ?? ''}`.trim() : null, data ? `Since ${memberSince(data.user.joinedAt)}` : null].filter(Boolean).join('  ·  ')}
-        </Text>
-        <Text style={styles.facts}>
-          <Text style={styles.factNum}>{holdings.length}</Text> {holdings.length === 1 ? 'stock' : 'stocks'}
-          {'   '}
-          <Text style={styles.factNum}>{totalSquads}</Text> {totalSquads === 1 ? 'squad' : 'squads'}
-          {'   '}
-          <Text style={styles.factNum}>{data?.openSeats ?? 0}</Text> filling
-        </Text>
+        <View style={[styles.rule, { marginHorizontal: 20, marginTop: 22 }]} />
 
         <View style={styles.hero}>
           <Text style={styles.heroValue}>
             {whole}
             <Text style={styles.heroCents}>.{cents}</Text>
           </Text>
-          {perf ? (
-            <View style={styles.pnlRow}>
+          <View style={styles.pnlRow}>
+            {change !== null && (
               <Text style={[styles.pnlText, { color: up ? colors.up : colors.down }]}>
-                {up ? '+' : '−'}{money(Math.abs(pnl))}
+                {up ? '+' : '−'}
+                {money(Math.abs(change))}
               </Text>
-              {perf.pnlPct != null && <Change pct={perf.pnlPct} size={14} />}
-              <Text style={styles.pnlNote}>all time</Text>
-            </View>
-          ) : (
-            <Text style={styles.pnlNote}>Invested across {holdings.length} {holdings.length === 1 ? 'stock' : 'stocks'}</Text>
-          )}
+            )}
+            <Text style={styles.pnlNote}>{mode === 'pnl' ? 'P&L' : 'Balance'} · {rangeLabel}</Text>
+          </View>
         </View>
 
-        {data?.user.handle && <PortfolioHistory handle={data.user.handle} />}
+        <View style={{ marginTop: 18 }}>
+          <HistoryChart series={series} />
+        </View>
+        <HistoryControls mode={mode} onMode={setMode} range={range} onRange={setRange} />
 
         {holdings.length > 1 && totalInvested > 0 && (
           <View style={styles.allocBar}>
@@ -146,33 +163,28 @@ export function PortfolioView({ handle, own }: Props) {
         )}
 
         {own && (
-          <>
-            <View style={styles.rule} />
-            <Pressable accessibilityRole="button" onPress={() => router.push('/add-money')} style={styles.balanceRow}>
-              <Icon name="wallet" size={18} color={colors.goldSoft} strokeWidth={1.9} />
-              <Text style={styles.balanceLabel}>Cash</Text>
-              <Text style={styles.balanceValue}>{cash != null ? localMoneyUnits(cash) : '…'}</Text>
-              <Text style={styles.addFunds}>Add funds</Text>
-              <Icon name="chevronRight" size={16} color={colors.goldSoft} />
-            </Pressable>
-            <View style={styles.rule} />
-            <View style={styles.actions}>
-              <Pressable accessibilityRole="button" onPress={() => router.push('/add-money')} style={({ pressed }) => [styles.deposit, pressed && { opacity: 0.85 }]}>
-                <Icon name="plus" size={16} color={colors.ink} strokeWidth={2.4} />
-                <Text style={styles.depositText}>Deposit</Text>
-              </Pressable>
-              <Pressable accessibilityRole="button" onPress={() => router.push('/add-money/receive')} style={({ pressed }) => [styles.receive, pressed && { opacity: 0.7 }]}>
-                <Icon name="qr" size={16} color={colors.fg} strokeWidth={2} />
-                <Text style={styles.receiveText}>Receive</Text>
-              </Pressable>
+          <View style={styles.cashRow}>
+            <View style={styles.usdc}>
+              <Icon name="dollar" size={20} color={colors.ink} strokeWidth={2.4} />
             </View>
-          </>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={styles.cashTitle}>Available to invest</Text>
+              <Text style={styles.cashNote}>{cash != null ? localMoneyUnits(cash) : '…'} USDC in your wallet</Text>
+            </View>
+            <Pressable accessibilityRole="button" accessibilityLabel="Add money" onPress={() => router.push('/add-money')} style={({ pressed }) => [styles.square, pressed && { opacity: 0.7 }]}>
+              <Icon name="plus" size={20} color={colors.fg} strokeWidth={2.2} />
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="Receive" onPress={() => router.push('/add-money/receive')} style={({ pressed }) => [styles.square, pressed && { opacity: 0.7 }]}>
+              <Icon name="qr" size={19} color={colors.fg} strokeWidth={2} />
+            </Pressable>
+          </View>
         )}
 
         <BoostVault boosts={boosts.data?.boosts ?? []} />
 
-        <Text style={styles.h2}>Holdings</Text>
-        <View style={styles.rule} />
+        <Text style={styles.h2}>
+          Positions <Text style={{ color: colors.mute }}>({holdings.length})</Text>
+        </Text>
         {error && !data ? (
           <Text accessibilityRole="button" onPress={load} style={styles.note}>
             Couldn’t load this portfolio. Tap to retry.
@@ -207,6 +219,19 @@ export function PortfolioView({ handle, own }: Props) {
           })
         )}
       </ScrollView>
+      {own && (
+        <OptionSheet
+          visible={pickNetwork}
+          title="Network"
+          options={[
+            { id: 'mainnet', label: 'Base' },
+            { id: 'testnet', label: 'Base Sepolia (testnet)' },
+          ]}
+          selected={network}
+          onSelect={(id) => setViewNetwork(id as 'mainnet' | 'testnet')}
+          onClose={() => setPickNetwork(false)}
+        />
+      )}
     </View>
   );
 }
@@ -220,32 +245,29 @@ function allocColor(symbol: string | null) {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  top: { marginHorizontal: 20, flexDirection: 'row', justifyContent: 'space-between' },
-  profile: { marginHorizontal: 20, marginTop: 22, flexDirection: 'row', alignItems: 'center', gap: 14 },
-  profileText: { flex: 1, gap: 4 },
+  top: { marginHorizontal: 20, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  netPill: { height: 46, paddingLeft: 11, paddingRight: 14, borderRadius: 23, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(255,255,255,0.07)' },
+  netText: { fontFamily: fonts.bold, fontSize: 14.5, color: colors.fg },
+  profile: { marginHorizontal: 20, marginTop: 26, flexDirection: 'row', alignItems: 'center', gap: 16 },
+  profileText: { flex: 1, gap: 5 },
   handle: { fontFamily: fonts.extrabold, fontSize: 26, letterSpacing: tracking(-3, 26), color: colors.fg },
   addr: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6 },
   addrText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.mute },
-  meta: { marginHorizontal: 20, marginTop: 14, fontFamily: fonts.medium, fontSize: 13.5, color: colors.mute },
-  facts: { marginHorizontal: 20, marginTop: 6, fontFamily: fonts.medium, fontSize: 14.5, color: colors.mute },
+  facts: { fontFamily: fonts.medium, fontSize: 13.5, color: colors.mute },
   factNum: { fontFamily: fonts.bold, color: colors.fg },
-  hero: { marginHorizontal: 20, marginTop: 26, gap: 4 },
+  hero: { marginHorizontal: 20, marginTop: 24, gap: 6 },
   heroValue: { fontFamily: fonts.extrabold, fontSize: 52, letterSpacing: tracking(-5, 52), color: colors.fg },
   heroCents: { fontSize: 28, color: colors.mute, letterSpacing: 0 },
   pnlRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   pnlText: { fontFamily: fonts.bold, fontSize: 16 },
   pnlNote: { fontFamily: fonts.medium, fontSize: 13.5, color: colors.mute },
   allocBar: { marginHorizontal: 20, marginTop: 18, height: 6, borderRadius: 3, overflow: 'hidden', flexDirection: 'row', gap: 2 },
+  cashRow: { marginHorizontal: 20, marginTop: 28, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  usdc: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.goldSoft },
+  cashTitle: { fontFamily: fonts.bold, fontSize: 17, letterSpacing: tracking(-0.8, 17), color: colors.fg },
+  cashNote: { fontFamily: fonts.medium, fontSize: 13.5, color: colors.mute },
+  square: { width: 48, height: 48, borderRadius: 15, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', backgroundColor: 'rgba(255,255,255,0.03)' },
   rule: { marginTop: 18, height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(255,255,255,0.12)' },
-  balanceRow: { marginHorizontal: 20, height: 54, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  balanceLabel: { fontFamily: fonts.medium, fontSize: 15, color: colors.mute },
-  balanceValue: { flex: 1, fontFamily: fonts.bold, fontSize: 16, color: colors.fg },
-  addFunds: { fontFamily: fonts.bold, fontSize: 14.5, color: colors.goldSoft },
-  actions: { marginHorizontal: 20, marginTop: 14, flexDirection: 'row', gap: 10 },
-  deposit: { flex: 1, height: 46, borderRadius: 23, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: colors.goldSoft },
-  depositText: { fontFamily: fonts.bold, fontSize: 15, color: colors.ink },
-  receive: { flex: 1, height: 46, borderRadius: 23, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderWidth: 1, borderColor: 'rgba(255,255,255,0.22)' },
-  receiveText: { fontFamily: fonts.bold, fontSize: 15, color: colors.fg },
   h2: { marginHorizontal: 20, marginTop: 30, fontFamily: fonts.extrabold, fontSize: 20, letterSpacing: tracking(-2.5, 20), color: colors.fg },
   note: { marginHorizontal: 20, marginTop: 14, fontFamily: fonts.semibold, fontSize: 14, color: vivid.violet },
   emptyText: { marginHorizontal: 20, marginTop: 16, fontFamily: fonts.medium, fontSize: 14, lineHeight: 14 * 1.4, color: colors.mute },

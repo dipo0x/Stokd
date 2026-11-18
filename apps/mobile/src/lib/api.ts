@@ -147,6 +147,10 @@ async function send<T>(path: string, init: RequestInit) {
   const timer = setTimeout(() => controller.abort(), init.timeoutMs ?? TIMEOUT_MS);
   init.signal?.addEventListener('abort', () => controller.abort());
 
+  // The session lives in memory; if it was lost (a Fast Refresh or reload of this module while the app
+  // stayed open) pick it back up from the keychain instead of sending the request without it.
+  if (!token) token = await SecureStore.getItemAsync(TOKEN_KEY, KEYCHAIN).catch(() => null);
+
   let res: Response;
   try {
     res = await fetch(API_URL + path, {
@@ -201,6 +205,19 @@ export function reportAuthDiag(event: string, detail = '') {
 export async function checkEmail(email: string): Promise<string> {
   const res = await request<{ ok: true; email: string }>('/v1/auth/email-check', { method: 'POST', body: { email } });
   return res.email;
+}
+
+/** Stokd emails a six-digit code to this address. */
+export async function sendEmailCode(email: string) {
+  await request<{ sent: true }>('/v1/auth/email/send', { method: 'POST', body: { email: email.trim() } });
+}
+
+/** Checks the code. `proof` is spent when the profile is saved; `existing` says an account already uses this email. */
+export function verifyEmailCode(email: string, code: string) {
+  return request<{ proof: string; email: string; existing: boolean }>('/v1/auth/email/verify', {
+    method: 'POST',
+    body: { email: email.trim(), code: code.trim() },
+  });
 }
 
 export async function getSignInMessage(address: string) {
@@ -335,7 +352,7 @@ export function checkHandle(handle: string, signal?: AbortSignal) {
   );
 }
 
-export async function saveProfile(profile: { handle: string; avatar: string; country: string }) {
+export async function saveProfile(profile: { handle: string; avatar: string; country: string; emailProof?: string }) {
   const { user } = await request<{ user: User }>('/v1/me', { method: 'PUT', body: profile });
   setCached('me', user);
   await rememberUser(user);
@@ -370,6 +387,38 @@ export async function fetchOpenSquads(limit = 30, opts: ReadOptions = {}) {
 export async function fetchBalance(opts: ReadOptions = {}) {
   const { usdc } = await request<{ usdc: string; configured: boolean }>('/v1/me/balance', opts);
   return usdc;
+}
+
+export type ActivityEntry = {
+  id: string;
+  kind: 'filled' | 'boost' | 'deposit' | 'withdrawal' | 'refund' | 'seat' | 'sale';
+  title: string;
+  subtitle: string;
+  amount: string;
+  amountNote?: string;
+  /** Signed dollars for money moves; in positive, out negative. */
+  value?: number;
+  /** Where it stands: done, still waiting, or undone (a refunded seat). */
+  status: 'completed' | 'pending' | 'reversed';
+  pending?: boolean;
+  at: string;
+  ticker?: string;
+  icon?: string | null;
+  network?: 'base' | 'base-sepolia';
+};
+
+/** The signed-in wallet's money in, seats, fills and refunds on the chosen network, newest first. */
+export async function fetchActivity(network: 'mainnet' | 'testnet', opts: ReadOptions = {}) {
+  const { items } = await request<{ items: ActivityEntry[]; depositsOk: boolean }>(`/v1/me/activity?network=${network}`, opts);
+  return items;
+}
+
+/** Emails the signed-in person a statement (with a CSV) for a period. Returns the masked address it went to. */
+export async function emailStatement(
+  network: 'mainnet' | 'testnet',
+  options: { from?: string; to?: string; kinds?: string[]; email?: string },
+) {
+  return request<{ sent: true; to: string; entries: number }>('/v1/me/statement', { method: 'POST', body: { network, ...options } });
 }
 
 export type PublicUser = { address: string; handle: string | null; avatar: string | null };
@@ -444,9 +493,9 @@ export function fetchPortfolio(handle: string, opts: ReadOptions = {}) {
   return request<Portfolio>(`/v1/users/${encodeURIComponent(handle)}/portfolio`, opts);
 }
 
-export async function deleteAccount() {
-  await request('/v1/me', { method: 'DELETE' });
-  await signOut();
+/** Asks for the account to be deleted. Nothing is deleted: Stokd emails the person to confirm. Returns the masked address. */
+export async function requestAccountDeletion() {
+  return request<{ sent: true; to: string }>('/v1/me/delete-request', { method: 'POST' });
 }
 
 export type Stock = {
@@ -619,7 +668,7 @@ export const fetchSwapQuote = (address: string, side: TradeSide, amount: string,
 
 /**
  * The wallet calls for a swap. They are checked against values built into the app before they go
- * anywhere near the passkey sheet (see swapGuard), so a faulty or hacked server cannot get a bad
+ * anywhere near the signing step (see swapGuard), so a faulty or hacked server cannot get a bad
  * transaction signed: anything that is not exactly the swap asked for throws and nothing is sent.
  */
 export async function fetchSwapCalls(address: string, side: TradeSide, amount: string) {
@@ -727,7 +776,107 @@ export type AppConfig = {
   router: string | null;
   /** Testnet only: the stand-in token for each stock symbol. */
   testStocks: Record<string, string> | null;
+  /** The Allowance contract (sponsored squads), when it is deployed. */
+  allowance: string | null;
 };
 
 /** Where the squad contracts are: chain, addresses, and (on a testnet) the test tokens. */
 export const fetchConfig = () => request<AppConfig>('/v1/config');
+
+// ------------------------------------------------------------------ allowances (sponsored squads)
+
+export type AllowanceStock = { address: string; symbol: string | null; name: string | null; icon: string | null; decimals: number };
+
+/** One person's USDC held for another to invest, with the rules the sponsor set. Amounts are USDC base units. */
+export type AllowanceView = {
+  grantId: string;
+  sponsor: PublicUser;
+  member: PublicUser;
+  balance: string;
+  /** 0 means no limit. */
+  weeklyCap: string;
+  /** 0 means no limit. */
+  perBuyCap: string;
+  allowAll: boolean;
+  closed: boolean;
+  spentThisWeek: string;
+  weekStart: string;
+  /** Computed with the contract's 7-day reset rule; a very large number when there is no weekly cap. */
+  remainingThisWeek: string;
+  allowed: { address: string; symbol: string | null; name: string | null; icon: string | null }[];
+  pendingRequests: number;
+  createdAt: string;
+};
+
+export type RequestStatus = 'pending' | 'approved' | 'declined' | 'cancelled';
+
+export type RequestView = {
+  requestId: string;
+  grantId: string;
+  stock: AllowanceStock;
+  amount: string;
+  status: RequestStatus;
+  createdAt: string;
+  resolvedAt: string | null;
+};
+
+export type BuyView = {
+  tx: string;
+  stock: AllowanceStock;
+  usdcIn: string;
+  stockOut: string;
+  requestId: string | null;
+  at: string;
+};
+
+export type AllowanceDetail = AllowanceView & { requests: RequestView[]; buys: BuyView[] };
+
+/** Grants the signed-in wallet funds and grants it receives. */
+export const fetchMyAllowances = (opts: ReadOptions = {}) =>
+  request<{ sponsored: AllowanceView[]; received: AllowanceView[] }>('/v1/me/allowances', opts);
+
+export const fetchAllowance = (grantId: string, opts: ReadOptions = {}) => request<AllowanceDetail>(`/v1/allowances/${grantId}`, opts);
+
+export type AllowanceSwap = { quote: SwapQuote; swapData: string; minOut: string };
+
+/**
+ * Router calldata for a buy paid from a grant, with the Allowance contract as the beneficiary. Only the
+ * grant's member or sponsor may ask. `amount` is USDC base units.
+ */
+export const fetchAllowanceSwap = (grantId: string, stock: string, amount: string, slippageBps = 100) =>
+  request<AllowanceSwap>(`/v1/allowances/${grantId}/swap?stock=${stock}&amount=${amount}&slippageBps=${slippageBps}`, { timeoutMs: 15_000 });
+
+// ------------------------------------------------------------------ ask stokd
+
+export type MixLine = { address: string; symbol: string; name: string; pct: number; reason: string; price: number; change24hPct: number | null };
+export type Mix = { title: string; summary: string; budgetUsd: number; lines: MixLine[]; suggestions: string[] };
+
+/** A stock mix for a request. Claude proposes from stocks that trade on Base; the server checks every line. */
+export function askStokd(body: { prompt: string; budgetUsd?: number; current?: { address: string; pct: number }[] }) {
+  return request<{ mix: Mix }>('/v1/ask', { method: 'POST', body, timeoutMs: 60_000 });
+}
+
+// ---------------------------------------------------------------- squad chat
+
+/** One message in a squad's shared thread. `author` is null for Stokd and system notes. */
+export type ChatMessage = {
+  id: string;
+  kind: 'text' | 'stokd' | 'system';
+  author: PublicUser | null;
+  body: string;
+  /** A mix Stokd proposed, same shape as Ask Stokd's. */
+  mix: Mix | null;
+  replyTo: string | null;
+  createdAt: string;
+};
+
+/** The squad's thread, oldest first (at most 100). With `after`, only the messages since that id. Members only. */
+export function fetchSquadChat(squadId: string, after?: string, signal?: AbortSignal) {
+  const q = after ? `?after=${encodeURIComponent(after)}` : '';
+  return request<{ messages: ChatMessage[]; members: PublicUser[] }>(`/v1/squads/${squadId}/chat${q}`, { signal });
+}
+
+/** Posts to the thread. Returns the stored message, plus Stokd's reply when it was asked. */
+export function postSquadChat(squadId: string, text: string, askStokd: boolean) {
+  return request<{ messages: ChatMessage[] }>(`/v1/squads/${squadId}/chat`, { method: 'POST', body: { text, askStokd }, timeoutMs: 60_000 });
+}

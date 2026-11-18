@@ -35,7 +35,13 @@ export const unsubscribeUrl = (userId: string) =>
 
 type Recipient = { id: string; email: string | null; handle: string | null; emailOptIn: boolean };
 
-async function post(to: string, mail: Mail, unsub: string, idempotencyKey: string) {
+async function post(
+  to: string,
+  mail: Mail,
+  unsub: string,
+  idempotencyKey: string,
+  attachments?: { filename: string; content: string }[],
+) {
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: {
@@ -49,6 +55,7 @@ async function post(to: string, mail: Mail, unsub: string, idempotencyKey: strin
       subject: mail.subject,
       html: mail.html,
       text: mail.text,
+      ...(attachments ? { attachments } : {}),
       headers: { 'List-Unsubscribe': `<${unsub}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
     }),
     signal: AbortSignal.timeout(10_000),
@@ -84,6 +91,12 @@ export async function emailUsers(key: string, userIds: string[], build: (ctx: Ct
     }
   }
   return sent;
+}
+
+/** A statement the person asked for: sent even if they unsubscribed from other mail, with the CSV attached. */
+export async function emailStatement(to: string, mail: Mail, csv: { filename: string; content: string }, key: string) {
+  if (!emailEnabled) throw new Error('RESEND_API_KEY is not set');
+  await post(to, mail, env.APP_URL, key, [{ filename: csv.filename, content: Buffer.from(csv.content, 'utf8').toString('base64') }]);
 }
 
 /** One-off message to an address that is not necessarily a user (used by the test script). */

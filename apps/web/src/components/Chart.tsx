@@ -3,10 +3,12 @@
 import { useMemo, useRef, useState } from 'react';
 import type { ChartPoint } from '@/lib/api';
 import { usd } from '@/lib/format';
+import { useI18n } from '@/lib/i18n';
 
 /** Hover to scrub. Reports the hovered point so the page header can follow the cursor. */
 export function Chart({ points, up, onScrub, height = 300 }: { points: ChartPoint[]; up: boolean; onScrub?: (p: ChartPoint | null) => void; height?: number }) {
   const ref = useRef<SVGSVGElement>(null);
+  const { locale } = useI18n();
   const [i, setI] = useState<number | null>(null);
   const W = 1000, H = height, PAD = 8;
   const { path, area, x, y } = useMemo(() => {
@@ -35,8 +37,8 @@ export function Chart({ points, up, onScrub, height = 300 }: { points: ChartPoin
         onPointerMove={move} onPointerLeave={() => { setI(null); onScrub?.(null); }}>
         <defs>
           <linearGradient id="fill" x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0" stopColor={up ? '#2fd574' : '#ff4d4f'} stopOpacity="0.22" />
-            <stop offset="1" stopColor={up ? '#2fd574' : '#ff4d4f'} stopOpacity="0" />
+            <stop offset="0" stopColor={up ? '#2f8f57' : '#c2453b'} stopOpacity="0.22" />
+            <stop offset="1" stopColor={up ? '#2f8f57' : '#c2453b'} stopOpacity="0" />
           </linearGradient>
         </defs>
         <path d={area} fill="url(#fill)" />
@@ -46,7 +48,7 @@ export function Chart({ points, up, onScrub, height = 300 }: { points: ChartPoin
       </svg>
       {hp && (
         <div style={{ position: 'absolute', top: 0, left: `${(x(hp.t) / W) * 100}%`, transform: 'translateX(-50%)', pointerEvents: 'none', fontSize: 12, fontWeight: 700, background: 'var(--card2)', padding: '4px 8px', borderRadius: 8, whiteSpace: 'nowrap' }}>
-          {usd(hp.v)} · {new Date(hp.t < 1e12 ? hp.t * 1000 : hp.t).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+          {usd(hp.v)} · {new Date(hp.t < 1e12 ? hp.t * 1000 : hp.t).toLocaleString(locale, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
         </div>
       )}
     </div>

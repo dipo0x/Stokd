@@ -1,19 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Pressable, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { Easing, FadeInRight, FadeOutLeft } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { colors, fonts, tracking } from '@/theme';
 
+const RESEND_AFTER = 60;
+
 type Props = {
   active: boolean;
   onSendCode: (email: string) => Promise<void>;
   onVerify: (email: string, code: string) => Promise<void>;
+  title?: string;
 };
 
-/** Secondary sign-in: an emailed six-digit code. The passkey on the Welcome screen is the main way in. */
-export function EmailLogin({ active, onSendCode, onVerify }: Props) {
+/** Email is required: Stokd emails a six-digit code and the account only goes ahead once it is entered. */
+export function EmailLogin({ active, onSendCode, onVerify, title = 'Your email' }: Props) {
   const insets = useSafeAreaInsets();
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   const [email, setEmail] = useState('');
@@ -21,6 +24,22 @@ export function EmailLogin({ active, onSendCode, onVerify }: Props) {
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Seconds until a new code can be asked for. */
+  const [wait, setWait] = useState(0);
+
+  useEffect(() => {
+    if (wait <= 0) return;
+    const t = setTimeout(() => setWait((w) => w - 1), 1000);
+    return () => clearTimeout(t);
+  }, [wait]);
+
+  const resend = () =>
+    run(async () => {
+      await onSendCode(email);
+      setCode('');
+      submitted.current = '';
+      setWait(RESEND_AFTER);
+    });
 
   const run = async (job: () => Promise<void>) => {
     if (busy) return;
@@ -42,7 +61,7 @@ export function EmailLogin({ active, onSendCode, onVerify }: Props) {
       input.current?.blur();
       return;
     }
-    const t = setTimeout(() => input.current?.focus(), 350);
+    const t = setTimeout(() => !input.current?.isFocused() && input.current?.focus(), 350);
     return () => clearTimeout(t);
   }, [active, sent]);
 
@@ -70,15 +89,18 @@ export function EmailLogin({ active, onSendCode, onVerify }: Props) {
           entering={FadeInRight.delay(170).duration(520).easing(Easing.out(Easing.cubic))}
           exiting={FadeOutLeft.duration(260).easing(Easing.in(Easing.quad))}
           style={styles.page}>
-          <Text style={styles.title}>{sent ? 'Enter your code' : 'Sign in with email'}</Text>
-          <Text style={styles.sub}>{sent ? `We sent a 6-digit code to ${email.trim()}.` : 'We’ll email you a one-time code.'}</Text>
+          <Text style={styles.title}>{sent ? 'Enter your code' : title}</Text>
+          <Text style={styles.sub}>{sent ? `We sent a 6-digit code to ${email.trim()}.` : 'We’ll send you a one-time code from Stokd.'}</Text>
           {sent ? (
             <TextInput
               key="code"
               value={code}
-              onChangeText={(t) => setCode(t.replace(/\D/g, '').slice(0, 6))}
+              // A pasted email body or "Your code is 123456" still works: take the first six-digit run.
+              onChangeText={(t) => setCode(t.match(/\d{6}/)?.[0] ?? t.replace(/\D/g, '').slice(0, 6))}
               keyboardType="number-pad"
               textContentType="oneTimeCode"
+              autoComplete="one-time-code"
+              autoCorrect={false}
               ref={input}
               autoFocus
               placeholder="000000"
@@ -89,13 +111,13 @@ export function EmailLogin({ active, onSendCode, onVerify }: Props) {
             <TextInput
               key="email"
               value={email}
-              onChangeText={setEmail}
+              onChangeText={(t) => setEmail(t.replace(/\s/g, ''))}
               keyboardType="email-address"
               autoCapitalize="none"
               autoCorrect={false}
               ref={input}
               returnKeyType="send"
-              onSubmitEditing={() => valid && run(async () => { await onSendCode(email); setSent(true); })}
+              onSubmitEditing={() => valid && run(async () => { await onSendCode(email); setSent(true); setWait(RESEND_AFTER); })}
               placeholder="you@email.com"
               placeholderTextColor={colors.mute}
               style={styles.input}
@@ -103,6 +125,17 @@ export function EmailLogin({ active, onSendCode, onVerify }: Props) {
           )}
         </Animated.View>
         {error && <Text style={styles.error}>{error}</Text>}
+        {sent && (
+          <View style={styles.resendRow}>
+            {wait > 0 ? (
+              <Text style={styles.resendWait}>Resend code in {Math.floor(wait / 60)}:{String(wait % 60).padStart(2, '0')}</Text>
+            ) : (
+              <Pressable accessibilityRole="button" hitSlop={10} disabled={busy} onPress={resend}>
+                <Text style={styles.resend}>Didn’t get it? Resend code</Text>
+              </Pressable>
+            )}
+          </View>
+        )}
         <View style={{ flex: 1 }} />
         <PrimaryButton
           layout="center"
@@ -115,6 +148,7 @@ export function EmailLogin({ active, onSendCode, onVerify }: Props) {
               else {
                 await onSendCode(email);
                 setSent(true);
+                setWait(RESEND_AFTER);
               }
             })
           }
@@ -130,5 +164,8 @@ const styles = StyleSheet.create({
   title: { fontFamily: fonts.extrabold, fontSize: 28, letterSpacing: tracking(-3, 28), color: colors.fg },
   sub: { fontFamily: fonts.medium, fontSize: 15, color: colors.body, marginBottom: 12 },
   input: { height: 56, borderRadius: 18, paddingHorizontal: 16, fontFamily: fonts.bold, fontSize: 18, color: colors.fg, backgroundColor: 'rgba(255,255,255,0.06)' },
+  resendRow: { marginTop: 4 },
+  resendWait: { fontFamily: fonts.medium, fontSize: 14, color: colors.mute },
+  resend: { fontFamily: fonts.bold, fontSize: 14, color: colors.goldSoft },
   error: { fontFamily: fonts.medium, fontSize: 14, color: '#FF8A80' },
 });

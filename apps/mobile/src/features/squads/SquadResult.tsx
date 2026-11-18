@@ -1,4 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { useStockNames } from '@/lib/stockNames';
 import { Alert, Share, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -12,6 +13,7 @@ import { queries } from '@/lib/queries';
 import { colors, fonts, tracking } from '@/theme';
 
 function useSquad() {
+  useStockNames();
   const { id } = useLocalSearchParams<{ id: string }>();
   const q = useQuery(queries.squad(String(id)));
   return { data: q.data ?? null, error: !!q.error };
@@ -99,7 +101,7 @@ export function SquadRefunded() {
       icon="undo"
       tint="rgba(150,120,90,0.3)"
       title={`Your ${dollars(squad.seatPrice).replace(/\.00$/, '')} is back.`}
-      body={`The ${ticker}c squad had ${squad.seatsTaken} of ${squad.seats} seats when the timer ran out. Nothing was bought.`}
+      body={`The ${ticker} squad had ${squad.seatsTaken} of ${squad.seats} seats when the timer ran out. Nothing was bought.`}
       footer={
         <>
           <PrimaryButton

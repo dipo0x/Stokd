@@ -1,15 +1,28 @@
-import type { Metadata } from 'next';
-import { Plus_Jakarta_Sans } from 'next/font/google';
+import type { Metadata, Viewport } from 'next';
+import { Instrument_Serif, Onest } from 'next/font/google';
+import { themeScript } from '@/components/ThemeToggle';
 import { Providers } from '@/lib/providers';
 import './globals.css';
 
-const font = Plus_Jakarta_Sans({ subsets: ['latin'], weight: ['500', '600', '700', '800'], variable: '--font' });
+export const viewport: Viewport = {
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#fbfaf6' },
+    { media: '(prefers-color-scheme: dark)', color: '#0c0b0a' },
+  ],
+};
 
-export const metadata: Metadata = { title: 'Stokd', description: 'Buy tokenized stocks with your people.' };
+// Onest as a variable font (every weight, smooth optical sizes); Instrument Serif italic for the accent words in headlines.
+const font = Onest({ subsets: ['latin'], variable: '--font' });
+const display = Instrument_Serif({ subsets: ['latin'], weight: '400', style: ['normal', 'italic'], variable: '--font-display' });
+
+export const metadata: Metadata = { title: 'Stokd', description: 'Your AI starts squads with your friends and buys tokenized stocks on Base, within limits you sign.' };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={font.variable}>
+    <html lang="en" className={`${font.variable} ${display.variable}`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
       <body>
         <Providers>{children}</Providers>
       </body>

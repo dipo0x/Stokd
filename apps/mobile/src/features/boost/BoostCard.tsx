@@ -45,7 +45,7 @@ export function BoostCard({ pools, ticker }: { pools: BoostPool[]; ticker: strin
       </View>
       {best.gate && <Text style={styles.note}>Holders of the sponsor’s community token only.</Text>}
       {pools.length > 1 && <Text style={styles.note}>{pools.length - 1} more {pools.length === 2 ? 'pool' : 'pools'} for this stock.</Text>}
-      <Text style={styles.fine}>Sell inside {best.vestDays} days and the unlocked bonus goes to the squadmates who held.</Text>
+      <Text style={styles.fine}>Sell inside {best.vestDays} days and your bonus goes to the squadmates who held.</Text>
     </View>
   );
 }

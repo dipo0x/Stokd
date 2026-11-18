@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 
 import { colors } from '@/theme';
@@ -6,6 +7,8 @@ type Props = { data: number[]; width: number; height: number; /** Overrides the 
 
 /** Tiny price chart: green when the line ends higher than it began, red when lower. */
 export function Sparkline({ data, width, height, color, fill = true }: Props) {
+  // Many sparklines share a screen; each fill needs its own id or they borrow one another's colour.
+  const id = `fade${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   if (data.length < 2) return null;
   const min = Math.min(...data);
   const max = Math.max(...data);
@@ -21,12 +24,12 @@ export function Sparkline({ data, width, height, color, fill = true }: Props) {
   return (
     <Svg width={width} height={height}>
       <Defs>
-        <LinearGradient id="fade" x1="0" y1="0" x2="0" y2="1">
+        <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
           <Stop offset="0" stopColor={tone} stopOpacity={0.28} />
           <Stop offset="1" stopColor={tone} stopOpacity={0} />
         </LinearGradient>
       </Defs>
-      {fill && <Path d={area} fill="url(#fade)" />}
+      {fill && <Path d={area} fill={`url(#${id})`} />}
       <Path d={line} stroke={tone} strokeWidth={1.8} fill="none" strokeLinecap="round" strokeLinejoin="round" />
     </Svg>
   );

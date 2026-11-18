@@ -1,0 +1,37 @@
+/* Status page. Part of the website, so always light (main.o pins the light palette). */
+.st { max-width: 860px; margin: 0 auto; padding: 72px 16px 96px; }
+.st-eyebrow { font-size: 13px; font-weight: 500; color: var(--mute); }
+.st h1 { margin-top: 12px; font-size: clamp(40px, 6vw, 64px); font-weight: 600; letter-spacing: -0.045em; line-height: 1.02; }
+.st h1 em { color: var(--sage); }
+.st-summary { display: inline-flex; align-items: center; gap: 12px; margin-top: 26px; padding: 14px 18px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); font-size: 17px; }
+.st-summary b { font-weight: 600; letter-spacing: -0.01em; }
+.st-summary i { width: 10px; height: 10px; border-radius: 5px; background: var(--dim); }
+.st-summary.pass i { background: var(--up); box-shadow: 0 0 0 5px color-mix(in srgb, var(--up) 16%, transparent); animation: st-pulse 2.4s ease-in-out infinite; }
+.st-summary.warn i { background: var(--amber); box-shadow: 0 0 0 5px color-mix(in srgb, var(--amber) 16%, transparent); }
+.st-summary.fail i { background: var(--down); box-shadow: 0 0 0 5px color-mix(in srgb, var(--down) 16%, transparent); }
+.st-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 16px; font-size: 14px; color: var(--mute); }
+.st-meta code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; padding: 2px 6px; border-radius: 6px; background: var(--band); color: var(--fg); }
+.st-meta button { margin-left: auto; padding: 8px 14px; border-radius: 99px; border: 1px solid var(--line2); background: var(--card); font-size: 13.5px; font-weight: 500; }
+.st-meta button:disabled { opacity: .6; }
+
+.st-list { margin-top: 30px; border-radius: 18px; border: 1px solid var(--line); background: var(--card); overflow: hidden; }
+.st-row { display: flex; justify-content: space-between; align-items: center; gap: 24px; padding: 20px 22px; border-top: 1px solid var(--line); }
+.st-row:first-child { border-top: 0; }
+.st-name { min-width: 0; } .st-name b { display: inline-flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; letter-spacing: -0.01em; }
+.st-name p { margin-top: 4px; font-size: 14px; line-height: 1.5; color: var(--mute); max-width: 520px; }
+.st-critical { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; padding: 3px 7px; border-radius: 6px; background: var(--band); color: var(--mute); }
+.st-state { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; text-align: right; max-width: 280px; }
+.st-state small { font-size: 13px; color: var(--mute); font-variant-numeric: tabular-nums; }
+.st-pill { display: inline-block; min-width: 46px; text-align: center; padding: 4px 9px; border-radius: 99px; font-size: 12.5px; font-weight: 600; }
+.st-pill.pass { color: var(--up); background: color-mix(in srgb, var(--up) 12%, transparent); }
+.st-pill.warn { color: var(--amber); background: color-mix(in srgb, var(--amber) 14%, transparent); }
+.st-pill.fail { color: var(--down); background: color-mix(in srgb, var(--down) 12%, transparent); }
+.st-pill.off { color: var(--mute); background: var(--band); }
+.st-skel { height: 84px; background: linear-gradient(90deg, var(--card) 25%, var(--band) 50%, var(--card) 75%); background-size: 200% 100%; animation: sh 1.4s infinite; }
+
+.st-legend { margin-top: 34px; display: flex; flex-direction: column; gap: 12px; }
+.st-legend div { display: flex; align-items: baseline; gap: 12px; font-size: 14.5px; } .st-legend dt { flex: none; width: 56px; } .st-legend dd { color: var(--mute); line-height: 1.5; }
+.st-third { margin-top: 18px; font-size: 13.5px; color: var(--dim); }
+
+@keyframes st-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .5; } }
+@media (max-width: 640px) { .st-row { flex-direction: column; align-items: flex-start; } .st-state { align-items: flex-start; text-align: left; } }

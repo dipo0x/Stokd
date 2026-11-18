@@ -44,6 +44,8 @@ const schema = z.object({
   TESTNET_STOCKS: optionalString,
   SQUAD_ADDRESS: optionalAddress,
   BOOST_ADDRESS: optionalAddress,
+  /** Allowance (sponsored squads) contract. Optional; the indexer and the allowance routes idle without it. */
+  ALLOWANCE_ADDRESS: optionalAddress,
   USDC_ADDRESS: optionalAddress,
   INDEXER_START_BLOCK: z.coerce.bigint().default(0n),
   INDEXER_CONFIRMATIONS: z.coerce.bigint().default(2n),
@@ -70,6 +72,15 @@ const schema = z.object({
   /** Privy server credentials, used only to read the verified email behind a wallet. */
   PRIVY_APP_ID: optionalString,
   PRIVY_APP_SECRET: optionalString,
+
+  /** Anthropic API key for Ask Stokd. Without it the ask route answers 503 and nothing else changes. */
+  ANTHROPIC_API_KEY: optionalString,
+  /**
+   * Private key of the address AI agents spend through (the "spender" in each person's Base Account spend
+   * permission). It can only pull what each person signed for, up to their daily cap. Unset: agents can look
+   * but not buy, and the limits page says so.
+   */
+  AGENT_SPENDER_KEY: optionalString,
 
   /** Enables POST /v1/auth/dev, a stand-in for passkey sign-in. Never in production. */
   DEV_AUTH: z.stringbool().default(false),

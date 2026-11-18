@@ -8,7 +8,7 @@ import { colors, fonts, tracking } from '@/theme';
 import { pctLabel } from './Change';
 import { compactDollars } from './format';
 import { Sparkline } from './Sparkline';
-import { paletteFor, TickerBadge } from './TickerBadge';
+import { TickerBadge } from './TickerBadge';
 
 export const tickerOfStock = (s: Pick<Stock, 'symbol'>) => s.symbol.replace(/c$/, '');
 
@@ -34,7 +34,6 @@ export const HOT_CARD_WIDTH = 264;
 /** Hot card, Desk-style: logo, ticker and price on top, the 24h move as a pill, squad activity below. */
 export function HotStockCard({ stock, onPress }: { stock: Stock; onPress: () => void }) {
   const ticker = tickerOfStock(stock);
-  const p = paletteFor(ticker);
   const pct = stock.price?.change24hPct;
   return (
     <Pressable
@@ -46,7 +45,6 @@ export function HotStockCard({ stock, onPress }: { stock: Stock; onPress: () => 
       }}
       style={({ pressed }) => [
         styles.hot,
-        { backgroundImage: `linear-gradient(150deg, ${p.tint}, rgba(26,25,23,0.9) 65%)` },
         pressed && { opacity: 0.88 },
       ]}
     >
@@ -84,7 +82,12 @@ export function TickerChip({ stock, onPress }: { stock: Stock; onPress: () => vo
       }}
       style={({ pressed }) => [styles.chip, pressed && { opacity: 0.7 }]}
     >
-      <TickerBadge ticker={ticker} size={44} icon={stock.icon} />
+      {stock.price?.spark && stock.price.spark.length > 1 && (
+        <View style={styles.chipChart}>
+          <Sparkline data={stock.price.spark} width={92} height={52} />
+        </View>
+      )}
+      <TickerBadge ticker={ticker} size={46} icon={stock.icon} />
       <View>
         <Text style={styles.chipSymbol}>{ticker}</Text>
         <Text style={styles.chipPrice}>{priceLabel(stock)}</Text>
@@ -164,39 +167,41 @@ const styles = StyleSheet.create({
   movePill: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 },
   movePillText: { fontFamily: fonts.bold, fontSize: 14 },
 
+  // Neutral glass, no ticker tint: the colour on this card is the move pill and nothing else.
   hot: {
     width: HOT_CARD_WIDTH,
     padding: 18,
     gap: 14,
     borderRadius: 28,
-    backgroundColor: colors.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: '#1E1C1B',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
   },
   hotTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   hotText: { flex: 1, gap: 2 },
   hotSymbol: { fontFamily: fonts.extrabold, fontSize: 17, letterSpacing: tracking(-1.5, 17), color: colors.fg },
-  hotPrice: { fontFamily: fonts.semibold, fontSize: 15, color: colors.faint },
+  hotPrice: { fontFamily: fonts.semibold, fontSize: 15, color: colors.subtle, fontVariant: ['tabular-nums'] },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(255,255,255,0.12)' },
   hotFoot: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   liveDot: { width: 7, height: 7, borderRadius: 4 },
-  hotMeta: { flex: 1, fontFamily: fonts.medium, fontSize: 14, color: colors.faint },
+  hotMeta: { flex: 1, fontFamily: fonts.medium, fontSize: 14, color: colors.subtle },
 
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingRight: 18 },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingRight: 22 },
+  chipChart: { marginRight: 6 },
   chipSymbol: { fontFamily: fonts.extrabold, fontSize: 16, letterSpacing: tracking(-1, 16), color: colors.fg },
-  chipPrice: { fontFamily: fonts.semibold, fontSize: 14, color: colors.subtle },
-  chipMove: { fontFamily: fonts.bold, fontSize: 13 },
+  chipPrice: { fontFamily: fonts.bold, fontSize: 15, color: colors.fg, fontVariant: ['tabular-nums'] },
+  chipMove: { fontFamily: fonts.extrabold, fontSize: 14 },
 
   row: { paddingVertical: 11, flexDirection: 'row', alignItems: 'center', gap: 12 },
   rowText: { flex: 1, gap: 3 },
   rowTitleLine: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   rowTitle: { fontFamily: fonts.extrabold, fontSize: 17, letterSpacing: tracking(-1.2, 17), color: colors.fg },
-  tag: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 7, backgroundColor: 'rgba(255,255,255,0.1)' },
-  tagText: { fontFamily: fonts.bold, fontSize: 11.5, color: colors.subtle },
+  tag: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 7, backgroundColor: 'rgba(217,208,174,0.14)' },
+  tagText: { fontFamily: fonts.bold, fontSize: 11.5, color: colors.goldSoft },
   rowSub: { fontFamily: fonts.medium, fontSize: 13.5, color: colors.mute },
   rowChart: { width: 56, height: 26 },
   rowRight: { alignItems: 'flex-end', gap: 3, minWidth: 84 },
   rowPrice: { fontFamily: fonts.extrabold, fontSize: 17, letterSpacing: tracking(-1, 17), color: colors.fg },
-  rowMove: { fontFamily: fonts.bold, fontSize: 14.5 },
+  rowMove: { fontFamily: fonts.extrabold, fontSize: 14.5 },
   star: { width: 30, height: 34, alignItems: 'center', justifyContent: 'center' },
 });

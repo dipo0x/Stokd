@@ -1,15 +1,20 @@
 import * as Haptics from 'expo-haptics';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { router } from 'expo-router';
 
 import { GlassIconButton } from '@/components/GlassIconButton';
 import { Icon } from '@/components/Icon';
 import { Liquid } from '@/components/Liquid';
-import { paletteFor, TickerBadge } from '@/features/home/TickerBadge';
-import { ApiError, fetchSwapCalls, fetchSwapQuote, fetchWallet, type SwapQuote, type TradeSide } from '@/lib/api';
+import { OptionSheet } from '@/components/OptionSheet';
+import { dollars } from '@/features/home/numbers';
+import { TickerBadge } from '@/features/home/TickerBadge';
+import { checkRules, nameOf, toInvestNow, useAllowances } from '@/features/sponsor/allowance';
+import { ApiError, fetchAllowanceSwap, fetchConfig, fetchSwapCalls, fetchSwapQuote, fetchWallet, type SwapQuote, type TradeSide } from '@/lib/api';
+import { buyCall, requestCall } from '@/lib/allowanceChain';
 import { isUserCancel, sendBaseCalls } from '@/lib/wallet';
 import { colors, fonts, tracking } from '@/theme';
 
@@ -31,14 +36,18 @@ type Props = {
 
 type Phase = 'edit' | 'sending' | 'waiting' | 'done';
 
-const BUY_CHIPS = ['10', '25', '50'];
 const SELL_CHIPS = [25, 50, 75, 100];
 const MIN_BUY_USD = 1;
 
-/** Buy or sell one stock on Base: amount, live quote from the router, then the passkey confirms. */
-export function TradeSheet({ visible, side, onClose, stock, usdc, held, onTraded, onAddMoney }: Props) {
+/**
+ * Buy or sell one stock on Base. Two cards, what you pay over what you get, a toggle between them to
+ * flip the direction, a live quote from the router, then your wallet confirms.
+ */
+export function TradeSheet({ visible, side: initialSide, onClose, stock, usdc, held, onTraded, onAddMoney }: Props) {
   const insets = useSafeAreaInsets();
+  const [side, setSide] = useState<TradeSide>(initialSide);
   const buy = side === 'buy';
+  const ticker = stock.symbol.replace(/c$/, '');
 
   const [text, setText] = useState('');
   const [pct, setPct] = useState(100);
@@ -46,22 +55,47 @@ export function TradeSheet({ visible, side, onClose, stock, usdc, held, onTraded
   const [quote, setQuote] = useState<SwapQuote | null>(null);
   const [quoting, setQuoting] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [result, setResult] = useState<{ amountOut: number; settled: boolean } | null>(null);
+  const [result, setResult] = useState<{ amountOut: number; settled: boolean; requested?: boolean } | null>(null);
+
+  // Sponsored squads: someone may have set USDC aside for this wallet to invest. Buys can be paid from it.
+  const { received, refresh: refreshAllowances } = useAllowances();
+  const [payWith, setPayWith] = useState<'wallet' | string>('wallet');
+  const [payOpen, setPayOpen] = useState(false);
+  const grant = buy ? received.find((g) => g.grantId === payWith) ?? null : null;
+  const sponsorName = grant ? nameOf(grant.sponsor) : '';
 
   // A fresh sheet each time it opens.
   useEffect(() => {
     if (!visible) return;
+    setSide(initialSide);
     setText('');
     setPct(100);
     setPhase('edit');
     setQuote(null);
     setProblem(null);
     setResult(null);
-  }, [visible, side]);
+    setPayWith('wallet');
+  }, [visible, initialSide]);
+
+  const flip = () => {
+    if (!buy && held === 0n) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setSide((s) => (s === 'buy' ? 'sell' : 'buy'));
+    setText('');
+    setPct(100);
+    setQuote(null);
+    setProblem(null);
+    // Selling is always from your own wallet.
+    setPayWith('wallet');
+  };
 
   const amountIn = useMemo(() => (buy ? toUnits(text, USDC_DECIMALS) : (held * BigInt(pct)) / 100n), [buy, text, pct, held]);
   const usable = buy ? amountIn >= BigInt(MIN_BUY_USD) * 10n ** BigInt(USDC_DECIMALS) : amountIn > 0n;
-  const short = buy && amountIn > usdc;
+  // Paying from a grant: "short" means more than the grant holds, and there is no add-money path for that.
+  const short = buy && (grant ? amountIn > BigInt(grant.balance) : amountIn > usdc);
+  // Inside the sponsor's rules the buy goes through on its own; outside them it becomes a request.
+  const rule = grant && usable && !short ? checkRules(grant, stock.address, amountIn) : null;
+  const asking = !!grant && !!rule && !rule.ok;
 
   // Price the amount after a short pause, dropping any answer for an amount that has since changed.
   useEffect(() => {
@@ -104,20 +138,41 @@ export function TradeSheet({ visible, side, onClose, stock, usdc, held, onTraded
   };
 
   const out = quote ? fromUnits(quote.amountOut, buy ? stock.decimals : USDC_DECIMALS) : null;
-  const inValue = buy ? fromUnits(amountIn, USDC_DECIMALS) : null;
+  const inValue = fromUnits(amountIn, buy ? USDC_DECIMALS : stock.decimals);
+  // Price per share implied by the quote: USDC in per token out, or USDC out per token in.
+  const rate = quote && out ? (buy ? inValue / out : out / inValue) : null;
 
   const submit = async () => {
     setProblem(null);
     setPhase('sending');
     const before = held;
     try {
-      const { quote: fresh, calls } = await fetchSwapCalls(stock.address, side, amountIn.toString());
-      await sendBaseCalls(calls);
+      let expectedOut: string;
+      if (grant && asking) {
+        // Outside the rules: park the buy for the sponsor. Nothing is swapped until they approve.
+        const cfg = await fetchConfig();
+        await sendBaseCalls([requestCall(cfg, grant.grantId, stock.address, amountIn)], cfg.squadChainId);
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        setResult({ amountOut: 0, settled: false, requested: true });
+        setPhase('done');
+        refreshAllowances();
+        return;
+      } else if (grant) {
+        // Inside the rules: the grant pays, the stock lands in this wallet.
+        const [cfg, swap] = await Promise.all([fetchConfig(), fetchAllowanceSwap(grant.grantId, stock.address, amountIn.toString())]);
+        await sendBaseCalls([buyCall(cfg, grant.grantId, stock.address, amountIn, BigInt(swap.minOut), swap.swapData)], cfg.squadChainId);
+        expectedOut = swap.quote?.amountOut ?? quote?.amountOut ?? '0';
+        refreshAllowances();
+      } else {
+        const { quote: fresh, calls } = await fetchSwapCalls(stock.address, side, amountIn.toString());
+        await sendBaseCalls(calls);
+        expectedOut = fresh.amountOut;
+      }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setPhase('waiting');
 
       // The wallet hands back a call id, not a receipt, so watch the balance that should change.
-      const expected = fromUnits(fresh.amountOut, buy ? stock.decimals : USDC_DECIMALS);
+      const expected = fromUnits(expectedOut, buy ? stock.decimals : USDC_DECIMALS);
       for (let i = 0; i < 20; i++) {
         await new Promise((r) => setTimeout(r, 2500));
         const w = await fetchWallet(stock.address).catch(() => null);
@@ -146,25 +201,91 @@ export function TradeSheet({ visible, side, onClose, stock, usdc, held, onTraded
       ? 'Enter an amount'
       : 'Nothing to sell'
     : short
-      ? 'Add money'
-      : quoting
-        ? 'Getting price…'
-        : `${buy ? 'Buy' : 'Sell'} ${stock.symbol}`;
-  const canSubmit = usable && !busy && (short || (!!quote && !quoting));
+      ? grant
+        ? `Only ${dollars(grant.balance)} in this allowance`
+        : 'Add money'
+      : asking
+        ? `Ask ${sponsorName}`
+        : quoting
+          ? 'Getting price…'
+          : grant
+            ? `Buy ${ticker} with ${sponsorName}’s money`
+            : `${buy ? 'Buy' : 'Sell'} ${ticker}`;
+  const canSubmit = usable && !busy && (asking ? !short : short ? !grant : !!quote && !quoting);
+  const tone = buy ? colors.up : colors.down;
 
-  const palette = paletteFor(stock.symbol.replace(/c$/, ''));
-  const money = buy ? [colors.up, colors.up] : [colors.down, colors.down];
-  const ink = buy ? colors.ink : '#FFFFFF';
+  // Spendable USDC for the chosen source: your wallet, or what the grant lets you invest right now.
+  const spendable = grant ? toInvestNow(grant) : usdc;
+  const setMax = () => {
+    Haptics.selectionAsync();
+    if (buy) setText((Math.floor(fromUnits(spendable, USDC_DECIMALS) * 100) / 100).toString());
+    else setPct(100);
+  };
+  const setHalf = () => {
+    Haptics.selectionAsync();
+    if (buy) setText((Math.floor(fromUnits(spendable, USDC_DECIMALS) * 50) / 100).toString());
+    else setPct(50);
+  };
+  const payOptions = [
+    { id: 'wallet', label: 'My wallet' },
+    ...received.map((g) => ({ id: g.grantId, label: `${nameOf(g.sponsor)}’s allowance · ${dollars(toInvestNow(g))} left this week` })),
+  ];
+  const ruleNote =
+    !rule || rule.ok
+      ? null
+      : rule.reason === 'stock'
+        ? `${ticker} isn’t on ${sponsorName}’s list, so this buy needs their approval.`
+        : rule.reason === 'perBuy'
+          ? `Over the ${dollars(grant!.perBuyCap)} per-buy cap, so this buy needs ${sponsorName}’s approval.`
+          : rule.reason === 'weekly'
+            ? `Over the ${dollars(grant!.remainingThisWeek)} left this week, so this buy needs ${sponsorName}’s approval.`
+            : null;
+
+  const usdcPill = (
+    <View style={styles.tokenPill}>
+      <View style={styles.usdcDot}>
+        <Icon name="dollar" size={14} color={colors.ink} strokeWidth={2.4} />
+      </View>
+      <Text style={styles.tokenText}>USDC</Text>
+    </View>
+  );
+  const stockPill = (
+    <View style={styles.tokenPill}>
+      <TickerBadge ticker={ticker} size={26} icon={stock.icon} />
+      <Text style={styles.tokenText}>{ticker}</Text>
+    </View>
+  );
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" onRequestClose={busy ? undefined : onClose}>
-      <View style={[styles.sheet, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 14 }]}>
+      <View style={[styles.sheet, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 10 }]}>
+        <View pointerEvents="none" style={[styles.aura, { backgroundImage: `radial-gradient(70% 55% at 50% 0%, ${tone}26, ${tone}00 80%)` }]} />
 
-        {phase === 'done' && result ? (
+        {phase === 'done' && result?.requested && grant ? (
           <View style={styles.done}>
-            <CheckBurst color={buy ? colors.up : colors.down} />
+            <CheckBurst color={colors.goldSoft} />
+            <Text style={styles.doneTitle}>Sent to {sponsorName}</Text>
+            <Text style={styles.doneNote}>
+              {`${dollars(amountIn)} of ${ticker} is waiting for their approval. If they say yes, the ${ticker} lands in your wallet on Base.`}
+            </Text>
+            <Text
+              onPress={() => {
+                onClose();
+                router.push({ pathname: '/sponsor/[grantId]', params: { grantId: grant.grantId } });
+              }}
+              style={styles.link}
+            >
+              View the grant
+            </Text>
+            <Pressable accessibilityRole="button" onPress={onClose} style={({ pressed }) => [styles.cta, pressed && { opacity: 0.85 }]}>
+              <Text style={styles.ctaText}>Done</Text>
+            </Pressable>
+          </View>
+        ) : phase === 'done' && result ? (
+          <View style={styles.done}>
+            <CheckBurst color={tone} />
             <Text style={styles.doneTitle}>
-              {result.settled ? (buy ? 'Bought' : 'Sold') : buy ? 'Buying' : 'Selling'} {buy ? `${tokenAmount(result.amountOut)} ${stock.symbol}` : stock.symbol}
+              {result.settled ? (buy ? 'Bought' : 'Sold') : buy ? 'Buying' : 'Selling'} {buy ? `${tokenAmount(result.amountOut)} ${ticker}` : ticker}
             </Text>
             <Text style={styles.doneNote}>
               {result.settled
@@ -176,134 +297,185 @@ export function TradeSheet({ visible, side, onClose, stock, usdc, held, onTraded
             <Text onPress={() => WebBrowser.openBrowserAsync(`https://basescan.org/token/${stock.address}`)} style={styles.link}>
               View token on Basescan
             </Text>
-            <Liquid variant="solid" gradient={[colors.pill, colors.pill]} onPress={onClose} style={styles.cta}>
-              <Text style={[styles.ctaText, { color: colors.ink }]}>Done</Text>
-            </Liquid>
+            <Pressable accessibilityRole="button" onPress={onClose} style={({ pressed }) => [styles.cta, pressed && { opacity: 0.85 }]}>
+              <Text style={styles.ctaText}>Done</Text>
+            </Pressable>
           </View>
         ) : (
           <>
             <View style={styles.head}>
-              <TickerBadge ticker={stock.symbol.replace(/c$/, '')} size={42} icon={stock.icon} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.kicker}>{buy ? 'BUY' : 'SELL'} · BASE</Text>
-                <Text style={styles.title}>{stock.symbol}</Text>
-              </View>
-              <GlassIconButton icon="close" size={38} accessibilityLabel="Close" onPress={busy ? () => {} : onClose} />
+              <GlassIconButton icon="close" size={42} accessibilityLabel="Close" onPress={busy ? () => {} : onClose} />
+              <Text style={styles.title}>{buy ? 'Buy' : 'Sell'}</Text>
+              <View style={{ width: 42 }} />
             </View>
 
-            <View style={styles.amountWrap}>
-              <View style={styles.amountRow}>
-                {buy && <Text style={styles.cur}>$</Text>}
-                <Text style={styles.big} numberOfLines={1} adjustsFontSizeToFit>
-                  {buy ? text || '0' : tokenAmount(fromUnits(amountIn, stock.decimals))}
-                </Text>
-                {!buy && <Text style={styles.cur}> {stock.symbol}</Text>}
-              </View>
-              <View style={styles.estimate}>
-                {quoting ? (
-                  <ActivityIndicator size="small" color={colors.mute} />
-                ) : (
-                  <Icon name={out != null ? 'arrowDown' : 'wallet'} size={14} color={colors.mute} strokeWidth={2.2} />
-                )}
-                <Text style={styles.estimateText}>
-                  {out != null
-                    ? buy
-                      ? `${tokenAmount(out)} ${stock.symbol}`
-                      : `${usd(out)} USDC`
-                    : buy
-                      ? `Wallet ${usd(fromUnits(usdc, USDC_DECIMALS))}`
-                      : `You hold ${tokenAmount(fromUnits(held, stock.decimals))} ${stock.symbol}`}
-                </Text>
-              </View>
-            </View>
-
-            <View style={styles.chips}>
-              {buy
-                ? [...BUY_CHIPS, 'max'].map((c) => {
-                    const on = c !== 'max' && text === c;
-                    return (
-                      <Pressable
-                        key={c}
-                        hitSlop={8}
-                        onPress={() => {
-                          Haptics.selectionAsync();
-                          setText(c === 'max' ? (Math.floor(fromUnits(usdc, USDC_DECIMALS) * 100) / 100).toString() : c);
-                        }}
-                        style={styles.chip}
-                      >
-                        <Text style={[styles.chipText, on && { color: '#FFFFFF' }]}>{c === 'max' ? 'Max' : `$${c}`}</Text>
-                      </Pressable>
-                    );
-                  })
-                : SELL_CHIPS.map((c) => (
-                    <Pressable key={c} hitSlop={8} onPress={() => { Haptics.selectionAsync(); setPct(c); }} style={styles.chip}>
-                      <Text style={[styles.chipText, pct === c && { color: '#FFFFFF' }]}>{c === 100 ? 'Max' : `${c}%`}</Text>
-                    </Pressable>
-                  ))}
-            </View>
-
-            {buy && (
-              <View style={styles.pad}>
-                {['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'del'].map((k) => (
-                  <View key={k} style={styles.keyCell}>
-                    <Liquid variant="ghost" haptic="none" squash={0.8} accessibilityLabel={k === 'del' ? 'Delete' : k} onPress={() => press(k)} style={styles.key}>
-                      {k === 'del' ? <Icon name="backspace" size={24} color={colors.fg} strokeWidth={1.8} /> : <Text style={styles.keyText}>{k}</Text>}
-                    </Liquid>
+            <ScrollView bounces={false} showsVerticalScrollIndicator={false} contentContainerStyle={styles.body}>
+              {/* You pay */}
+              <View style={styles.card}>
+                <View style={styles.cardTop}>
+                  {buy ? usdcPill : stockPill}
+                  <View style={styles.cardChips}>
+                    {buy ? (
+                      <>
+                        <Chip label="Half" onPress={setHalf} />
+                        <Chip label="Max" onPress={setMax} />
+                      </>
+                    ) : (
+                      SELL_CHIPS.map((c) => <Chip key={c} label={c === 100 ? 'Max' : `${c}%`} on={pct === c} onPress={() => { Haptics.selectionAsync(); setPct(c); }} />)
+                    )}
                   </View>
-                ))}
-              </View>
-            )}
-
-            <View style={styles.review}>
-              {quote ? (
-                <View style={styles.stats}>
-                  <Stat label="Price impact" value={quote.priceImpactPct == null ? '—' : `${Math.abs(quote.priceImpactPct).toFixed(2)}%`} warn={quote.priceImpactPct != null && Math.abs(quote.priceImpactPct) > 2} />
-                  <View style={styles.sep} />
-                  <Stat label="Slippage" value={`${(quote.slippageBps / 100).toFixed(1)}%`} />
-                  <View style={styles.sep} />
-                  <Stat label="Route" value={quote.venues.map(venueName).join(' + ') || 'Base'} />
                 </View>
-              ) : (
-                <Text style={[styles.hint, problem != null && { color: colors.down }]}>
-                  {problem ??
-                    (short
-                      ? `You need ${usd(inValue! - fromUnits(usdc, USDC_DECIMALS))} more USDC on Base.`
-                      : buy
-                        ? `Swaps USDC for ${stock.symbol} on Base · minimum $${MIN_BUY_USD}`
-                        : `Swaps your ${stock.symbol} back to USDC on Base`)}
+                <Text style={styles.big} numberOfLines={1} adjustsFontSizeToFit>
+                  {buy ? (text ? `$${text}` : '$0') : tokenAmount(inValue)}
                 </Text>
-              )}
-            </View>
+                <Text style={[styles.balance, short && { color: colors.down }]}>
+                  {grant
+                    ? `Allowance: ${dollars(grant.balance)} · ${dollars(toInvestNow(grant))} left this week`
+                    : `Balance: ${buy ? `${usd(fromUnits(usdc, USDC_DECIMALS))} USDC` : `${tokenAmount(fromUnits(held, stock.decimals))} ${ticker}`}`}
+                </Text>
+              </View>
 
-            <Liquid
-              variant={canSubmit ? 'solid' : 'glass'}
-              gradient={money as [string, string]}
-              halo={buy ? '#2FD574' : '#FF4D4F'}
-              haptic="medium"
-              disabled={!canSubmit && !busy}
-              onPress={() => {
-                if (busy) return;
-                if (short) {
-                  onClose();
-                  onAddMoney();
-                } else submit();
-              }}
-              style={styles.cta}
-            >
-              {busy ? (
-                <View style={styles.busy}>
-                  <ActivityIndicator color={ink} />
-                  <Text style={[styles.ctaText, { color: ink }]}>{phase === 'sending' ? 'Confirm with your passkey' : 'Finishing on Base…'}</Text>
+              {/* You get */}
+              <View style={[styles.card, styles.cardBelow]}>
+                <View style={styles.cardTop}>
+                  {buy ? stockPill : usdcPill}
+                  {quoting && <ActivityIndicator size="small" color={colors.mute} />}
                 </View>
-              ) : (
-                <Text style={[styles.ctaText, { color: canSubmit ? ink : colors.mute }]}>{label}</Text>
+                <Text style={[styles.big, out == null && { color: colors.dim }]} numberOfLines={1} adjustsFontSizeToFit>
+                  {out == null ? '0' : buy ? tokenAmount(out) : usd(out)}
+                </Text>
+                <Text style={styles.balance}>Balance: {buy ? `${tokenAmount(fromUnits(held, stock.decimals))} ${ticker}` : `${usd(fromUnits(usdc, USDC_DECIMALS))} USDC`}</Text>
+              </View>
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={buy ? 'Switch to sell' : 'Switch to buy'}
+                disabled={busy || (buy && held === 0n)}
+                onPress={flip}
+                style={({ pressed }) => [styles.flip, (buy && held === 0n) && { opacity: 0.45 }, pressed && { transform: [{ scale: 0.94 }] }]}
+              >
+                <Icon name="swap" size={20} color={colors.ink} strokeWidth={2.3} />
+              </Pressable>
+
+              <Pressable
+                accessibilityRole="button"
+                disabled={!canSubmit && !busy}
+                onPress={() => {
+                  if (busy) return;
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                  if (short) {
+                    if (grant) return;
+                    onClose();
+                    onAddMoney();
+                  } else submit();
+                }}
+                style={({ pressed }) => [styles.cta, !canSubmit && !busy && { opacity: 0.45 }, pressed && { opacity: 0.85 }]}
+              >
+                {busy ? (
+                  <View style={styles.busy}>
+                    <ActivityIndicator color={colors.ink} />
+                    <Text style={styles.ctaText}>{phase === 'sending' ? (asking ? 'Sending…' : 'Confirming…') : 'Finishing on Base…'}</Text>
+                  </View>
+                ) : (
+                  <Text style={styles.ctaText}>{label}</Text>
+                )}
+              </Pressable>
+
+              <View style={styles.details}>
+                {quote ? (
+                  <>
+                    <Detail k="Rate" v={rate ? `1 ${ticker} = ${usd(rate)}` : '—'} />
+                    <Detail k="Price impact" v={quote.priceImpactPct == null ? '—' : `${Math.abs(quote.priceImpactPct).toFixed(2)}%`} warn={quote.priceImpactPct != null && Math.abs(quote.priceImpactPct) > 2} />
+                    <Detail k="Max slippage" v={`${(quote.slippageBps / 100).toFixed(1)}%`} />
+                    <Detail k="Route" v={quote.venues.map(venueName).join(' + ') || 'Base'} last={!ruleNote} />
+                    {ruleNote && <Text style={styles.hint}>{ruleNote}</Text>}
+                  </>
+                ) : (
+                  <Text style={[styles.hint, problem != null && { color: colors.down }]}>
+                    {problem ??
+                      (short
+                        ? grant
+                          ? `${sponsorName} set aside ${dollars(grant.balance)}. Ask them to top it up for more.`
+                          : `You need ${usd(inValue - fromUnits(usdc, USDC_DECIMALS))} more USDC on Base.`
+                        : ruleNote ??
+                          (grant
+                            ? `${sponsorName}’s USDC buys ${ticker} on Base; the ${ticker} is yours · minimum $${MIN_BUY_USD}`
+                            : buy
+                              ? `Swaps USDC for ${ticker} on Base · minimum $${MIN_BUY_USD}`
+                              : `Swaps your ${ticker} back to USDC on Base`))}
+                  </Text>
+                )}
+              </View>
+
+              {buy && received.length > 0 && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Pay with"
+                  disabled={busy}
+                  onPress={() => {
+                    Haptics.selectionAsync();
+                    setPayOpen(true);
+                  }}
+                  style={({ pressed }) => [styles.payWith, pressed && { opacity: 0.75 }]}
+                >
+                  <Text style={styles.payKey}>Pay with</Text>
+                  <Text style={styles.payVal} numberOfLines={1}>
+                    {grant ? `${sponsorName}’s allowance · ${dollars(toInvestNow(grant))} left this week` : 'My wallet'}
+                  </Text>
+                  <Icon name="chevronDown" size={16} color={colors.mute} strokeWidth={2.2} />
+                </Pressable>
               )}
-            </Liquid>
-            <Text style={styles.fine}>Tokenized stock on Base. Not investment advice. Prices can move before the trade lands.</Text>
+
+              {buy && (
+                <View style={styles.pad}>
+                  {['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'del'].map((k) => (
+                    <View key={k} style={styles.keyCell}>
+                      <Liquid variant="ghost" haptic="none" squash={0.8} accessibilityLabel={k === 'del' ? 'Delete' : k} onPress={() => press(k)} style={styles.key}>
+                        {k === 'del' ? <Icon name="backspace" size={22} color={colors.fg} strokeWidth={1.8} /> : <Text style={styles.keyText}>{k}</Text>}
+                      </Liquid>
+                    </View>
+                  ))}
+                </View>
+              )}
+
+              <Text style={styles.fine}>Tokenized stock on Base. Not investment advice. Prices can move before the trade lands.</Text>
+            </ScrollView>
           </>
         )}
       </View>
+
+      <OptionSheet
+        visible={payOpen}
+        title="Pay with"
+        options={payOptions}
+        selected={grant ? grant.grantId : 'wallet'}
+        onSelect={(id) => {
+          setPayWith(id);
+          setQuote(null);
+          setProblem(null);
+        }}
+        onClose={() => setPayOpen(false)}
+      />
     </Modal>
+  );
+}
+
+function Chip({ label, on, onPress }: { label: string; on?: boolean; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" hitSlop={6} onPress={onPress} style={({ pressed }) => [styles.chip, on && styles.chipOn, pressed && { opacity: 0.7 }]}>
+      <Text style={[styles.chipText, on && { color: colors.ink }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function Detail({ k, v, warn, last }: { k: string; v: string; warn?: boolean; last?: boolean }) {
+  return (
+    <View style={[styles.detail, !last && styles.detailRule]}>
+      <Text style={styles.detailKey}>{k}</Text>
+      <Text style={[styles.detailVal, warn && { color: colors.down }]} numberOfLines={1}>
+        {v}
+      </Text>
+    </View>
   );
 }
 
@@ -327,48 +499,54 @@ function CheckBurst({ color }: { color: string }) {
   );
 }
 
-function Stat({ label, value, warn }: { label: string; value: string; warn?: boolean }) {
-  return (
-    <View style={styles.stat}>
-      <Text style={styles.statLabel}>{label}</Text>
-      <Text style={[styles.statValue, warn && { color: colors.down }]} numberOfLines={1}>
-        {value}
-      </Text>
-    </View>
-  );
-}
+const GLASS = 'rgba(255,255,255,0.06)';
+const EDGE = 'rgba(255,255,255,0.08)';
 
 const styles = StyleSheet.create({
-  sheet: { flex: 1, paddingHorizontal: 20, backgroundColor: '#0E0E10' },
-  aura: { position: 'absolute', left: 0, right: 0, top: 0, height: 300 },
-  head: { marginTop: 16, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  kicker: { fontFamily: fonts.bold, fontSize: 11.5, letterSpacing: 1.4, color: colors.mute },
-  title: { marginTop: 1, fontFamily: fonts.extrabold, fontSize: 18, letterSpacing: tracking(-1.6, 18), color: '#FFFFFF' },
-  amountWrap: { flex: 1, minHeight: 130, justifyContent: 'center', alignItems: 'center' },
-  amountRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'center', maxWidth: '100%' },
-  cur: { marginTop: 8, fontFamily: fonts.bold, fontSize: 22, color: colors.mute },
-  big: { fontFamily: fonts.extrabold, fontSize: 52, lineHeight: 60, letterSpacing: tracking(-4, 52), color: '#FFFFFF' },
-  estimate: { marginTop: 4, height: 28, flexDirection: 'row', alignItems: 'center', gap: 7 },
-  estimateText: { fontFamily: fonts.semibold, fontSize: 13.5, color: colors.fg },
-  chips: { marginTop: 6, flexDirection: 'row', justifyContent: 'space-around' },
-  chip: { paddingVertical: 10, paddingHorizontal: 14 },
-  chipText: { fontFamily: fonts.bold, fontSize: 15, color: colors.mute },
-  pad: { marginTop: 4, flexDirection: 'row', flexWrap: 'wrap' },
-  keyCell: { width: '33.33%', height: 60, alignItems: 'center', justifyContent: 'center' },
-  key: { width: 96, height: 54, borderRadius: 27 },
-  keyText: { fontFamily: fonts.extrabold, fontSize: 26, letterSpacing: 1, color: '#FFFFFF' },
-  review: { marginTop: 8, minHeight: 58, justifyContent: 'center' },
-  stats: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8 },
-  stat: { flex: 1, alignItems: 'center', gap: 3, paddingHorizontal: 6 },
-  statLabel: { fontFamily: fonts.medium, fontSize: 11, color: colors.mute },
-  statValue: { fontFamily: fonts.bold, fontSize: 13.5, color: colors.fg },
-  sep: { width: StyleSheet.hairlineWidth, height: 26, backgroundColor: 'rgba(255,255,255,0.14)' },
-  hint: { textAlign: 'center', fontFamily: fonts.medium, fontSize: 12.5, lineHeight: 12.5 * 1.4, color: colors.mute },
-  cta: { marginTop: 10, height: 54, borderRadius: 27 },
-  ctaText: { fontFamily: fonts.extrabold, fontSize: 16 },
+  sheet: { flex: 1, backgroundColor: colors.bg },
+  aura: { position: 'absolute', left: 0, right: 0, top: 0, height: 360 },
+  head: { paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  title: { fontFamily: fonts.bold, fontSize: 17, letterSpacing: tracking(-1.5, 17), color: colors.fg },
+  body: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 8 },
+
+  card: { borderRadius: 26, padding: 16, minHeight: 150, backgroundColor: GLASS, borderWidth: StyleSheet.hairlineWidth, borderColor: EDGE },
+  cardBelow: { marginTop: 8 },
+  cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 36 },
+  tokenPill: { height: 36, paddingLeft: 5, paddingRight: 12, borderRadius: 18, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(255,255,255,0.08)' },
+  usdcDot: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.goldSoft },
+  tokenText: { fontFamily: fonts.bold, fontSize: 14.5, color: colors.fg },
+  cardChips: { flexDirection: 'row', gap: 6 },
+  chip: { height: 30, paddingHorizontal: 12, borderRadius: 15, justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.08)' },
+  chipOn: { backgroundColor: colors.pill },
+  chipText: { fontFamily: fonts.bold, fontSize: 12.5, color: colors.subtle },
+  big: { marginTop: 10, textAlign: 'center', fontFamily: fonts.extrabold, fontSize: 44, lineHeight: 50, letterSpacing: tracking(-3, 44), color: '#FFFFFF', fontVariant: ['tabular-nums'] },
+  balance: { marginTop: 2, textAlign: 'center', fontFamily: fonts.medium, fontSize: 13, color: colors.mute, fontVariant: ['tabular-nums'] },
+
+  // Sits on the seam between the two cards.
+  flip: { position: 'absolute', top: 18 + 150 - 24 + 4, alignSelf: 'center', width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.goldSoft, boxShadow: '0 6px 18px rgba(0,0,0,0.45)' },
+
+  cta: { marginTop: 14, height: 54, borderRadius: 27, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.pill },
+  ctaText: { fontFamily: fonts.bold, fontSize: 16, letterSpacing: tracking(-0.5, 16), color: colors.ink },
   busy: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  fine: { marginTop: 10, textAlign: 'center', fontFamily: fonts.medium, fontSize: 11.5, color: colors.dim },
-  done: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingTop: 0, paddingBottom: 6, gap: 10 },
+
+  details: { marginTop: 12, borderRadius: 20, paddingHorizontal: 16, backgroundColor: GLASS, borderWidth: StyleSheet.hairlineWidth, borderColor: EDGE },
+  detail: { height: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  detailRule: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.07)' },
+  detailKey: { fontFamily: fonts.medium, fontSize: 13.5, color: colors.mute },
+  detailVal: { flexShrink: 1, fontFamily: fonts.semibold, fontSize: 13.5, color: colors.fg, fontVariant: ['tabular-nums'] },
+  hint: { paddingVertical: 14, textAlign: 'center', fontFamily: fonts.medium, fontSize: 12.5, lineHeight: 12.5 * 1.4, color: colors.mute },
+
+  payWith: { marginTop: 12, height: 46, paddingHorizontal: 16, borderRadius: 23, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: GLASS, borderWidth: StyleSheet.hairlineWidth, borderColor: EDGE },
+  payKey: { fontFamily: fonts.medium, fontSize: 13.5, color: colors.mute },
+  payVal: { flex: 1, textAlign: 'right', fontFamily: fonts.semibold, fontSize: 13.5, color: colors.fg, fontVariant: ['tabular-nums'] },
+
+  pad: { marginTop: 8, flexDirection: 'row', flexWrap: 'wrap' },
+  keyCell: { width: '33.33%', height: 52, alignItems: 'center', justifyContent: 'center' },
+  key: { width: 96, height: 46, borderRadius: 23 },
+  keyText: { fontFamily: fonts.extrabold, fontSize: 24, letterSpacing: 1, color: '#FFFFFF' },
+  fine: { marginTop: 8, textAlign: 'center', fontFamily: fonts.medium, fontSize: 11.5, color: colors.dim },
+
+  done: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 20, paddingBottom: 6, gap: 10 },
   burst: { width: 96, height: 96, alignItems: 'center', justifyContent: 'center' },
   wave: { position: 'absolute', width: 76, height: 76, borderRadius: 38, borderWidth: 2 },
   doneIcon: { width: 76, height: 76, borderRadius: 38, alignItems: 'center', justifyContent: 'center' },

@@ -1,4 +1,5 @@
 import type { OpenSquad } from '@/lib/api';
+import { testSymbolFor } from '@/lib/stockNames';
 
 const USDC = 1_000_000n;
 
@@ -31,7 +32,7 @@ export function timeLeft(deadline: string, now = Date.now()) {
 export const shortAddress = (address: string) => `${address.slice(0, 6)}…${address.slice(-4)}`;
 
 /** The ticker without the tokenized "c" suffix, or a placeholder while the stock is unindexed. */
-export const tickerOf = (squad: OpenSquad) => squad.stock.symbol?.replace(/c$/, '') ?? '?';
+export const tickerOf = (squad: OpenSquad) => (squad.stock.symbol ?? testSymbolFor(squad.stock.address))?.replace(/c$/, '') ?? 'Stock';
 
 export type HotStock = {
   address: string;

@@ -1,111 +1,200 @@
-import { useMemo } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { router } from 'expo-router';
+import { useMemo, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon, type IconName } from '@/components/Icon';
 import { ScreenHeader } from '@/components/ScreenHeader';
-import { colors, fonts, tracking, vivid } from '@/theme';
+import { OptionSheet } from '@/components/OptionSheet';
+import { TickerBadge } from '@/features/home/TickerBadge';
+import { BaseLogo } from './BaseLogo';
+import { localMoney } from '@/lib/currency';
+import { colors, fonts, tracking } from '@/theme';
 
+import { CATEGORIES, flow, monthKey, monthName, STATUSES } from './shared';
 import type { ActivityItem } from './types';
 import { useActivity } from './useActivity';
 
-const KIND: Record<ActivityItem['kind'], { icon: IconName; tone: string; bg: string }> = {
-  filled: { icon: 'check', tone: colors.up, bg: 'rgba(47,213,116,0.14)' },
-  boost: { icon: 'bolt', tone: colors.goldSoft, bg: 'rgba(217,208,174,0.14)' },
-  deposit: { icon: 'bank', tone: colors.goldSoft, bg: 'rgba(217,208,174,0.14)' },
-  refund: { icon: 'undo', tone: colors.body, bg: 'rgba(255,255,255,0.08)' },
+const KIND: Record<ActivityItem['kind'], { icon: IconName; tone: string }> = {
+  filled: { icon: 'check', tone: colors.up },
+  boost: { icon: 'bolt', tone: colors.goldSoft },
+  deposit: { icon: 'download', tone: colors.up },
+  seat: { icon: 'users', tone: colors.body },
+  withdrawal: { icon: 'arrowUp', tone: colors.body },
+  sale: { icon: 'chart', tone: colors.body },
+  refund: { icon: 'undo', tone: colors.body },
 };
 
-const dayLabel = (iso: string) => {
-  const days = Math.floor((startOfDay(Date.now()) - startOfDay(new Date(iso).getTime())) / 86_400_000);
-  return days <= 0 ? 'Today' : days === 1 ? 'Yesterday' : 'Earlier';
-};
-const startOfDay = (t: number) => new Date(new Date(t).setHours(0, 0, 0, 0)).getTime();
+const STATUS_LABEL: Record<ActivityItem['status'], string> = { completed: 'Completed', pending: 'Pending', reversed: 'Reversed' };
 
-/** Everything that happened to the person's money and squads, newest first. */
+/** Every move of the person's money and stock: filter by category, status and month, and email a statement. */
 export function ActivityScreen() {
   const insets = useSafeAreaInsets();
-  const { items } = useActivity();
+  const { items: all } = useActivity();
+  const [category, setCategory] = useState('all');
+  const [status, setStatus] = useState('all');
+  const [month, setMonth] = useState('all');
+  const [open, setOpen] = useState<null | 'category' | 'status' | 'month'>(null);
+
+  const months = useMemo(() => [...new Set((all ?? []).map((i) => monthKey(i.at)))].sort().reverse(), [all]);
+
+  const items = useMemo(() => {
+    const kinds = CATEGORIES.find((c) => c.id === category)!.kinds;
+    const want = STATUSES.find((x) => x.id === status)!.value;
+    return (all ?? []).filter((i) => (!kinds || kinds.includes(i.kind)) && (!want || i.status === want) && (month === 'all' || monthKey(i.at) === month));
+  }, [all, category, status, month]);
+
+  const totals = useMemo(() => flow(items), [items]);
 
   const groups = useMemo(() => {
     const map = new Map<string, ActivityItem[]>();
-    for (const it of items ?? []) map.set(dayLabel(it.at), [...(map.get(dayLabel(it.at)) ?? []), it]);
+    for (const it of items) {
+      const k = monthKey(it.at);
+      map.set(k, [...(map.get(k) ?? []), it]);
+    }
     return [...map.entries()];
   }, [items]);
-  const pending = (items ?? []).filter((i) => i.pending).length;
-  const done = (items?.length ?? 0) - pending;
 
   return (
     <View style={styles.root}>
-      <View pointerEvents="none" style={styles.tint} />
-      <ScreenHeader title="Activity" />
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 20, paddingBottom: insets.bottom + 32 }}>
+      <ScreenHeader
+        title="Activity"
+        right={
+          <Pressable accessibilityRole="button" accessibilityLabel="Statements" hitSlop={8} onPress={() => router.push('/statement')} style={styles.statementBtn}>
+            <Icon name="receipt" size={16} color={colors.fg} strokeWidth={2} />
+            <Text style={styles.statementText}>Statements</Text>
+          </Pressable>
+        }
+      />
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 32 }}>
         <View style={styles.summary}>
-          <Text style={styles.kicker}>THIS WEEK</Text>
-          <Text style={styles.big}>
-            {items?.length ?? 0} {items?.length === 1 ? 'move' : 'moves'}
-          </Text>
-          <Text style={styles.sub}>Squads, boosts and money in, all in one place.</Text>
-          <View style={styles.pills}>
-            <View style={styles.pill}>
-              <View style={[styles.dot, { backgroundColor: colors.up }]} />
-              <Text style={styles.pillLabel}>Done</Text>
-              <Text style={styles.pillValue}>{done}</Text>
-            </View>
-            <View style={styles.pill}>
-              <View style={[styles.dot, { backgroundColor: vivid.amber }]} />
-              <Text style={styles.pillLabel}>Pending</Text>
-              <Text style={styles.pillValue}>{pending}</Text>
-            </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.kicker}>MONEY IN</Text>
+            <Text style={[styles.big, { color: colors.up }]}>{localMoney(totals.inn)}</Text>
+          </View>
+          <View style={styles.rule} />
+          <View style={{ flex: 1, paddingLeft: 18 }}>
+            <Text style={styles.kicker}>MONEY OUT</Text>
+            <Text style={styles.big}>{localMoney(totals.out)}</Text>
           </View>
         </View>
 
-        {groups.map(([label, rows]) => (
-          <View key={label}>
-            <Text style={styles.group}>{label.toUpperCase()}</Text>
+        <View style={styles.selects}>
+          <Select label={CATEGORIES.find((c) => c.id === category)!.label} on={category !== 'all'} onPress={() => setOpen('category')} />
+          <Select label={STATUSES.find((x) => x.id === status)!.label} on={status !== 'all'} onPress={() => setOpen('status')} />
+          <Select label={month === 'all' ? 'All time' : monthName(month)} on={month !== 'all'} onPress={() => setOpen('month')} />
+        </View>
+
+        {groups.map(([key, rows]) => (
+          <View key={key}>
+            <Text style={styles.group}>{monthName(key)}</Text>
             {rows.map((it) => {
               const k = KIND[it.kind];
               return (
                 <View key={it.id} style={styles.row}>
-                  <View style={[styles.icon, { backgroundColor: k.bg }]}>
-                    <Icon name={k.icon} size={20} color={k.tone} strokeWidth={2} />
-                  </View>
+                  {it.network ? (
+                    <BaseLogo size={44} />
+                  ) : it.ticker ? (
+                    <View style={{ width: 44, height: 44 }}>
+                      <TickerBadge ticker={it.ticker} size={44} icon={it.icon} />
+                      {(it.kind === 'seat' || it.kind === 'refund' || it.kind === 'filled') && (
+                        <View style={styles.squadDot}>
+                          <Icon name="users" size={10} color={colors.ink} strokeWidth={2.4} />
+                        </View>
+                      )}
+                    </View>
+                  ) : (
+                    <View style={styles.icon}>
+                      <Icon name={k.icon} size={19} color={k.tone} strokeWidth={2} />
+                    </View>
+                  )}
                   <View style={{ flex: 1 }}>
                     <Text style={styles.rowTitle}>{it.title}</Text>
-                    <Text style={styles.rowSub}>{it.subtitle}</Text>
+                    <Text style={styles.rowSub}>
+                      {new Date(it.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} · {it.subtitle}
+                    </Text>
                   </View>
-                  <View style={{ alignItems: 'flex-end' }}>
-                    <Text style={[styles.amount, it.kind === 'filled' && { color: colors.up }, it.kind === 'boost' && { color: colors.goldSoft }]}>{it.amount}</Text>
-                    {!!it.amountNote && <Text style={styles.rowSub}>{it.amountNote}</Text>}
+                  <View style={{ alignItems: 'flex-end', gap: 2 }}>
+                    <Text style={[styles.amount, (it.kind === 'filled' || it.kind === 'deposit' || it.kind === 'refund') && { color: colors.up }, it.status === 'reversed' && { color: colors.mute, textDecorationLine: 'line-through' }]}>
+                      {it.amount}
+                    </Text>
+                    <Text style={[styles.status, it.status === 'pending' && { color: colors.goldSoft }]}>{STATUS_LABEL[it.status]}</Text>
                   </View>
                 </View>
               );
             })}
           </View>
         ))}
-        {items?.length === 0 && <Text style={styles.empty}>Nothing yet. Join a squad and it shows up here.</Text>}
+        {items.length === 0 && (
+          <Text style={styles.empty}>
+            {all === null ? 'Loading…' : all.length === 0 ? 'Nothing yet. Money you add and squads you join show up here.' : 'Nothing matches these filters.'}
+          </Text>
+        )}
       </ScrollView>
+
+      <OptionSheet
+        visible={open === 'category'}
+        title="Category"
+        options={CATEGORIES.map((c) => ({ id: c.id, label: c.label }))}
+        selected={category}
+        onSelect={setCategory}
+        onClose={() => setOpen(null)}
+      />
+      <OptionSheet
+        visible={open === 'status'}
+        title="Status"
+        options={[
+          { id: 'all', label: 'All statuses' },
+          { id: 'completed', label: 'Completed' },
+          { id: 'pending', label: 'Pending' },
+          { id: 'reversed', label: 'Reversed' },
+        ]}
+        selected={status}
+        onSelect={setStatus}
+        onClose={() => setOpen(null)}
+      />
+      <OptionSheet
+        visible={open === 'month'}
+        title="Month"
+        options={[{ id: 'all', label: 'All time' }, ...months.map((m) => ({ id: m, label: monthName(m) }))]}
+        selected={month}
+        onSelect={setMonth}
+        onClose={() => setOpen(null)}
+      />
     </View>
+  );
+}
+
+function Select({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} style={[styles.select, on && styles.selectOn]}>
+      <Text style={[styles.selectText, on && { color: colors.fg }]} numberOfLines={1}>
+        {label}
+      </Text>
+      <Icon name="chevronDown" size={14} color={on ? colors.fg : colors.mute} strokeWidth={2} />
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  tint: { display: 'none' },
-  summary: { padding: 20, borderRadius: 28, backgroundColor: colors.card },
-  kicker: { fontFamily: fonts.bold, fontSize: 12, letterSpacing: 1, color: colors.mute },
-  big: { marginTop: 8, fontFamily: fonts.extrabold, fontSize: 40, letterSpacing: tracking(-4, 40), color: colors.fg },
-  sub: { marginTop: 6, fontFamily: fonts.medium, fontSize: 15, color: colors.mute },
-  pills: { marginTop: 18, flexDirection: 'row', gap: 10 },
-  pill: { flex: 1, height: 48, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.06)' },
-  dot: { width: 7, height: 7, borderRadius: 4 },
-  pillLabel: { flex: 1, fontFamily: fonts.semibold, fontSize: 15, color: colors.body },
-  pillValue: { fontFamily: fonts.bold, fontSize: 16, color: colors.fg },
-  group: { marginTop: 24, marginBottom: 6, fontFamily: fonts.bold, fontSize: 12, letterSpacing: 1, color: colors.mute },
+  statementBtn: { height: 36, paddingHorizontal: 13, borderRadius: 18, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(255,255,255,0.08)' },
+  statementText: { fontFamily: fonts.semibold, fontSize: 13.5, color: colors.fg },
+  summary: { marginTop: 8, padding: 20, flexDirection: 'row', alignItems: 'center', borderRadius: 24, backgroundColor: colors.card },
+  rule: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch', backgroundColor: 'rgba(255,255,255,0.14)' },
+  kicker: { fontFamily: fonts.bold, fontSize: 11, letterSpacing: 1, color: colors.mute },
+  big: { marginTop: 6, fontFamily: fonts.extrabold, fontSize: 24, letterSpacing: tracking(-2.5, 24), color: colors.fg },
+  selects: { marginTop: 14, flexDirection: 'row', gap: 8 },
+  select: { flex: 1, height: 40, paddingHorizontal: 12, borderRadius: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4, backgroundColor: 'rgba(255,255,255,0.06)' },
+  selectOn: { backgroundColor: 'rgba(255,255,255,0.14)' },
+  selectText: { flex: 1, fontFamily: fonts.semibold, fontSize: 13, color: colors.subtle },
+  group: { marginTop: 26, marginBottom: 4, fontFamily: fonts.bold, fontSize: 13, color: colors.mute },
   row: { paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 14 },
-  icon: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
-  rowTitle: { fontFamily: fonts.bold, fontSize: 17, color: colors.fg },
+  squadDot: { position: 'absolute', right: -3, bottom: -3, width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.goldSoft, borderWidth: 2, borderColor: colors.bg },
+  icon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.07)' },
+  rowTitle: { fontFamily: fonts.bold, fontSize: 16, color: colors.fg },
   rowSub: { marginTop: 2, fontFamily: fonts.medium, fontSize: 13, color: colors.mute },
-  amount: { fontFamily: fonts.bold, fontSize: 17, color: colors.fg },
-  empty: { paddingVertical: 36, textAlign: 'center', fontFamily: fonts.medium, fontSize: 14, color: colors.mute },
+  amount: { fontFamily: fonts.bold, fontSize: 16, color: colors.fg },
+  status: { fontFamily: fonts.medium, fontSize: 12, color: colors.mute },
+  empty: { paddingVertical: 40, textAlign: 'center', fontFamily: fonts.medium, fontSize: 14, color: colors.mute },
 });

@@ -1,18 +1,19 @@
 import { router } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Alert, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { Ambient, topGlows } from '@/components/Ambient';
-import { restoreSession, type Session } from '@/lib/api';
+import { sendEmailCode, signOut as endSession, restoreSession, verifyEmailCode, type Session } from '@/lib/api';
 import { preloadHome } from '@/lib/preload';
-import { unlockWithBiometrics } from '@/lib/unlock';
-import { hasInAppWallet, isUserCancel, sendEmailCode, signInWithEmailCode, continueWithPasskey, signOut } from '@/lib/wallet';
+import { passkeyEnabled, setPasskeyEnabled, unlockWithBiometrics } from '@/lib/unlock';
+import { createAccount, discardWallet, hasWallet, restoreAccount, signInWithPasskey, signOut } from '@/lib/wallet';
 import { ease } from '@/motion';
 import { colors } from '@/theme';
 
 import { OnboardingHeader } from './OnboardingHeader';
 import { Profile } from './Profile';
+import { RestorePhrase } from './RestorePhrase';
 import { EmailLogin } from './EmailLogin';
 import { Splash } from './Splash';
 import { Welcome } from './Welcome';
@@ -38,9 +39,10 @@ export function OnboardingFlow() {
   const [started, setStarted] = useState(false);
   const [step, setStep] = useState(0);
   const [session, setSession] = useState<Session | null>(null);
-  /** Which button is waiting on the passkey sheet, if any. */
-  const [pending, setPending] = useState<'create' | 'signIn' | null>(null);
-  const [authError, setAuthError] = useState<{ from: 'create' | 'signIn'; message: string } | null>(null);
+  /** New account, or bringing an existing one to this phone. */
+  const [mode, setMode] = useState<'create' | 'restore'>('create');
+  /** Proof that the email was confirmed with a code. The profile step hands it to the server. */
+  const [proof, setProof] = useState<string | undefined>();
   const [restored, setRestored] = useState<'pending' | 'home' | 'locked' | 'onboarding'>('pending');
   const [splashHeld, setSplashHeld] = useState(false);
   const splashOpacity = useSharedValue(1);
@@ -51,8 +53,8 @@ export function OnboardingFlow() {
       .catch(() => ({ status: 'signed-out' }) as const)
       .then((result) => {
         if (result.status === 'ready') {
-          // A login from before the in-app wallet has no wallet behind it: start over with email.
-          return hasInAppWallet().then(async (ok) => {
+          // A login with no wallet on this phone (older sign-in, or the wallet was removed): start over.
+          return hasWallet().then(async (ok) => {
             if (!ok) {
               await signOut().catch(() => {});
               return setRestored('onboarding');
@@ -63,8 +65,9 @@ export function OnboardingFlow() {
           });
         }
         if (result.status === 'needs-profile') {
-          setSession(result.session);
-          setStep(2);
+          // The account was started but the email was never confirmed here: do that first.
+          setMode('create');
+          setStep(1);
         }
         setRestored('onboarding');
       });
@@ -77,7 +80,11 @@ export function OnboardingFlow() {
     // Remembered: Face ID is the only step back in. Cancelling leaves the Welcome screen with
     // an unlock button, never the Coinbase sheet.
     if (restored === 'home') {
-      unlockWithBiometrics().then((ok) => (ok ? router.replace('/home') : setRestored('locked')));
+      passkeyEnabled().then(async (on) => {
+        // They turned the passkey off: straight in. Otherwise Face ID is the way back.
+        if (!on || (await unlockWithBiometrics())) router.replace('/home');
+        else setRestored('locked');
+      });
       return;
     }
     setStarted(true);
@@ -94,21 +101,89 @@ export function OnboardingFlow() {
     if (await unlockWithBiometrics()) finish();
   };
 
-  // Passkey: signs in if there is a passkey, creates one if not, then on to the profile.
+  const [pending, setPending] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  // Continue with passkey: Face ID opens the wallet on this phone, then straight in. Signing up with email
+  // is what links the email to it the first time.
   const authenticate = async () => {
     if (pending) return;
-    setPending('create');
+    setPending(true);
     setAuthError(null);
     try {
-      const next = await continueWithPasskey();
+      if (!(await hasWallet())) {
+        // Nothing on this phone: it may be a new phone, so confirm the email and use the recovery phrase.
+        startRestore();
+        return;
+      }
+      if (!(await unlockWithBiometrics())) return;
+      const next = await signInWithPasskey();
+      if (!next) return;
       setSession(next);
       if (next.user?.handle) finish();
-      else setStep(2);
+      else startCreate();
     } catch (e) {
-      if (!isUserCancel(e)) setAuthError({ from: 'create', message: e instanceof Error ? e.message : 'Couldn’t sign in. Try again.' });
+      setAuthError(e instanceof Error ? e.message : 'Couldn’t sign in. Try again.');
     } finally {
-      setPending(null);
+      setPending(false);
     }
+  };
+
+  // Right after the account is made: offer Face ID for next time, as a prompt over the finished profile.
+  const offerPasskey = () =>
+    Alert.alert('Continue with passkey next time?', 'Open Stokd with Face ID. No email code, no typing.', [
+      {
+        text: 'Not now',
+        style: 'cancel',
+        onPress: async () => {
+          await setPasskeyEnabled(false);
+          finish();
+        },
+      },
+      {
+        text: 'Turn on',
+        isPreferred: true,
+        onPress: async () => {
+          // Confirm it works now, so the first return isn't the first time Face ID is asked.
+          if (await unlockWithBiometrics()) await setPasskeyEnabled(true);
+          finish();
+        },
+      },
+    ]);
+
+  const startCreate = () => {
+    setMode('create');
+    setStep(1);
+  };
+
+  const startRestore = () => {
+    setMode('restore');
+    setStep(1);
+  };
+
+  const verifyEmail = async (email: string, code: string) => {
+    const result = await verifyEmailCode(email, code);
+    if (mode === 'create' && result.existing) {
+      throw new Error('That email already has a Stokd account. Go back and choose “I already have an account”.');
+    }
+    if (mode === 'restore' && !result.existing) throw new Error('No Stokd account uses that email.');
+    setProof(result.proof);
+    if (mode === 'restore') return setStep(3);
+    const next = await createAccount();
+    setSession(next);
+    if (next.user?.handle) finish();
+    else setStep(2);
+  };
+
+  const restore = async (phrase: string) => {
+    const next = await restoreAccount(phrase);
+    if (!next.user?.handle) {
+      await discardWallet();
+      await endSession().catch(() => {});
+      throw new Error('That phrase doesn’t belong to an existing Stokd account.');
+    }
+    setSession(next);
+    finish();
   };
 
   return (
@@ -122,30 +197,29 @@ export function OnboardingFlow() {
         <Welcome
           active={started && step === 0}
           onContinue={authenticate}
-          busy={pending === 'create'}
+          busy={pending}
           onSignIn={unlock}
           signInLabel={restored === 'locked' ? 'Unlock with Face ID' : undefined}
-          onEmail={() => setStep(1)}
-          error={authError?.message ?? null}
+          onEmail={startCreate}
+          error={authError}
         />
       </Layer>
       <Layer visible={step === 1}>
         <EmailLogin
           active={started && step === 1}
           onSendCode={sendEmailCode}
-          onVerify={async (email, code) => {
-            const next = await signInWithEmailCode(email, code);
-            setSession(next);
-            if (next.user?.handle) finish();
-            else setStep(2);
-          }}
+          onVerify={verifyEmail}
+          title={mode === 'create' ? 'Your email' : 'Confirm your email'}
         />
       </Layer>
       <Layer visible={step === 2}>
-        <Profile active={started && step === 2} session={session} onDone={finish} />
+        <Profile active={started && step === 2} session={session} emailProof={proof} onDone={offerPasskey} />
+      </Layer>
+      <Layer visible={step === 3}>
+        <RestorePhrase active={started && step === 3} onRestore={restore} />
       </Layer>
       <Layer visible={step > 0}>
-        <OnboardingHeader step={step} onBack={() => setStep((s) => Math.max(0, s - 1))} />
+        <OnboardingHeader step={step} onBack={() => setStep((s) => (s === 3 ? 1 : Math.max(0, s - 1)))} />
       </Layer>
 
       {showSplash && (

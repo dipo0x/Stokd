@@ -43,6 +43,34 @@
       "when": 1794895954287,
       "tag": "0005_user_email",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795000000000,
+      "tag": "0006_email_codes",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795000000100,
+      "tag": "0007_sharp_black_knight",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795000000200,
+      "tag": "0008_agents",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1795000000300,
+      "tag": "0009_squad_chat",
+      "breakpoints": true
     }
   ]
 }

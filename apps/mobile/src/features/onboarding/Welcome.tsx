@@ -77,7 +77,7 @@ export function Welcome({ active, onContinue, onSignIn, onEmail, busy, error, si
           )}
           {onEmail && (
             <Pressable accessibilityRole="button" hitSlop={10} onPress={onEmail} style={styles.signIn}>
-              <Text style={styles.secondary}>Use email instead</Text>
+              <Text style={styles.secondary}>Sign up with email</Text>
             </Pressable>
           )}
         </Animated.View>

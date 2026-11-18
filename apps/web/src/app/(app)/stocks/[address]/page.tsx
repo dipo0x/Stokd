@@ -1,118 +1,114 @@
 'use client';
 
+import '@/components/stock/terminal.css';
 import Link from 'next/link';
 import { use, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { Chart } from '@/components/Chart';
-import { Change, Logo, Skel, Stat } from '@/components/ui';
-import { api, type ChartPoint, type ChartRange } from '@/lib/api';
-import { compact, timeLeft, usd, usdc, short } from '@/lib/format';
+import { BoostCallout } from '@/components/stock/BoostCallout';
+import { ChartCard } from '@/components/stock/ChartCard';
+import { tickerOf } from '@/components/stock/fmt';
+import { useLive, useStockQueries, useTrades, useWatching } from '@/components/stock/hooks';
+import { useT } from '@/lib/i18n';
+import { InfoTabs } from '@/components/stock/InfoTabs';
+import { MarketList } from '@/components/stock/MarketList';
+import { PoolCard } from '@/components/stock/PoolCard';
+import type { Hover } from '@/components/stock/PriceChart';
+import { StockHeader } from '@/components/stock/StockHeader';
+import { TogetherCard } from '@/components/stock/TogetherCard';
+import { TradePanel } from '@/components/stock/TradePanel';
 
-const RANGES: ChartRange[] = ['1D', '1W', '1M', 'ALL'];
-
+/** A stock as a trading terminal: markets on the left, price and chart in the middle, the trade on the right. */
 export default function StockPage({ params }: { params: Promise<{ address: string }> }) {
-  const { address } = use(params);
-  const [range, setRange] = useState<ChartRange>('1D');
-  const [scrub, setScrub] = useState<ChartPoint | null>(null);
-  const detail = useQuery({ queryKey: ['stock', address], queryFn: () => api.stockDetail(address) });
-  const chart = useQuery({ queryKey: ['chart', address, range], queryFn: () => api.chart(address, range) });
-  const holders = useQuery({ queryKey: ['holders', address], queryFn: () => api.holders(address) });
-  const boosts = useQuery({ queryKey: ['boosts', address], queryFn: () => api.boosts(address) });
-  const squads = useQuery({ queryKey: ['squads', 'stock', address], queryFn: () => api.squads(`status=open&stock=${address}&limit=20`) });
+  const { address: raw } = use(params);
+  const address = raw.toLowerCase();
+  const t = useT();
+  const q = useStockQueries(address);
+  const [hover, setHover] = useState<Hover>(null);
 
-  const d = detail.data;
-  const points = chart.data?.points ?? null;
-  const sum = chart.data?.summary;
-  const price = scrub?.v ?? d?.quote?.nav ?? null;
-  const up = (sum?.change ?? d?.quote?.change24h ?? 0) >= 0;
+  const listed = q.stocks.data?.find((s) => s.address.toLowerCase() === address);
+  // The market endpoint is the source of truth; the cached list answers first so the page doesn't wait.
+  const market = q.market.data !== undefined ? q.market.data : listed && listed.market !== undefined ? listed.market : q.market.isError ? null : undefined;
+  const tradable = !!market;
+  const live = useLive(address, tradable);
+  const trades = useTrades(address, tradable);
+  const watching = useWatching(address);
+
+  const d = q.detail.data;
+  const stockRef = d?.stock ?? (listed ? { address: listed.address, symbol: listed.symbol, name: listed.name, decimals: listed.decimals, icon: listed.icon } : null);
+  const ticker = stockRef ? tickerOf(stockRef.symbol) : '';
+  const nav = d?.quote?.nav ?? null;
+  const poolPrice = tradable ? (live.price ?? market?.priceUsd ?? null) : null;
+  const unitPrice = poolPrice ?? nav;
 
   return (
-    <>
-      <Link href="/stocks" className="sub" style={{ display: 'inline-block', marginBottom: 14 }}>← Stocks</Link>
-      {detail.isLoading && <Skel h={140} />}
-      {d && (
-        <>
-          <div className="head">
-            <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
-              <Logo icon={d.stock.icon} symbol={d.stock.symbol} />
-              <div><h1>{d.stock.symbol}</h1><div className="sub">{d.stock.name}</div></div>
-            </div>
-            <div className="right">
-              <h1 className="num">{usd(price)}</h1>
-              <div className="sub"><Change value={sum?.changePct ?? d.quote?.change24hPct} /> {sum ? `${range}` : ''}</div>
-            </div>
-          </div>
+    <div className="tm">
+      <div className="tm-crumbs">
+        <Link href="/stocks">{t('stock.header.crumb')}</Link>
+        <span>/</span>
+        <b>{ticker || '…'}</b>
+      </div>
+      <div className="tm-grid">
+        <div className="tm-a-list">
+          <MarketList stocks={q.stocks.data} loading={q.stocks.isLoading} current={address} />
+        </div>
 
-          <div className="card">
-            <div style={{ marginBottom: 12 }} className="tabs">
-              {RANGES.map((r) => <button key={r} className={r === range ? 'on' : ''} onClick={() => setRange(r)}>{r}</button>)}
-            </div>
-            {chart.isLoading && <Skel h={300} />}
-            {points && points.length > 1 ? <Chart points={points} up={up} onScrub={setScrub} /> : !chart.isLoading && <div className="empty">No price history for this range yet.</div>}
-          </div>
-
-          <div className="grid g4" style={{ marginTop: 14 }}>
-            <Stat k="Market cap" v={d.stats.marketCap ? `$${compact(d.stats.marketCap)}` : '–'} />
-            <Stat k="P/E ratio" v={d.stats.peRatio?.toFixed(1) ?? '–'} />
-            <Stat k="Dividend yield" v={d.stats.dividendYield != null ? `${d.stats.dividendYield.toFixed(2)}%` : '–'} />
-            <Stat k="Day range" v={d.quote?.day ? `${usd(d.quote.day.low, 0)}–${usd(d.quote.day.high, 0)}` : '–'} />
-          </div>
-
-          {boosts.data && boosts.data.length > 0 && (
-            <>
-              <div className="sec"><h2>Boost pools</h2></div>
-              <div className="card flat">
-                {boosts.data.map((b) => (
-                  <div key={b.poolId} className="row">
-                    <span className="pill gold">+{(b.rateBps / 100).toFixed(1)}%</span>
-                    <div className="col"><div className="t">{usdc(b.remaining, 0)} left in pool</div><div className="s">Up to {usdc(b.capPerBuyer, 0)} each · {timeLeft(b.endsAt)} · vests in {b.vestDays}d</div></div>
-                  </div>
-                ))}
-              </div>
-            </>
+        <div className="tm-a-head">
+          {d ? (
+            <StockHeader
+              detail={d}
+              market={market}
+              live={live}
+              spark={listed?.price?.spark ?? null}
+              hover={hover}
+              watching={watching}
+              holders={q.holders.data?.count ?? null}
+              openSquads={q.squads.data?.length ?? null}
+            />
+          ) : q.detail.isError ? (
+            <section className="tm-card tm-error">
+              <div className="t">{t('stock.header.loadError')}</div>
+              <div className="s">{q.detail.error instanceof Error ? q.detail.error.message : ''}</div>
+              <button className="tm-btn sm" onClick={() => q.detail.refetch()}>{t('stock.header.retry')}</button>
+            </section>
+          ) : (
+            <section className="tm-card tm-head">
+              <div className="tm-skel-head"><div className="skel" style={{ width: 52, height: 52, borderRadius: 14 }} /><div style={{ flex: 1 }}><div className="skel" style={{ width: 160, height: 22 }} /><div className="skel" style={{ width: 240, height: 14, marginTop: 8 }} /></div></div>
+              <div className="skel" style={{ width: 220, height: 40, marginTop: 18 }} />
+              <div className="tm-stats">{Array.from({ length: 10 }, (_, i) => <div key={i} className="tm-stat"><div className="skel" style={{ height: 34 }} /></div>)}</div>
+              <div className="tm-fine" style={{ marginTop: 10 }}>{t('stock.header.loading')}</div>
+            </section>
           )}
+        </div>
 
-          <div className="sec"><h2>Open squads</h2></div>
-          <div className="card flat">
-            {squads.data?.length === 0 && <div className="empty">No open squads for {d.stock.symbol}. Start one in the app.</div>}
-            {squads.data?.map((s) => (
-              <Link key={s.id} href={`/squads/${s.id}`} className="row">
-                <div className="col"><div className="t">{usdc(s.seatPrice, 0)} a seat</div><div className="s">{s.seatsTaken}/{s.seats} seats · {timeLeft(s.deadline)}</div></div>
-              </Link>
-            ))}
-          </div>
-
-          <div className="grid g2" style={{ marginTop: 14, alignItems: 'start' }}>
-            <div className="card flat">
-              <div style={{ padding: '14px 18px' }}><h2>Holders on Stokd</h2></div>
-              {holders.data?.holders.length === 0 && <div className="empty">No Stokd member holds this yet.</div>}
-              {holders.data?.holders.slice(0, 8).map((h) => (
-                <div key={h.address} className="row"><div className="col"><div className="t">{h.handle ? `@${h.handle}` : short(h.address)}</div></div><div className="t num">{h.value != null ? usd(h.value) : h.tokens.toFixed(3)}</div></div>
-              ))}
-            </div>
-            {d.company && (
-              <div className="card">
-                <h2>{d.company.name}</h2>
-                <p className="sub" style={{ lineHeight: 1.5 }}>{d.company.summary?.slice(0, 380)}{(d.company.summary?.length ?? 0) > 380 ? '…' : ''}</p>
-                <div className="s" style={{ marginTop: 12 }}>{[d.company.ceo && `CEO ${d.company.ceo}`, d.company.headquarters, d.company.industry].filter(Boolean).join(' · ')}</div>
-              </div>
-            )}
-          </div>
-
-          {d.news && d.news.length > 0 && (
-            <>
-              <div className="sec"><h2>News</h2></div>
-              <div className="card flat">
-                {d.news.slice(0, 6).map((n) => (
-                  <a key={n.url} className="row" href={n.url} target="_blank" rel="noreferrer">
-                    <div className="col"><div className="t" style={{ whiteSpace: 'normal' }}>{n.title}</div><div className="s">{n.source} · {new Date(n.publishedAt).toLocaleDateString()}</div></div>
-                  </a>
-                ))}
-              </div>
-            </>
+        <div className="tm-a-chart">
+          {d ? (
+            <ChartCard address={address} detail={d} tradable={tradable} live={live} onHover={setHover} hover={hover} />
+          ) : (
+            <section className="tm-card"><div className="skel" style={{ height: 420 }} /></section>
           )}
-        </>
-      )}
-    </>
+        </div>
+
+        <div className="tm-a-tabs">
+          {d ? (
+            <InfoTabs
+              detail={d}
+              ticker={ticker}
+              tradable={tradable}
+              trades={{ data: trades.data?.trades, loading: trades.isLoading }}
+              squads={{ data: q.squads.data, loading: q.squads.isLoading }}
+              holders={{ data: q.holders.data, loading: q.holders.isLoading }}
+            />
+          ) : (
+            <section className="tm-card"><div className="skel" style={{ height: 260 }} /></section>
+          )}
+        </div>
+
+        <div className="tm-a-side">
+          {stockRef ? <TradePanel stock={stockRef} market={market} unitPrice={unitPrice} /> : <section className="tm-card"><div className="skel" style={{ height: 420 }} /></section>}
+          <BoostCallout pools={q.boosts.data} ticker={ticker} />
+          <TogetherCard squads={q.squads.data} loading={q.squads.isLoading} ticker={ticker} address={address} />
+          {stockRef && <PoolCard address={address} symbol={stockRef.symbol} decimals={stockRef.decimals} market={market} nav={nav} />}
+        </div>
+      </div>
+    </div>
   );
 }

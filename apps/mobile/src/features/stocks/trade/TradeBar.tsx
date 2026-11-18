@@ -1,5 +1,6 @@
 import * as Haptics from 'expo-haptics';
-import { useState } from 'react';
+import { useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -34,6 +35,11 @@ export function TradeBar({ stock, nav }: Props) {
   const walletQuery = useQuery(queries.wallet(stock.address));
   const [side, setSide] = useState<TradeSide | null>(null);
   const [deposit, setDeposit] = useState(false);
+  // A link can land straight on the sheet: /stock/<address>?trade=buy (Ask Stokd and shared links use it).
+  const params = useLocalSearchParams<{ trade?: string }>();
+  useEffect(() => {
+    if (params.trade === 'buy' || params.trade === 'sell') setSide(params.trade);
+  }, [params.trade]);
 
   const market = marketQuery.data; // undefined while loading, null when there is no pool
   const usdc = BigInt(walletQuery.data?.usdc ?? '0');

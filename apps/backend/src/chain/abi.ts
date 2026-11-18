@@ -46,3 +46,40 @@ export const smartAccountAbi = parseAbi([
   'struct Call { address target; uint256 value; bytes data; }',
   'function executeBatch(Call[] calls)',
 ]);
+
+/** Allowance (sponsored squads), written to match contracts/src/Allowance.sol and docs/sponsored-squads.md. */
+export const allowanceAbi = parseAbi([
+  // events
+  'event GrantOpened(uint256 indexed grantId, address indexed sponsor, address indexed member, uint256 deposit, uint256 weeklyCap, uint256 perBuyCap, bool allowAll)',
+  'event GrantToppedUp(uint256 indexed grantId, uint256 amount)',
+  'event RulesSet(uint256 indexed grantId, uint256 weeklyCap, uint256 perBuyCap, bool allowAll)',
+  'event StockAllowed(uint256 indexed grantId, address indexed stock, bool allowed)',
+  'event Bought(uint256 indexed grantId, address indexed member, address indexed stock, uint256 usdcIn, uint256 stockOut, uint256 requestId)',
+  'event Requested(uint256 indexed requestId, uint256 indexed grantId, address indexed member, address stock, uint256 amount)',
+  'event RequestResolved(uint256 indexed requestId, uint256 indexed grantId, uint8 status)',
+  'event GrantWithdrawn(uint256 indexed grantId, uint256 amount)',
+  'event GrantClosed(uint256 indexed grantId)',
+  'event PausedSet(bool paused)',
+  // sponsor
+  'function open(address member, uint256 deposit, uint256 weeklyCap, uint256 perBuyCap, address[] allowed) returns (uint256 grantId)',
+  'function topUp(uint256 grantId, uint256 amount)',
+  'function setRules(uint256 grantId, uint256 weeklyCap, uint256 perBuyCap, address[] allowed, bool allowAll)',
+  'function approve(uint256 requestId, uint256 minOut, bytes swapData)',
+  'function decline(uint256 requestId)',
+  'function withdraw(uint256 grantId, uint256 amount)',
+  'function close(uint256 grantId)',
+  // member
+  'function buy(uint256 grantId, address stock, uint256 amount, uint256 minOut, bytes swapData)',
+  'function request(uint256 grantId, address stock, uint256 amount) returns (uint256 requestId)',
+  'function cancel(uint256 requestId)',
+  'function claimOwed(address token)',
+  // views
+  'struct Grant { address sponsor; address member; uint256 balance; uint256 weeklyCap; uint256 perBuyCap; uint64 weekStart; uint256 spentThisWeek; bool allowAll; bool closed; }',
+  'struct Request { uint256 grantId; address stock; uint256 amount; uint8 status; }',
+  'function getGrant(uint256 grantId) view returns (Grant)',
+  'function getRequest(uint256 requestId) view returns (Request)',
+  'function isAllowed(uint256 grantId, address stock) view returns (bool)',
+  'function remainingThisWeek(uint256 grantId) view returns (uint256)',
+  'function nextGrantId() view returns (uint256)',
+  'function nextRequestId() view returns (uint256)',
+]);

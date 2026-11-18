@@ -11,7 +11,7 @@ import { BASE_USDC } from '../market/dex.js';
 import { forget, shared } from '../cache.js';
 import { db, schema } from '../db/client.js';
 import { env } from '../env.js';
-import { syncEmail } from '../email/privy.js';
+import { readEmailProof } from './emailAuth.js';
 import { HttpError, handleParam, limitParam, parse } from '../http.js';
 
 /**
@@ -43,6 +43,8 @@ const profileBody = z.object({
     .string()
     .length(2)
     .transform((v) => v.toUpperCase()),
+  /** From POST /v1/auth/email/verify. Required the first time, while the account has no email. */
+  emailProof: z.string().max(600).optional(),
 });
 
 const pushBody = z.object({
@@ -235,16 +237,11 @@ export async function userRoutes(app: FastifyInstance) {
       return { usdc: usdc.toString(), configured: true };
     });
 
-    // Delete the profile (push tokens go with it). The wallet and any stock stay the user's own.
-    authed.delete('/v1/me', async (req, reply) => {
-      await db.delete(schema.users).where(eq(schema.users.address, req.address));
-      await forgetPeople();
-      return reply.code(204).send();
-    });
+    // Accounts are never deleted from the app. "Delete account" only emails a request (see account.ts).
 
     // Create or update the signed-in user's profile.
     authed.put('/v1/me', async (req, reply) => {
-      const body = parse(profileBody, req.body);
+      const { emailProof, ...body } = parse(profileBody, req.body);
       if (BLOCKED_COUNTRIES.has(body.country)) {
         throw new HttpError(403, 'region_unavailable', 'Tokenized stocks are not available in your region');
       }
@@ -252,16 +249,23 @@ export async function userRoutes(app: FastifyInstance) {
         throw new HttpError(409, 'handle_taken', 'That handle is taken');
       }
 
+      // Email is required, and it is only ever one Stokd emailed a code to. Typed-in addresses are not trusted.
+      const current = await db.query.users.findFirst({ where: eq(schema.users.address, req.address), columns: { email: true } });
+      let email = current?.email ?? null;
+      if (!email) {
+        email = emailProof ? readEmailProof(emailProof) : null;
+        if (!email) throw new HttpError(422, 'email_required', 'Confirm your email to continue');
+      }
+
       try {
         const [user] = await db
           .insert(schema.users)
-          .values({ address: req.address, ...body })
+          .values({ address: req.address, ...body, email })
           .onConflictDoUpdate({
             target: schema.users.address,
-            set: { ...body, updatedAt: new Date() },
+            set: { ...body, email, updatedAt: new Date() },
           })
           .returning();
-        void syncEmail(req.address, req.log);
         await forgetPeople();
         const created = user!.createdAt.getTime() === user!.updatedAt.getTime();
         return reply.code(created ? 201 : 200).send({ user: toUser(user!) });

@@ -1,11 +1,12 @@
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
-import { Image, Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GlassIconButton } from '@/components/GlassIconButton';
 import { Icon } from '@/components/Icon';
+import { shareView, type ViewHandle } from '@/lib/snapshot';
 import { colors, fonts } from '@/theme';
 
 import { presets, useShareBackground } from './background';
@@ -17,16 +18,19 @@ type Props = {
   footer?: ReactNode;
   /** What the Share button sends alongside a screenshot-ready card. */
   message: string;
+  /** The card on screen right now; it is shared as a picture. */
+  capture?: () => ViewHandle | null;
 };
 
 /**
  * The screen every share card lives in: page colour and glow, close button, the Background picker
  * (colours plus the person's own photo) and the Share button.
  */
-export function ShareFrame({ children, footer, message }: Props) {
+export function ShareFrame({ children, footer, message, capture }: Props) {
   const insets = useSafeAreaInsets();
   const bg = useShareBackground();
   const [picking, setPicking] = useState(false);
+  const [sharing, setSharing] = useState(false);
 
   return (
     <View style={[styles.root, { backgroundColor: bg.preset.page }]}>
@@ -92,7 +96,17 @@ export function ShareFrame({ children, footer, message }: Props) {
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          onPress={() => Share.share({ message })}
+          onPress={async () => {
+            if (sharing) return;
+            setSharing(true);
+            try {
+              await shareView(capture?.() ?? null, message);
+            } catch (err) {
+              Alert.alert('Couldn’t share', err instanceof Error ? err.message : 'Try again.');
+            } finally {
+              setSharing(false);
+            }
+          }}
           style={({ pressed }) => [styles.shareButton, pressed && { opacity: 0.88 }]}
         >
           <Icon name="share" size={18} color={colors.ink} />

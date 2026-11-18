@@ -123,3 +123,15 @@ export async function forget(...prefixes: string[]) {
 export async function closeCache() {
   await redis?.quit().catch(() => {});
 }
+
+/** For the status page: null when no Redis is configured, else whether it answered a PING and how fast. */
+export async function cachePing(): Promise<{ ok: boolean; ms: number } | null> {
+  if (!redis) return null;
+  const start = Date.now();
+  try {
+    const pong = await Promise.race([redis.ping(), new Promise<never>((_, no) => setTimeout(() => no(new Error('timeout')), 3000))]);
+    return { ok: pong === 'PONG', ms: Date.now() - start };
+  } catch {
+    return { ok: false, ms: Date.now() - start };
+  }
+}

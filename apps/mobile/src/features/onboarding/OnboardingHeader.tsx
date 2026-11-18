@@ -21,7 +21,7 @@ function Dot({ active }: { active: boolean }) {
   return <Animated.View style={[styles.dot, style]} />;
 }
 
-/** Back button and progress pills, shared by the passkey and profile steps. */
+/** Back button and progress pills, shared by the sign-up steps. */
 export function OnboardingHeader({ step, onBack }: { step: number; onBack: () => void }) {
   const insets = useSafeAreaInsets();
   return (
@@ -29,7 +29,7 @@ export function OnboardingHeader({ step, onBack }: { step: number; onBack: () =>
       <GlassIconButton icon="chevronLeft" accessibilityLabel="Back" onPress={onBack} />
       <View style={styles.dots}>
         {Array.from({ length: STEPS }, (_, i) => (
-          <Dot key={i} active={i === step} />
+          <Dot key={i} active={i === (step === 3 ? 1 : step)} />
         ))}
       </View>
       <View style={styles.spacer} />

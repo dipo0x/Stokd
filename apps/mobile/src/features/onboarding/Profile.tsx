@@ -101,12 +101,14 @@ function HandleStatusView({ status }: { status: HandleStatus }) {
 
 type Props = {
   active: boolean;
-  /** From the passkey step; a returning user's saved profile pre-fills the form. */
+  /** From the sign-up step; a returning user's saved profile pre-fills the form. */
   session: Session | null;
+  /** Proof the email was confirmed with a code; the server needs it to create the account. */
+  emailProof?: string;
   onDone: (user: User) => void;
 };
 
-export function Profile({ active, session, onDone }: Props) {
+export function Profile({ active, session, emailProof, onDone }: Props) {
   const insets = useSafeAreaInsets();
   const saved = session?.user;
   const [avatar, setAvatar] = useState<AvatarId>(DEFAULT_AVATAR);
@@ -148,7 +150,7 @@ export function Profile({ active, session, onDone }: Props) {
     setSaving(true);
     setError(null);
     try {
-      onDone(await saveProfile({ handle, avatar, country: country.code }));
+      onDone(await saveProfile({ handle, avatar, country: country.code, emailProof }));
     } catch (err) {
       if (err instanceof ApiError && err.code === 'handle_taken') setError('Someone just took that @. Try another.');
       else setError(err instanceof Error ? err.message : 'Something went wrong');

@@ -1,4 +1,5 @@
 import { useStockIcons } from '@/features/stocks/useStockIcons';
+import { useStockNames } from '@/lib/stockNames';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -95,13 +96,13 @@ function SquadRow({ squad }: { squad: OpenSquad }) {
       onPress={() => router.push({ pathname: '/squad/[id]', params: { id: squad.id } })}
       style={({ pressed }) => [
         styles.row,
-        { backgroundImage: `linear-gradient(100deg, ${p.tint}, rgba(26,25,23,0) 75%)` },
+        { backgroundImage: `linear-gradient(100deg, ${p.tint}, ${colors.card} 75%)` },
         pressed && { opacity: 0.75 },
       ]}
     >
       <TickerBadge ticker={ticker} size={46} icon={iconOf(squad.stock.address)} />
       <View style={styles.rowText}>
-        <Text style={styles.rowTitle}>{ticker}c squad</Text>
+        <Text style={styles.rowTitle}>{ticker} squad</Text>
         <Text style={styles.rowNote}>
           {squad.seatsTaken} of {squad.seats} seats  ·  {timeLeft(squad.deadline)}
         </Text>
@@ -112,6 +113,7 @@ function SquadRow({ squad }: { squad: OpenSquad }) {
 }
 
 export function Search() {
+  useStockNames();
   const insets = useSafeAreaInsets();
   const { mode } = useLocalSearchParams<{ mode?: string }>();
   const picking = mode === 'pick';

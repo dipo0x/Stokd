@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { AppState } from 'react-native';
 
 import { fetchConfig } from '@/lib/api';
 import { useQuery } from '@/lib/cache';
@@ -66,6 +67,24 @@ export function useCash() {
 
   useEffect(() => {
     if (network === 'testnet') void loadTest();
+  }, [network, loadTest]);
+
+  // New money shows up on its own: check again every few seconds while the app is open, and the moment
+  // the person comes back to it.
+  const mainRefresh = useRef(main.refresh);
+  mainRefresh.current = main.refresh;
+  useEffect(() => {
+    const check = () => {
+      if (AppState.currentState !== 'active') return;
+      if (network === 'testnet') void loadTest();
+      else void mainRefresh.current();
+    };
+    const timer = setInterval(check, 6000);
+    const sub = AppState.addEventListener('change', (state) => state === 'active' && check());
+    return () => {
+      clearInterval(timer);
+      sub.remove();
+    };
   }, [network, loadTest]);
 
   const cash = network === 'testnet' ? test : main.data != null ? BigInt(main.data) : null;

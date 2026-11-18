@@ -17,6 +17,7 @@ import { dexMarkets } from '../market/dex.js';
 import { db, schema } from '../db/client.js';
 import { env } from '../env.js';
 import { HttpError, addressParam, limitParam, parse, uintString } from '../http.js';
+import { agentSpender } from './agents.js';
 import { toPublicUser } from './users.js';
 
 const { squads, seats, stocks, users, boostPools, boostGrants } = schema;
@@ -304,6 +305,9 @@ export async function squadRoutes(app: FastifyInstance) {
       testnet: env.SQUAD_CHAIN_ID !== 8453,
       squad: env.SQUAD_ADDRESS ?? null,
       boost: env.BOOST_ADDRESS ?? null,
+      allowance: env.ALLOWANCE_ADDRESS ?? null,
+      /** Who AI agents spend through (Base Account spend permissions). Null: agent buying is off. */
+      agentSpender,
       usdc: env.USDC_ADDRESS ?? null,
       /** Only on a testnet: the stand-in token to use for each stock symbol. */
       testStocks,

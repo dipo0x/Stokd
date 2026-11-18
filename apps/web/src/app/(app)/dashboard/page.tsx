@@ -2,13 +2,16 @@
 
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { Skel, Stat, StockRow, Logo } from '@/components/ui';
+import { Skel, Stat, StockRow, Logo, useStockOf } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { timeLeft, usd, usdc, pct } from '@/lib/format';
+import { useT } from '@/lib/i18n';
 
 export default function Dashboard() {
   const { user } = useAuth();
+  const t = useT();
+  const stockOf = useStockOf();
   const handle = user?.handle ?? null;
   const portfolio = useQuery({ queryKey: ['portfolio', handle], queryFn: () => api.portfolio(handle!), enabled: !!handle });
   const stocks = useQuery({ queryKey: ['stocks'], queryFn: api.stocks });
@@ -20,36 +23,39 @@ export default function Dashboard() {
     <>
       <div className="head">
         <div>
-          <h1>{handle ? `Hey, @${handle}` : 'Dashboard'}</h1>
-          <div className="sub">Your squads, your stocks, the market right now.</div>
+          <h1>{handle ? t('dash.greeting', { handle }) : t('dash.title')}</h1>
+          <div className="sub">{t('dash.sub')}</div>
         </div>
-        <Link href="/squads" className="btn">Find a squad</Link>
+        <Link href="/squads" className="btn">{t('dash.findSquad')}</Link>
       </div>
 
       <div className="grid g4">
-        <Stat k="Portfolio value" v={p ? usdc(p.value) : portfolio.isLoading ? '…' : '–'} sub={p?.dayChangePct != null ? `${pct(p.dayChangePct)} today` : undefined} />
-        <Stat k="Total P&L" v={p ? usdc(p.pnl) : '–'} sub={p?.pnlPct != null ? pct(p.pnlPct) : undefined} />
-        <Stat k="Invested" v={portfolio.data ? usdc(portfolio.data.invested) : '–'} />
-        <Stat k="Open seats" v={portfolio.data?.openSeats ?? '–'} />
+        <Stat k={t('dash.stat.value')} v={p ? usdc(p.value) : portfolio.isLoading ? '…' : '–'} sub={p?.dayChangePct != null ? t('common.today', { pct: pct(p.dayChangePct) }) : undefined} />
+        <Stat k={t('dash.stat.pnl')} v={p ? usdc(p.pnl) : '–'} sub={p?.pnlPct != null ? pct(p.pnlPct) : undefined} />
+        <Stat k={t('dash.stat.invested')} v={portfolio.data ? usdc(portfolio.data.invested) : '–'} />
+        <Stat k={t('dash.stat.openSeats')} v={portfolio.data?.openSeats ?? '–'} />
       </div>
 
-      <div className="sec"><h2>Squads filling now</h2><Link href="/squads">All squads</Link></div>
+      <div className="sec"><h2>{t('dash.squads.title')}</h2><Link href="/squads">{t('dash.squads.all')}</Link></div>
       <div className="card flat">
         {squads.isLoading && <div style={{ padding: 18 }}><Skel h={100} /></div>}
-        {squads.data?.length === 0 && <div className="empty">No squads are filling right now.</div>}
-        {squads.data?.map((s) => (
-          <Link key={s.id} href={`/squads/${s.id}`} className="row">
-            <Logo symbol={s.stock.symbol} />
-            <div className="col">
-              <div className="t">{s.stock.symbol ?? 'Stock'} · {usdc(s.seatPrice, 0)} a seat</div>
-              <div className="s">{s.seatsTaken}/{s.seats} seats · {timeLeft(s.deadline)}</div>
-              <div className="bar"><i style={{ width: `${(s.seatsTaken / s.seats) * 100}%` }} /></div>
-            </div>
-          </Link>
-        ))}
+        {squads.data?.length === 0 && <div className="empty">{t('dash.squads.empty')}</div>}
+        {squads.data?.map((s) => {
+          const stock = stockOf(s.stock);
+          return (
+            <Link key={s.id} href={`/squads/${s.id}`} className="row">
+              <Logo icon={stock.icon} symbol={stock.symbol} />
+              <div className="col">
+                <div className="t">{t('common.seatPrice', { symbol: stock.symbol ?? t('common.stock'), price: usdc(s.seatPrice, 0) })}</div>
+                <div className="s">{t('common.seats', { taken: s.seatsTaken, total: s.seats })} · {timeLeft(s.deadline, t)}</div>
+                <div className="bar"><i style={{ width: `${(s.seatsTaken / s.seats) * 100}%` }} /></div>
+              </div>
+            </Link>
+          );
+        })}
       </div>
 
-      <div className="sec"><h2>Hot stocks</h2><Link href="/stocks">Explore all</Link></div>
+      <div className="sec"><h2>{t('dash.hot.title')}</h2><Link href="/stocks">{t('dash.hot.all')}</Link></div>
       <div className="card flat">
         {stocks.isLoading && <div style={{ padding: 18 }}><Skel h={160} /></div>}
         {hot.map((s) => <StockRow key={s.address} s={s} />)}

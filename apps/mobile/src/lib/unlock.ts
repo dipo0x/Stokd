@@ -32,3 +32,24 @@ export async function unlockWithBiometrics(): Promise<boolean> {
     return true;
   }
 }
+
+const PASSKEY_KEY = 'stokd.passkey.enabled';
+
+/** Whether the person chose to use Face ID ("passkey") to come back. On unless they said no. */
+export async function passkeyEnabled(): Promise<boolean> {
+  try {
+    const SecureStore = require('expo-secure-store') as typeof import('expo-secure-store');
+    return (await SecureStore.getItemAsync(PASSKEY_KEY)) !== 'off';
+  } catch {
+    return true;
+  }
+}
+
+export async function setPasskeyEnabled(on: boolean) {
+  try {
+    const SecureStore = require('expo-secure-store') as typeof import('expo-secure-store');
+    await SecureStore.setItemAsync(PASSKEY_KEY, on ? 'on' : 'off');
+  } catch {
+    /* the default (on) applies */
+  }
+}

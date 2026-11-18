@@ -1,4 +1,5 @@
 import * as Clipboard from 'expo-clipboard';
+import { useStockNames } from '@/lib/stockNames';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
@@ -16,13 +17,14 @@ import { colors, fonts, tracking } from '@/theme';
 
 /** After creating a squad: the card friends see, a link, and quick ways to send it. */
 export function InviteSquad() {
+  useStockNames();
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
   const squad = useQuery(queries.squad(String(id))).data?.squad ?? null;
   const [copied, setCopied] = useState(false);
   const link = `https://stokdapp.xyz/s/${id}`;
   const left = squad?.seatsLeft ?? 0;
-  const message = squad ? `Join my ${tickerOf(squad)}c squad on Stokd. ${left} ${left === 1 ? 'seat' : 'seats'} left. ${link}` : link;
+  const message = squad ? `Join my ${tickerOf(squad)} squad on Stokd. ${left} ${left === 1 ? 'seat' : 'seats'} left. ${link}` : link;
 
   const copy = async () => {
     await Clipboard.setStringAsync(link);
@@ -46,7 +48,7 @@ export function InviteSquad() {
           <Text style={styles.brand}>stokd</Text>
           <Text style={styles.big}>{left} {left === 1 ? 'seat' : 'seats'} left</Text>
           <Text style={styles.sub}>
-            {squad ? `${tickerOf(squad)}c squad · ${dollars(squad.seatPrice)} a seat` : ' '}
+            {squad ? `${tickerOf(squad)} squad · ${dollars(squad.seatPrice)} a seat` : ' '}
           </Text>
           {squad && (
             <View style={styles.cardFoot}>

@@ -19,6 +19,7 @@ import { dollars, formatShares } from '@/features/home/numbers';
 import { paletteFor } from '@/features/home/TickerBadge';
 import { CardBackground } from '@/features/share/background';
 import { ShareFrame } from '@/features/share/ShareFrame';
+import type { ViewHandle } from '@/lib/snapshot';
 import { useQuery } from '@/lib/cache';
 import { queries } from '@/lib/queries';
 import { fonts, tracking } from '@/theme';
@@ -32,6 +33,7 @@ export function ShareCard() {
   const data = useQuery(queries.portfolio(String(handle))).data ?? null;
   const [page, setPage] = useState(0);
   const pager = useRef<ScrollViewInstance>(null);
+  const cards = useRef<(ViewHandle | null)[]>([]);
   const cardWidth = Math.min(width - 56, 380);
   const gap = 16;
 
@@ -50,6 +52,7 @@ export function ShareCard() {
 
   return (
     <ShareFrame
+      capture={() => cards.current[page] ?? null}
       message={`@${handle} on Stokd: ${data ? dollars(data.invested) : ''} in tokenized stocks across ${squads} ${squads === 1 ? 'squad' : 'squads'}.`}
       footer={
         <View style={styles.tabs}>
@@ -79,7 +82,7 @@ export function ShareCard() {
         contentContainerStyle={{ paddingHorizontal: (width - cardWidth) / 2, gap }}
       >
         {/* Bio */}
-        <View style={[styles.card, { width: cardWidth }]}>
+        <View ref={(v) => { cards.current[0] = v; }} collapsable={false} style={[styles.card, { width: cardWidth }]}>
           <CardBackground />
           <View style={styles.brand}>
             <LogoMark size={26} />
@@ -114,7 +117,7 @@ export function ShareCard() {
         </View>
 
         {/* Holdings */}
-        <View style={[styles.card, { width: cardWidth }]}>
+        <View ref={(v) => { cards.current[1] = v; }} collapsable={false} style={[styles.card, { width: cardWidth }]}>
           <CardBackground />
           <View style={styles.brand}>
             <LogoMark size={26} />

@@ -1,4 +1,7 @@
 import {
+  fetchActivity,
+  fetchAllowance,
+  fetchMyAllowances,
   fetchBalance,
   fetchBoosts,
   fetchWalletBoosts,
@@ -28,6 +31,8 @@ export const queries = {
   me: () => ({ key: 'me', staleMs: 5 * MINUTE, fetch: (priority, signal) => fetchMe({ priority, signal }) }) satisfies Query<unknown>,
   balance: () =>
     ({ key: 'me:balance', staleMs: 30 * SECOND, fetch: (priority, signal) => fetchBalance({ priority, signal }) }) satisfies Query<unknown>,
+  activity: (network: 'mainnet' | 'testnet') =>
+    ({ key: `me:activity:${network}`, staleMs: 20 * SECOND, fetch: (priority, signal) => fetchActivity(network, { priority, signal }) }) satisfies Query<unknown>,
   stocks: () =>
     ({ key: 'stocks', staleMs: MINUTE, fetch: (priority, signal) => fetchStocks({ priority, signal }) }) satisfies Query<unknown>,
   openSquads: () =>
@@ -92,6 +97,12 @@ export const queries = {
   /** The wallet's USDC and its holding of one stock, live from Base. */
   wallet: (stock: string) =>
     ({ key: `me:wallet:${stock}`, staleMs: 15 * SECOND, fetch: (priority, signal) => fetchWallet(stock, { priority, signal }) }) satisfies Query<unknown>,
+  /** Grants the signed-in wallet funds or receives. */
+  myAllowances: () =>
+    ({ key: 'me:allowances', staleMs: 30 * SECOND, fetch: (priority, signal) => fetchMyAllowances({ priority, signal }) }) satisfies Query<unknown>,
+  /** One grant with its requests and buys. Only its sponsor and member may read it, so it belongs to the account. */
+  allowance: (grantId: string) =>
+    ({ key: `me:allowance:${grantId}`, staleMs: 20 * SECOND, fetch: (priority, signal) => fetchAllowance(grantId, { priority, signal }) }) satisfies Query<unknown>,
   stockChart: (address: string, range: ChartRange) =>
     ({
       key: `stock:${address}:chart:${range}`,

@@ -1,10 +1,12 @@
+import { useQuery } from '@/lib/cache';
+import { useViewNetwork } from '@/lib/network';
+import { queries } from '@/lib/queries';
+
 import type { ActivityItem } from './types';
 
-/**
- * TODO(api): replace with `useQuery(queries.activity())` once GET /v1/me/activity exists. It should
- * return the signed-in wallet's squad fills, boost unlocks, deposits and refunds, newest first, as
- * ActivityItem[]. Until then the feed is honestly empty rather than invented.
- */
-export function useActivity(): { items: ActivityItem[] | null; refresh: () => Promise<void> } {
-  return { items: [], refresh: async () => {} };
+/** The wallet's real history on whichever network is selected: money in, seats, fills and refunds. */
+export function useActivity(): { items: ActivityItem[] | null; refresh: () => Promise<void>; error: boolean } {
+  const network = useViewNetwork();
+  const q = useQuery(queries.activity(network));
+  return { items: q.data ?? (q.error ? [] : null), refresh: async () => void (await q.refresh()), error: !!q.error };
 }

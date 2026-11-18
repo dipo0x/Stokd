@@ -1,16 +1,17 @@
 import { useStockIcons } from '@/features/stocks/useStockIcons';
+import { useStockNames } from '@/lib/stockNames';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/Icon';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { Person } from '@/features/avatars/Person';
+import { tickerOf } from '@/features/home/format';
 import { dollars, formatShares } from '@/features/home/numbers';
-import { timeLeft } from '@/features/home/format';
-import { paletteFor, TickerBadge } from '@/features/home/TickerBadge';
+import { paletteFor } from '@/features/home/TickerBadge';
 import { pickPeople } from '@/features/search/picker';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { useSquadWallet } from '@/features/squads/useSquadWallet';
@@ -19,10 +20,16 @@ import { fillCall, refundCall } from '@/lib/squadChain';
 import { isUserCancel, sendBaseCalls } from '@/lib/wallet';
 import { unlockWithBiometrics } from '@/lib/unlock';
 import { queries } from '@/lib/queries';
-import { colors, fonts, tracking, vivid } from '@/theme';
+import { colors, fonts, tracking } from '@/theme';
+
+import { SeatRing } from './SeatRing';
+import { SquadChatSection } from './SquadChat';
+import { useCountdown } from './useCountdown';
 
 export function SquadDetail() {
+  useStockNames();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const { id } = useLocalSearchParams<{ id: string }>();
   const squadQuery = useQuery(queries.squad(String(id)));
   const data = squadQuery.data ?? null;
@@ -34,6 +41,8 @@ export function SquadDetail() {
   const { cfg, address } = useSquadWallet();
   const stocksQuery = useQuery(queries.stocks());
   const [acting, setActing] = useState(false);
+  const cd = useCountdown(data?.squad.deadline);
+  const urgent = cd.urgent;
 
   if (!data) {
     return (
@@ -50,7 +59,7 @@ export function SquadDetail() {
   }
 
   const { squad, members } = data;
-  const ticker = (squad.stock.symbol ?? '?').replace(/c$/, '');
+  const ticker = tickerOf(squad);
   const stockIcon = iconOf(squad.stock.address);
   const p = paletteFor(ticker);
   const filled = squad.status === 'filled';
@@ -96,6 +105,9 @@ export function SquadDetail() {
     router.push({ pathname: '/search', params: { mode: 'pick' } });
   };
 
+  const step = filled ? 3 : squad.status === 'refunded' ? 0 : isFull ? 2 : 1;
+  const steps = ['Open', 'Full', 'Bought'];
+
   return (
     <View style={styles.root}>
       <ScrollView
@@ -111,16 +123,16 @@ export function SquadDetail() {
             }}
           />
         }
-        contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}
+        contentContainerStyle={{ paddingBottom: insets.bottom + 130 }}
       >
         <ScreenHeader
-          title={`${ticker}c squad`}
+          title={`${ticker} squad`}
           right={
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Share squad"
               hitSlop={8}
-              onPress={() => Share.share({ message: `Join my ${ticker}c squad on Stokd. ${openSeats} seats left.` })}
+              onPress={() => Share.share({ message: `Join my ${ticker} squad on Stokd. ${openSeats} seats left.` })}
               style={styles.iconBtn}
             >
               <Icon name="share" size={20} color={colors.fg} />
@@ -128,45 +140,50 @@ export function SquadDetail() {
           }
         />
 
-        <View style={[styles.hero, { backgroundImage: `linear-gradient(160deg, ${p.from}55, ${p.to}22 45%, #1A1917 85%)` }]}>
-          <View style={styles.heroTop}>
-            <TickerBadge ticker={ticker} size={58} icon={stockIcon} />
-            <View style={styles.heroText}>
-              <Text style={styles.heroTitle}>{squad.stock.name ?? ticker}</Text>
-              <Text style={styles.heroSub}>{squad.stock.symbol}</Text>
+        <View style={styles.hero}>
+          <SeatRing ticker={ticker} icon={stockIcon} seats={squad.seats} taken={members.length} size={Math.min(width - 80, 270)} people={members.map((m) => m.avatar)} />
+          <Text style={styles.heroTitle}>{squad.stock.name ?? ticker}</Text>
+          <View style={styles.chips}>
+            <View style={styles.chip}>
+              <Text style={styles.chipText}>{ticker}</Text>
             </View>
-            <View style={[styles.status, { backgroundColor: filled ? 'rgba(110,231,183,0.18)' : 'rgba(255,200,87,0.18)' }]}>
-              <Text style={[styles.statusText, { color: filled ? vivid.mint : vivid.amber }]}>
-                {filled ? 'Filled' : squad.status === 'refunded' ? 'Refunded' : timeLeft(squad.deadline)}
+            <View style={[styles.chip, { backgroundColor: 'rgba(255,255,255,0.08)' }]}>
+              <Text style={[styles.chipText, { color: filled ? colors.up : squad.status === 'refunded' ? colors.mute : urgent ? colors.down : colors.subtle }]}>
+                {filled ? 'Filled' : squad.status === 'refunded' ? 'Refunded' : cd.ended ? 'Closed' : `Closes in ${cd.text}`}
               </Text>
             </View>
-          </View>
-
-          <View style={styles.stats}>
-            <View style={styles.stat}>
-              <Text style={styles.statValue}>{dollars(squad.seatPrice)}</Text>
-              <Text style={styles.statLabel}>per seat</Text>
-            </View>
-            <View style={styles.stat}>
-              <Text style={styles.statValue}>{dollars(pot)}</Text>
-              <Text style={styles.statLabel}>total buy</Text>
-            </View>
-            <View style={styles.stat}>
-              <Text style={styles.statValue}>
-                {members.length}/{squad.seats}
-              </Text>
-              <Text style={styles.statLabel}>seats</Text>
-            </View>
-          </View>
-
-          <View style={styles.track}>
-            <View style={[styles.fill, { width: `${(members.length / squad.seats) * 100}%`, backgroundColor: p.from }]} />
           </View>
         </View>
 
-        <Text style={styles.h2}>In this squad</Text>
+        <View style={styles.stats}>
+          <Stat value={dollars(squad.seatPrice)} label="per seat" />
+          <View style={styles.rule} />
+          <Stat value={dollars(pot)} label="total buy" />
+          <View style={styles.rule} />
+          <Stat value={`${openSeats}`} label={openSeats === 1 ? 'seat left' : 'seats left'} />
+        </View>
+
+        {squad.status !== 'refunded' && (
+          <View style={styles.steps}>
+            {steps.map((label, i) => {
+              const done = i < step;
+              const now = i === step - 1 && !filled;
+              return (
+                <View key={label} style={styles.stepWrap}>
+                  <View style={[styles.stepDot, done && { backgroundColor: p.from, borderColor: p.from }, now && { shadowColor: p.from, shadowOpacity: 0.9, shadowRadius: 8, shadowOffset: { width: 0, height: 0 } }]}>
+                    {done && <Icon name="check" size={10} color={colors.ink} strokeWidth={3} />}
+                  </View>
+                  <Text style={[styles.stepLabel, done && { color: colors.fg }]}>{label}</Text>
+                  {i < steps.length - 1 && <View style={[styles.stepLine, i < step - 1 && { backgroundColor: p.from }]} />}
+                </View>
+              );
+            })}
+          </View>
+        )}
+
+        <Text style={styles.h2}>The squad</Text>
         <View style={styles.list}>
-          {members.map((m) => (
+          {members.map((m, i) => (
             <Pressable
               key={m.address}
               accessibilityRole="button"
@@ -178,36 +195,44 @@ export function SquadDetail() {
               }}
               style={({ pressed }) => [styles.member, pressed && { opacity: 0.75 }]}
             >
-              <Person avatar={m.avatar} size={46} />
+              <View style={[styles.avatarRing, { borderColor: p.from }]}>
+                <Person avatar={m.avatar} size={42} />
+              </View>
               <View style={styles.memberText}>
-                <Text style={styles.memberName}>@{m.handle ?? `${m.address.slice(0, 6)}…`}</Text>
+                <Text style={styles.memberName} numberOfLines={1}>
+                  @{m.handle ?? `${m.address.slice(0, 6)}…`}
+                  {i === 0 && <Text style={styles.host}>  HOST</Text>}
+                  {!!address && m.address.toLowerCase() === address.toLowerCase() && <Text style={styles.you}>  YOU</Text>}
+                </Text>
                 <Text style={styles.memberNote}>Paid {dollars(m.amount)}</Text>
               </View>
               <View style={styles.holding}>
-                <Text style={styles.holdingValue}>
-                  {filled ? `${formatShares(m.shares, squad.stock.decimals)} ${squad.stock.symbol ?? ''}` : 'Waiting'}
+                <Text style={[styles.holdingValue, !filled && { color: colors.subtle }]}>
+                  {filled ? `${formatShares(m.shares, squad.stock.decimals)} ${ticker}` : 'In'}
                 </Text>
-                <Text style={styles.memberNote}>{filled ? 'Holding' : 'Buy not made yet'}</Text>
+                <Text style={styles.memberNote}>{filled ? 'Holding' : 'Seat paid'}</Text>
               </View>
-              <Icon name="chevronRight" size={18} color={colors.mute} />
             </Pressable>
           ))}
 
           {!filled &&
             Array.from({ length: Math.min(openSeats, 5) }, (_, i) => (
-              <Pressable key={`open-${i}`} accessibilityRole="button" onPress={invite} style={[styles.member, styles.openSeat]}>
+              <Pressable key={`open-${i}`} accessibilityRole="button" onPress={invite} style={({ pressed }) => [styles.member, styles.openSeat, pressed && { opacity: 0.7 }]}>
                 <View style={styles.openCircle}>
-                  <Icon name="plus" size={14} color={vivid.violet} strokeWidth={2.6} />
+                  <Icon name="plus" size={16} color={p.from} strokeWidth={2.6} />
                 </View>
                 <View style={styles.memberText}>
                   <Text style={styles.memberName}>Open seat</Text>
                   <Text style={styles.memberNote}>
-                    {i === 0 && invited.length > 0 ? `${invited.length} invited: @${invited.join(', @')}` : 'Tap to invite someone'}
+                    {i === 0 && invited.length > 0 ? `${invited.length} invited: @${invited.join(', @')}` : 'Tap to invite a friend'}
                   </Text>
                 </View>
               </Pressable>
             ))}
+          {!filled && openSeats > 5 && <Text style={styles.more}>+ {openSeats - 5} more open seats</Text>}
         </View>
+
+        <SquadChatSection data={data} />
       </ScrollView>
 
       {(canJoin || canFill || canRefund) && (
@@ -215,7 +240,7 @@ export function SquadDetail() {
           {canJoin && (
             <PrimaryButton
               layout="center"
-              label={`Join for ${dollars(squad.seatPrice)}`}
+              label={`Take a seat · ${dollars(squad.seatPrice)}`}
               onPress={() => router.push({ pathname: '/squad/join/[id]', params: { id: squad.id } })}
             />
           )}
@@ -227,56 +252,52 @@ export function SquadDetail() {
   );
 }
 
+function Stat({ value, label }: { value: string; label: string }) {
+  return (
+    <View style={styles.stat}>
+      <Text style={styles.statValue}>{value}</Text>
+      <Text style={styles.statLabel}>{label}</Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   center: { marginTop: 80, textAlign: 'center', fontFamily: fonts.medium, fontSize: 15, color: colors.mute },
-  actionBar: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 20, paddingTop: 12, backgroundColor: colors.bg },
-  retry: { marginTop: 14, textAlign: 'center', fontFamily: fonts.bold, fontSize: 15, color: vivid.violet },
-  iconBtn: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.07)',
-  },
-  hero: { marginHorizontal: 20, marginTop: 12, padding: 20, gap: 22, borderRadius: 30, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.1)' },
-  heroTop: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  heroText: { flex: 1, gap: 2 },
-  heroTitle: { fontFamily: fonts.extrabold, fontSize: 22, letterSpacing: tracking(-3, 22), color: colors.fg },
-  heroSub: { fontFamily: fonts.medium, fontSize: 14, color: colors.body },
-  status: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 },
-  statusText: { fontFamily: fonts.bold, fontSize: 13 },
-  stats: { flexDirection: 'row' },
-  stat: { flex: 1, gap: 3 },
+  actionBar: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 20, paddingTop: 14, backgroundColor: 'rgba(12,11,10,0.92)', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.08)' },
+  retry: { marginTop: 14, textAlign: 'center', fontFamily: fonts.bold, fontSize: 15, color: colors.goldSoft },
+  iconBtn: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.07)' },
+
+  hero: { alignItems: 'center', marginTop: 14, gap: 14 },
+  heroTitle: { fontFamily: fonts.extrabold, fontSize: 26, letterSpacing: tracking(-3, 26), color: colors.fg, textAlign: 'center', paddingHorizontal: 24 },
+  chips: { flexDirection: 'row', gap: 8 },
+  chip: { height: 30, paddingHorizontal: 13, borderRadius: 15, justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.08)' },
+  chipText: { fontFamily: fonts.bold, fontSize: 13, color: colors.subtle, fontVariant: ['tabular-nums'] },
+
+  stats: { marginHorizontal: 20, marginTop: 24, paddingVertical: 16, flexDirection: 'row', alignItems: 'center', borderRadius: 24, backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.1)' },
+  stat: { flex: 1, alignItems: 'center', gap: 3 },
   statValue: { fontFamily: fonts.extrabold, fontSize: 20, letterSpacing: tracking(-2.5, 20), color: colors.fg },
-  statLabel: { fontFamily: fonts.medium, fontSize: 13, color: colors.body },
-  track: { height: 8, borderRadius: 4, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.1)' },
-  fill: { height: 8, borderRadius: 4 },
-  h2: { marginHorizontal: 20, marginTop: 28, fontFamily: fonts.extrabold, fontSize: 22, letterSpacing: tracking(-3, 22), color: colors.fg },
-  list: { marginHorizontal: 20, marginTop: 10, gap: 8 },
-  member: {
-    padding: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    borderRadius: 22,
-    backgroundColor: colors.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.07)',
-  },
+  statLabel: { fontFamily: fonts.medium, fontSize: 12.5, color: colors.mute },
+  rule: { width: StyleSheet.hairlineWidth, height: 30, backgroundColor: 'rgba(255,255,255,0.14)' },
+
+  steps: { marginHorizontal: 28, marginTop: 22, flexDirection: 'row', alignItems: 'center' },
+  stepWrap: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  stepDot: { width: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'rgba(255,255,255,0.2)' },
+  stepLabel: { fontFamily: fonts.semibold, fontSize: 12.5, color: colors.mute },
+  stepLine: { flex: 1, height: 2, borderRadius: 1, backgroundColor: 'rgba(255,255,255,0.12)' },
+
+  h2: { marginHorizontal: 20, marginTop: 30, fontFamily: fonts.extrabold, fontSize: 20, letterSpacing: tracking(-2.5, 20), color: colors.fg },
+  list: { marginHorizontal: 20, marginTop: 12, gap: 8 },
+  member: { padding: 12, flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 22, backgroundColor: colors.card, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.07)' },
+  avatarRing: { width: 50, height: 50, borderRadius: 25, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   memberText: { flex: 1, gap: 2 },
   memberName: { fontFamily: fonts.bold, fontSize: 16, letterSpacing: tracking(-0.5, 16), color: colors.fg },
+  host: { fontFamily: fonts.bold, fontSize: 10, letterSpacing: 0.8, color: colors.goldSoft },
+  you: { fontFamily: fonts.bold, fontSize: 10, letterSpacing: 0.8, color: colors.up },
   memberNote: { fontFamily: fonts.medium, fontSize: 13, color: colors.mute },
   holding: { alignItems: 'flex-end', gap: 2 },
-  holdingValue: { fontFamily: fonts.bold, fontSize: 15, color: vivid.mint },
-  openSeat: { borderStyle: 'dashed', borderColor: 'rgba(139,124,255,0.5)', backgroundColor: 'rgba(139,124,255,0.06)' },
-  openCircle: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(139,124,255,0.16)',
-  },
+  holdingValue: { fontFamily: fonts.bold, fontSize: 15, color: colors.up },
+  openSeat: { borderStyle: 'dashed', borderColor: 'rgba(255,255,255,0.2)', backgroundColor: 'transparent' },
+  openCircle: { width: 50, height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderStyle: 'dashed', borderColor: 'rgba(255,255,255,0.22)' },
+  more: { textAlign: 'center', marginTop: 4, fontFamily: fonts.medium, fontSize: 13, color: colors.mute },
 });

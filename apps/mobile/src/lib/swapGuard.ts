@@ -1,5 +1,5 @@
 /**
- * The last line of defence before the passkey sheet opens for a buy or sell.
+ * The last line of defence before the wallet signs for a buy or sell.
  *
  * Our backend builds the calls the wallet signs (approve, then swap). If it ever had a bug or were
  * hacked, it could ask for something else: a transfer to someone's address, an approval for an

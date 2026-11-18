@@ -1,7 +1,7 @@
 /**
  * Postgres holds two kinds of data (PRD, "Data"):
  *   1. User profiles, which only exist off chain.
- *   2. A read model of Squad and Boost events. The chain is the source of truth:
+ *   2. A read model of Squad, Boost and Allowance events. The chain is the source of truth:
  *      `chain_events` keeps every raw log, and every other chain-derived table can be
  *      truncated and rebuilt by replaying it. No balances of record live here.
  *
@@ -11,6 +11,7 @@
 import { sql } from 'drizzle-orm';
 import {
   bigint,
+  bigserial,
   boolean,
   check,
   customType,
@@ -48,7 +49,7 @@ export const users = pgTable(
     avatar: text(),
     /** ISO 3166-1 alpha-2. Used for the geogate (B20 stocks are Reg S, no US). */
     country: text(),
-    /** Verified by Privy (never typed in the app). Lowercased. Null until synced or if the person signed up with a passkey only. */
+    /** Verified by a code Stokd emails. Lowercased. Null only for accounts made before email was required. */
     email: text(),
     /** Squad, receipt and digest email. Off after an unsubscribe. */
     emailOptIn: boolean().notNull().default(true),
@@ -65,6 +66,15 @@ export const users = pgTable(
 export const authNonces = pgTable('auth_nonces', {
   nonce: text().primaryKey(),
   createdAt: createdAt(),
+  expiresAt: timestamp({ withTimezone: true }).notNull(),
+});
+
+/** One pending email sign-in code per address. Only a hash is stored; the row is deleted once it is used. */
+export const emailCodes = pgTable('email_codes', {
+  email: text().primaryKey(),
+  codeHash: text().notNull(),
+  attempts: integer().notNull().default(0),
+  sentAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   expiresAt: timestamp({ withTimezone: true }).notNull(),
 });
 
@@ -227,6 +237,31 @@ export const seats = pgTable(
   ],
 );
 
+// ---------------------------------------------------------------- squad chat
+
+/**
+ * One shared thread per squad: members' messages and Stokd's replies. Readable and writable only by the
+ * squad's creator and its seat holders (checked in routes/squadChat). `mix` has the shape POST /v1/ask
+ * returns, already checked against the stocks that can be bought.
+ */
+export const squadMessages = pgTable(
+  'squad_messages',
+  {
+    chainId: integer().notNull(),
+    squadId: uint().notNull(),
+    id: bigserial({ mode: 'bigint' }).primaryKey(),
+    /** Lowercased wallet address; null for Stokd and system messages. */
+    author: address(),
+    kind: text().$type<'text' | 'stokd' | 'system'>().notNull(),
+    body: text().notNull(),
+    mix: jsonb().$type<Record<string, unknown>>(),
+    /** The message Stokd is answering. */
+    replyTo: bigint({ mode: 'bigint' }),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.chainId, t.squadId, t.id)],
+);
+
 // ---------------------------------------------------------------- portfolio history
 
 /**
@@ -295,6 +330,91 @@ export const boostGrants = pgTable(
   ],
 );
 
+// ---------------------------------------------------------------- allowances (sponsored squads)
+
+/** One sponsor funding one member, read from the Allowance contract. Balance and week window mirror the chain. */
+export const allowances = pgTable(
+  'allowances',
+  {
+    chainId: integer().notNull(),
+    grantId: uint().notNull(),
+    sponsor: address().notNull(),
+    member: address().notNull(),
+    /** USDC still held for this grant. */
+    balance: uint().notNull().default('0'),
+    /** 0 = no limit. */
+    weeklyCap: uint().notNull().default('0'),
+    /** 0 = no limit. */
+    perBuyCap: uint().notNull().default('0'),
+    allowAll: boolean().notNull().default(false),
+    closed: boolean().notNull().default(false),
+    /** Start of the current rolling 7-day window. */
+    weekStart: timestamp({ withTimezone: true }).notNull(),
+    spentThisWeek: uint().notNull().default('0'),
+    createdTx: text().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull(),
+    updatedAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.chainId, t.grantId] }), index().on(t.sponsor), index().on(t.member)],
+);
+
+/** The allowed-stock set per grant. `allowed = false` rows are stocks that were later removed. */
+export const allowanceStocks = pgTable(
+  'allowance_stocks',
+  {
+    chainId: integer().notNull(),
+    grantId: uint().notNull(),
+    stock: address().notNull(),
+    allowed: boolean().notNull().default(true),
+  },
+  (t) => [primaryKey({ columns: [t.chainId, t.grantId, t.stock] })],
+);
+
+export const allowanceRequestStatus = pgEnum('allowance_request_status', ['pending', 'approved', 'declined', 'cancelled']);
+
+/** A buy outside the rules, waiting for the sponsor. */
+export const allowanceRequests = pgTable(
+  'allowance_requests',
+  {
+    chainId: integer().notNull(),
+    requestId: uint().notNull(),
+    grantId: uint().notNull(),
+    member: address().notNull(),
+    stock: address().notNull(),
+    /** USDC base units. */
+    amount: uint().notNull(),
+    status: allowanceRequestStatus().notNull().default('pending'),
+    createdTx: text().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull(),
+    resolvedTx: text(),
+    resolvedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.chainId, t.requestId] }),
+    index().on(t.chainId, t.grantId, t.status),
+    index().on(t.member),
+  ],
+);
+
+/** Every buy made through a grant, direct or approved. */
+export const allowanceBuys = pgTable(
+  'allowance_buys',
+  {
+    chainId: integer().notNull(),
+    tx: text().notNull(),
+    logIndex: integer().notNull(),
+    grantId: uint().notNull(),
+    member: address().notNull(),
+    stock: address().notNull(),
+    usdcIn: uint().notNull(),
+    stockOut: uint().notNull(),
+    /** Null for a direct buy (the contract emits requestId 0). */
+    requestId: uint(),
+    at: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.chainId, t.tx, t.logIndex] }), index().on(t.chainId, t.grantId, t.at)],
+);
+
 // ---------------------------------------------------------------- notifications
 
 /** Dedupe key for one-off pushes, so a re-indexed event never notifies twice. */
@@ -309,3 +429,54 @@ export const notificationsSent = pgTable(
   },
   (t) => [unique().on(t.key, t.userId)],
 );
+
+// ---------------------------------------------------------------- agents (AI apps connected over MCP)
+
+/** AI apps that registered themselves (OAuth dynamic client registration). Public clients: no secret. */
+export const oauthClients = pgTable('oauth_clients', {
+  id: text().primaryKey(),
+  name: text().notNull(),
+  redirectUris: jsonb().$type<string[]>().notNull(),
+  createdAt: createdAt(),
+});
+
+/** One-time authorization codes, hashed, valid for a few minutes. */
+export const oauthCodes = pgTable('oauth_codes', {
+  codeHash: text().primaryKey(),
+  clientId: text().notNull(),
+  address: address().notNull(),
+  redirectUri: text().notNull(),
+  codeChallenge: text().notNull(),
+  expiresAt: timestamp({ withTimezone: true }).notNull(),
+});
+
+/** A person's AI app linked to their Stokd account. Revoking it kills its tokens on the next call. */
+export const agentConnections = pgTable(
+  'agent_connections',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    address: address().notNull(),
+    clientId: text().notNull(),
+    clientName: text().notNull(),
+    refreshHash: text().notNull(),
+    createdAt: createdAt(),
+    lastUsedAt: timestamp({ withTimezone: true }),
+    revokedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [index().on(t.address)],
+);
+
+/**
+ * What an agent may spend for a person: a per-buy cap Stokd enforces, and a daily cap the person signed
+ * as a Base Account spend permission (enforced on chain). `permission` is the signed permission as the
+ * wallet returned it.
+ */
+export const agentLimits = pgTable('agent_limits', {
+  address: address().primaryKey(),
+  perTrade: uint().notNull(),
+  daily: uint().notNull(),
+  chainId: integer().notNull(),
+  permission: jsonb().$type<Record<string, unknown>>().notNull(),
+  permissionHash: text(),
+  updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+});

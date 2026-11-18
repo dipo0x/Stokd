@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
 import { dollarsFromUnits, left, squadById, tickerOf } from '@/lib/landing';
+import { Mark } from '@/components/Mark';
 
 export const revalidate = 15;
 
@@ -15,7 +16,7 @@ export default async function SquadPage({ params }: { params: Promise<{ id: stri
   const t = tickerOf(q.stock.symbol);
   return (
     <main className="lp">
-      <nav className="lp-nav"><Link href="/" className="lp-brand"><i />Stokd</Link></nav>
+      <nav className="lp-nav"><Link href="/" className="lp-brand"><Mark />Stokd</Link></nav>
       <section className="lp-invite">
         <div className="lp-kicker"><i />SQUAD INVITE</div>
         <h1>{t} squad</h1>

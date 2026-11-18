@@ -1,5 +1,7 @@
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withTiming } from 'react-native-reanimated';
+import { useEffect } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/Icon';
@@ -13,6 +15,33 @@ import type { NearbyPerson } from '@/lib/api';
 import { useNearby } from './useNearby';
 
 const RINGS = [90, 160, 230];
+const OUTER = RINGS[RINGS.length - 1]!;
+
+/** A ring that breathes in and out, each a beat behind the one inside it, so the radar looks like it is feeling around. */
+function BreathingRing({ r, index }: { r: number; index: number }) {
+  const t = useSharedValue(0);
+  useEffect(() => {
+    t.value = withDelay(index * 380, withRepeat(withTiming(1, { duration: 1700, easing: Easing.inOut(Easing.sin) }), -1, true));
+  }, [t, index]);
+  const style = useAnimatedStyle(() => ({
+    opacity: 0.1 + t.value * 0.3,
+    transform: [{ scale: 0.9 + t.value * 0.1 }],
+  }));
+  return <Animated.View style={[styles.ring, { width: r * 2, height: r * 2, borderRadius: r }, style]} />;
+}
+
+/** A soft ripple that leaves the centre and fades out at the edge, like a sonar ping. */
+function Ping({ delay }: { delay: number }) {
+  const t = useSharedValue(0);
+  useEffect(() => {
+    t.value = withDelay(delay, withRepeat(withTiming(1, { duration: 3200, easing: Easing.out(Easing.quad) }), -1, false));
+  }, [t, delay]);
+  const style = useAnimatedStyle(() => ({
+    opacity: (1 - t.value) * 0.55,
+    transform: [{ scale: 0.15 + t.value * 0.85 }],
+  }));
+  return <Animated.View pointerEvents="none" style={[styles.ping, style]} />;
+}
 
 export function NearbyScreen() {
   const { people, loading, visible, setVisible, permission, askPermission, error } = useNearby();
@@ -24,9 +53,11 @@ export function NearbyScreen() {
       <ScreenHeader title="Nearby" />
       <Text style={styles.note}>Only leaders who turn it on. Never your exact spot.</Text>
       <View style={styles.radar}>
-        {RINGS.map((r) => (
-          <View key={r} style={[styles.ring, { width: r * 2, height: r * 2, borderRadius: r }]} />
+        {RINGS.map((r, i) => (
+          <BreathingRing key={r} r={r} index={i} />
         ))}
+        <Ping delay={0} />
+        <Ping delay={1600} />
         <View style={styles.me}>
           <Icon name="user" size={26} color={colors.ink} strokeWidth={2} />
         </View>
@@ -97,7 +128,8 @@ const styles = StyleSheet.create({
   tint: { display: 'none' },
   note: { textAlign: 'center', fontFamily: fonts.medium, fontSize: 13, color: colors.mute },
   radar: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  ring: { position: 'absolute', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  ring: { position: 'absolute', borderWidth: 1, borderColor: 'rgba(237,235,230,1)' },
+  ping: { position: 'absolute', width: OUTER * 2, height: OUTER * 2, borderRadius: OUTER, borderWidth: 1.5, borderColor: colors.goldSoft, backgroundColor: 'rgba(217,208,174,0.06)' },
   me: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.goldSoft },
   peer: { position: 'absolute', alignItems: 'center', gap: 4 },
   dist: { fontFamily: fonts.semibold, fontSize: 11, color: colors.mute },

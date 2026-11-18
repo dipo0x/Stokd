@@ -1,6 +1,33 @@
 import Link from 'next/link';
-import type { Stock } from '@/lib/api';
+import { Fragment, useMemo, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { api, type Stock } from '@/lib/api';
 import { pct } from '@/lib/format';
+
+/** A translated line whose [bracketed] words get their own style, so the sentence stays one key in every language. */
+export function marked(text: string, accent: (words: string) => ReactNode) {
+  return text.split(/\[([^\]]*)\]/).map((part, i) => <Fragment key={i}>{i % 2 ? accent(part) : part}</Fragment>);
+}
+
+/**
+ * Ticker and logo for a squad's stock. Squads on the test network hold stand-in tokens with no symbol of their own;
+ * /v1/config names them (testStocks: symbol to token address), and the stock list gives the logo.
+ */
+export function useStockOf() {
+  const stocks = useQuery({ queryKey: ['stocks'], queryFn: api.stocks });
+  const config = useQuery({ queryKey: ['config'], queryFn: api.config, staleTime: 300_000 });
+  return useMemo(() => {
+    const symbols = new Map<string, string>();
+    const test = (config.data as { testStocks?: Record<string, string> | null } | undefined)?.testStocks ?? {};
+    for (const [symbol, address] of Object.entries(test)) symbols.set(address.toLowerCase(), symbol);
+    for (const s of stocks.data ?? []) symbols.set(s.address.toLowerCase(), s.symbol);
+    const icons = new Map((stocks.data ?? []).map((s) => [s.symbol, s.icon]));
+    return (stock: { address: string; symbol: string | null }) => {
+      const symbol = stock.symbol ?? symbols.get(stock.address.toLowerCase()) ?? null;
+      return { symbol, icon: symbol ? icons.get(symbol) ?? null : null };
+    };
+  }, [stocks.data, config.data]);
+}
 
 export function Logo({ icon, symbol }: { icon?: string | null; symbol?: string | null }) {
   return <div className="logo">{icon ? <img src={icon} alt="" /> : (symbol ?? '?').slice(0, 3)}</div>;

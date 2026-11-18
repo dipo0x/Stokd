@@ -1,11 +1,12 @@
 import './polyfills';
 
 import { Buffer } from 'buffer';
-import { createPublicClient, http, type Chain } from 'viem';
+import * as SecureStore from 'expo-secure-store';
+import { createPublicClient, createWalletClient, http, type Chain, type Hex } from 'viem';
+import { english, generateMnemonic, mnemonicToAccount, type HDAccount } from 'viem/accounts';
 import { base, baseSepolia } from 'viem/chains';
 
-import { checkEmail, getSignInMessage, signOut as endSession, verifySignIn, type Session } from './api';
-import { bridge, waitFor } from './privyBridge';
+import { getSignInMessage, signOut as endSession, verifySignIn, type Session } from './api';
 
 /** Tokenized stocks and their markets live here, whichever chain the squads run on. */
 const BASE_MAINNET = 8453;
@@ -35,114 +36,139 @@ function builderSuffix(): string | null {
   return `${codes.toString('hex')}${codes.length.toString(16).padStart(2, '0')}00${marker}`;
 }
 
-/** The domain the passkey belongs to (it serves the apple-app-site-association file). */
-const RELYING_PARTY = 'https://www.stokdapp.xyz';
+const WALLET_KEY = 'stokd.wallet.phrase';
+/** Never synced to iCloud or restored onto another phone: the phrase is the only way to move a wallet. */
+const KEYCHAIN = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
 
-/** Makes sure the wallet exists, then has it sign the server's sign-in message. */
-async function finishSignIn(): Promise<Session> {
-  // The wallet is made at sign-up; if it isn't there a moment later, ask for one.
-  let asked = false;
-  const wallet = await waitFor(
-    (b) => {
-      if (b.wallets[0]) return b.wallets[0];
-      if (!asked) {
-        asked = true;
-        void b.createWallet().catch(() => {});
-      }
-      return null;
-    },
-    30_000,
-    'Creating your wallet',
-  );
-  const provider = await wallet.getProvider();
-  const message = await getSignInMessage(wallet.address);
-  const signature = (await provider.request({ method: 'personal_sign', params: [message, wallet.address] })) as string;
+let cached: HDAccount | null = null;
+
+function accountFrom(phrase: string): HDAccount {
+  return mnemonicToAccount(phrase);
+}
+
+/** The wallet kept on this phone, or null if there is none. */
+async function loadAccount(): Promise<HDAccount | null> {
+  if (cached) return cached;
+  const phrase = await SecureStore.getItemAsync(WALLET_KEY, KEYCHAIN);
+  if (!phrase) return null;
+  cached = accountFrom(phrase);
+  return cached;
+}
+
+async function requireAccount(): Promise<HDAccount> {
+  const account = await loadAccount();
+  if (!account) throw new Error('There is no wallet on this phone. Sign in again.');
+  return account;
+}
+
+/** Makes a brand new wallet on this phone. Its 12 words are the only way to bring it to another phone. */
+async function createWallet(): Promise<HDAccount> {
+  const phrase = generateMnemonic(english);
+  await SecureStore.setItemAsync(WALLET_KEY, phrase, KEYCHAIN);
+  cached = accountFrom(phrase);
+  return cached;
+}
+
+/** Normalises what a person typed or pasted into 12 or 24 lowercase words, or null if it can't be a phrase. */
+export function cleanPhrase(raw: string): string | null {
+  const words = raw.toLowerCase().replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(Boolean);
+  return words.length === 12 || words.length === 24 ? words.join(' ') : null;
+}
+
+/** Puts a wallet back on this phone from its recovery phrase. Throws if the words aren't a valid phrase. */
+async function importWallet(raw: string): Promise<HDAccount> {
+  const phrase = cleanPhrase(raw);
+  if (!phrase) throw new Error('A recovery phrase is 12 words. Check what you entered.');
+  let account: HDAccount;
+  try {
+    account = accountFrom(phrase);
+  } catch {
+    throw new Error('Those words aren’t a valid recovery phrase. Check the spelling and the order.');
+  }
+  await SecureStore.setItemAsync(WALLET_KEY, phrase, KEYCHAIN);
+  cached = account;
+  return account;
+}
+
+/** Has this wallet sign the server's sign-in message and starts the session. */
+async function signIn(account: HDAccount): Promise<Session> {
+  const message = await getSignInMessage(account.address);
+  const signature = await account.signMessage({ message });
   return verifySignIn(message, signature);
 }
 
-/**
- * Main sign-in: one "Continue with passkey". If the person already has a passkey for Stokd it logs
- * them in; if none is found it creates the passkey and the account. Face ID either way, and nothing
- * opens another app.
- */
-export async function continueWithPasskey(): Promise<Session> {
-  await waitFor((b) => b.ready, 15_000, 'Starting up');
-  try {
-    await bridge().login(RELYING_PARTY);
-  } catch (e) {
-    if (isUserCancel(e)) throw e;
-    await bridge().signup(RELYING_PARTY);
-  }
-  return finishSignIn();
+/** Returning on this phone: the wallet is already here, so this just signs in with it. Null if there is none. */
+export async function signInWithPasskey(): Promise<Session | null> {
+  const account = await loadAccount();
+  return account ? signIn(account) : null;
 }
 
-/** Secondary sign-in, step one: emails a one-time code. */
-export async function sendEmailCode(email: string) {
-  await waitFor((b) => b.ready, 15_000, 'Starting up');
-  // Already signed in (they went back from a later step): no new code is needed.
-  if (bridge().signedIn) return;
-  // Real inboxes only: the server rejects typos, throwaway domains and domains that cannot receive mail.
-  const checked = await checkEmail(email.trim());
-  await bridge().sendCode(checked);
+/** Sign-up: makes the wallet on this phone and signs in with it. */
+export async function createAccount(): Promise<Session> {
+  const existing = await loadAccount();
+  return signIn(existing ?? (await createWallet()));
 }
 
-/** Secondary sign-in, step two: the code signs in to the same kind of in-app wallet. */
-export async function signInWithEmailCode(email: string, code: string): Promise<Session> {
-  await waitFor((b) => b.ready, 15_000, 'Starting up');
-  // A code works once. If they already verified and came back to this screen, Privy refuses it
-  // ("Already logged in"), so just carry on with the session they have.
-  if (!bridge().signedIn) await bridge().loginWithCode(email.trim(), code.trim());
-  return finishSignIn();
+/** New phone: brings the wallet back from its recovery phrase and signs in with it. */
+export async function restoreAccount(phrase: string): Promise<Session> {
+  return signIn(await importWallet(phrase));
 }
 
-/** The in-app wallet's address, once it is ready. */
+/** Throws the wallet away again (used when a restore turns out to be the wrong wallet). */
+export async function discardWallet() {
+  cached = null;
+  await SecureStore.deleteItemAsync(WALLET_KEY, KEYCHAIN).catch(() => {});
+}
+
+/** The 12 words. Only show them after Face ID. */
+export async function recoveryPhrase(): Promise<string> {
+  const phrase = await SecureStore.getItemAsync(WALLET_KEY, KEYCHAIN);
+  if (!phrase) throw new Error('There is no wallet on this phone.');
+  return phrase;
+}
+
+/** The wallet's address. */
 export async function walletAddress(): Promise<string> {
-  const wallet = await waitFor((b) => b.ready && b.signedIn && b.wallets[0], 20_000, 'Opening your wallet');
-  return wallet.address;
+  return (await requireAccount()).address;
 }
 
+/** Signs out and clears the wallet from this phone. Without the recovery phrase it cannot be brought back. */
 export async function signOut() {
-  await Promise.all([bridge().logout().catch(() => {}), endSession()]);
+  await endSession();
+  await discardWallet();
 }
 
 /**
- * Sends calls one after another from the person's in-app wallet on `chainId`, waiting for each to
- * land before the next (a swap needs its approval mined first). Resolves with the last transaction
- * hash; throws if the person declines or a call fails.
+ * Sends calls one after another from the wallet on this phone, on `chainId`, waiting for each to land
+ * before the next (a swap needs its approval mined first). Resolves with the last transaction hash;
+ * throws if a call fails.
  */
 export async function sendBaseCalls(calls: Call[], chainId: number = BASE_MAINNET): Promise<string> {
   const chain = CHAINS[chainId];
   if (!chain) throw new Error('Unsupported network');
-  const wallet = await waitFor((b) => b.ready && b.signedIn && b.wallets[0], 20_000, 'Opening your wallet');
-  const provider = await wallet.getProvider();
-  await provider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: hex(chainId) }] });
+  const account = await requireAccount();
+  const transport = http(RPC[chainId]);
+  const client = createPublicClient({ chain, transport });
+  const wallet = createWalletClient({ account, chain, transport });
 
-  const client = createPublicClient({ chain, transport: http(RPC[chainId]) });
   const suffix = builderSuffix();
   let last = '';
   for (let i = 0; i < calls.length; i++) {
     const c = calls[i]!;
-    const data = suffix && i === calls.length - 1 ? `${c.data}${suffix}` : c.data;
+    const data = (suffix && i === calls.length - 1 ? `${c.data}${suffix}` : c.data) as Hex;
     try {
-      last = (await provider.request({
-        method: 'eth_sendTransaction',
-        params: [{ from: wallet.address, to: c.to, data, value: hex(c.value ?? '0'), chainId: hex(chainId) }],
-      })) as string;
+      last = await wallet.sendTransaction({ to: c.to as Hex, data, value: BigInt(c.value ?? '0') });
     } catch (err) {
-      throw await explainSendError(err, client, wallet.address as `0x${string}`, chain);
+      throw await explainSendError(err, client, account.address, chain);
     }
-    const receipt = await client.waitForTransactionReceipt({ hash: last as `0x${string}`, timeout: 90_000 });
+    const receipt = await client.waitForTransactionReceipt({ hash: last as Hex, timeout: 90_000 });
     if (receipt.status !== 'success') throw new Error('The transaction failed on the network. Nothing was spent beyond gas.');
   }
   return last;
 }
 
-/**
- * Privy's send error is the whole raw request, which says nothing about why. Check the one thing that
- * most often goes wrong (no ETH for gas on this network) and say it plainly.
- */
+/** The send error is a wall of request text. Check the usual cause (no ETH for gas on this network) and say it plainly. */
 async function explainSendError(err: unknown, client: ReturnType<typeof createPublicClient>, address: `0x${string}`, chain: Chain) {
-  if (isUserCancel(err)) return err;
   const short = `${address.slice(0, 6)}…${address.slice(-4)}`;
   try {
     if ((await client.getBalance({ address })) === 0n) {
@@ -151,15 +177,14 @@ async function explainSendError(err: unknown, client: ReturnType<typeof createPu
   } catch {
     /* fall through to the generic message */
   }
-  const first = ((err as { message?: string })?.message ?? '').split('\n')[0]?.trim();
+  const first = ((err as { shortMessage?: string; message?: string })?.shortMessage ?? (err as { message?: string })?.message ?? '').split('\n')[0]?.trim();
   return new Error(`${first || 'The transaction could not be sent'} (wallet ${short} on ${chain.name}).`);
 }
 
-/** True when this device is signed in to Privy and has its in-app wallet. */
-export async function hasInAppWallet(): Promise<boolean> {
+/** True when this phone holds a wallet. */
+export async function hasWallet(): Promise<boolean> {
   try {
-    await waitFor((b) => b.ready, 15_000, 'Starting up');
-    return await waitFor((b) => b.signedIn && !!b.wallets[0], 4_000, 'Wallet').then(() => true);
+    return (await loadAccount()) !== null;
   } catch {
     return false;
   }

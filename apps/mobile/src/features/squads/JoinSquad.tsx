@@ -1,4 +1,5 @@
 import { useStockIcons } from '@/features/stocks/useStockIcons';
+import { useStockNames } from '@/lib/stockNames';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import * as Haptics from 'expo-haptics';
@@ -9,8 +10,8 @@ import { Icon } from '@/components/Icon';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { dollars } from '@/features/home/numbers';
-import { splitDollars, tickerOf } from '@/features/home/format';
-import { paletteFor, TickerBadge } from '@/features/home/TickerBadge';
+import { splitDollars, tickerOf, timeLeft } from '@/features/home/format';
+import { TickerBadge } from '@/features/home/TickerBadge';
 import { useSquadWallet } from '@/features/squads/useSquadWallet';
 import { pickPeople } from '@/features/search/picker';
 import { searchUsers } from '@/lib/api';
@@ -23,6 +24,7 @@ import { colors, fonts, tracking } from '@/theme';
 
 /** Confirm a seat in a squad: what you pay, what it gets you, then Face ID. */
 export function JoinSquad() {
+  useStockNames();
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
   const squadQuery = useQuery(queries.squad(String(id)));
@@ -43,7 +45,6 @@ export function JoinSquad() {
   }
 
   const ticker = tickerOf(squad);
-  const p = paletteFor(ticker);
   const stockIcon = iconOf(squad.stock.address);
   const seats = cover ? 2n : 1n;
   const pay = splitDollars((BigInt(squad.seatPrice) * seats).toString());
@@ -88,16 +89,24 @@ export function JoinSquad() {
 
   return (
     <View style={styles.root}>
-      <View pointerEvents="none" style={[styles.tint, { backgroundImage: `linear-gradient(180deg, ${p.tint}, rgba(0,0,0,0))` }]} />
       <ScreenHeader title="Join squad" />
       <View style={styles.body}>
-        <TickerBadge ticker={ticker} size={72} icon={stockIcon} />
+        <View style={styles.stock}>
+          <TickerBadge ticker={ticker} size={48} icon={stockIcon} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.stockName}>{ticker} squad</Text>
+            <Text style={styles.stockSub}>
+              {squad.seatsTaken} of {squad.seats} seats taken · {timeLeft(squad.deadline)}
+            </Text>
+          </View>
+        </View>
+
         <Text style={styles.youPay}>You pay</Text>
         <Text style={styles.amount}>
           ${pay.whole}
           <Text style={styles.cents}>.{pay.cents}</Text>
         </Text>
-        <Text style={styles.balance}>
+        <Text style={[styles.balance, short && { color: colors.down }]}>
           {balance === null ? ' ' : `Balance ${splitDollars(balance).whole}.${splitDollars(balance).cents} USDC`}
           {short ? ' · not enough' : ''}
         </Text>
@@ -107,20 +116,16 @@ export function JoinSquad() {
           </Text>
         )}
 
-        <View style={styles.card}>
-          <Line label="You get" value={`${ticker}c, split from the squad’s buy`} />
-          <Line label="Seats in this squad" value={`${squad.seatsTaken}/${squad.seats}`} />
+        <View style={styles.lines}>
           <Line label="Seat price" value={dollars(squad.seatPrice)} />
-          <Line label="Network fee" value="—" last />
+          <Line label="You get" value={`${ticker}, split evenly`} />
+          <Line label="Network fee" value="Paid from your wallet" last />
         </View>
 
         <View style={styles.cover}>
-          <View style={styles.coverIcon}>
-            <Icon name="gift" size={22} color={colors.goldSoft} strokeWidth={1.8} />
-          </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.coverTitle}>Cover a friend’s seat</Text>
-            <Text style={styles.coverSub}>{friend ? `For @${friend.handle}` : 'Pick a friend and pay for their seat'}</Text>
+            <Text style={styles.coverSub}>{friend ? `For @${friend.handle}` : 'Pay for one friend as well'}</Text>
           </View>
           <Switch value={cover} onValueChange={toggleCover} trackColor={{ true: colors.up, false: 'rgba(255,255,255,0.14)' }} />
         </View>
@@ -154,24 +159,23 @@ function Line({ label, value, last }: { label: string; value: string; last?: boo
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  tint: { position: 'absolute', top: 0, left: 0, right: 0, height: 380 },
   center: { marginTop: 80, textAlign: 'center', fontFamily: fonts.medium, fontSize: 15, color: colors.mute },
-  body: { flex: 1, paddingHorizontal: 20, paddingTop: 20, alignItems: 'center' },
-  badge: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
-  badgeText: { fontFamily: fonts.extrabold, fontSize: 22, color: '#fff' },
-  youPay: { marginTop: 10, fontFamily: fonts.medium, fontSize: 16, color: colors.mute },
-  amount: { marginTop: 4, fontFamily: fonts.extrabold, fontSize: 68, letterSpacing: tracking(-5, 68), color: colors.fg },
+  body: { flex: 1, paddingHorizontal: 20, paddingTop: 16 },
+  stock: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  stockName: { fontFamily: fonts.bold, fontSize: 18, letterSpacing: tracking(-1.5, 18), color: colors.fg },
+  stockSub: { marginTop: 1, fontFamily: fonts.medium, fontSize: 13.5, color: colors.mute },
+  youPay: { marginTop: 36, fontFamily: fonts.medium, fontSize: 15, color: colors.mute },
+  amount: { marginTop: 2, fontFamily: fonts.extrabold, fontSize: 56, letterSpacing: tracking(-5, 56), color: colors.fg },
   cents: { color: colors.dim },
-  faucet: { marginTop: -16, marginBottom: 18, fontFamily: fonts.bold, fontSize: 13, color: colors.goldSoft },
-  balance: { marginTop: 4, marginBottom: 24, fontFamily: fonts.medium, fontSize: 14, color: colors.mute },
-  card: { alignSelf: 'stretch', paddingHorizontal: 18, borderRadius: 24, backgroundColor: colors.card },
-  line: { height: 54, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  faucet: { marginTop: 6, fontFamily: fonts.semibold, fontSize: 13, color: colors.goldSoft },
+  balance: { marginTop: 4, fontFamily: fonts.medium, fontSize: 14, color: colors.mute },
+  lines: { marginTop: 32 },
+  line: { height: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   lineRule: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.1)' },
   lineLabel: { fontFamily: fonts.medium, fontSize: 15, color: colors.mute },
-  lineValue: { fontFamily: fonts.bold, fontSize: 15, color: colors.fg },
-  cover: { alignSelf: 'stretch', marginTop: 14, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 14, borderRadius: 24, backgroundColor: colors.card },
-  coverIcon: { width: 46, height: 46, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.07)' },
-  coverTitle: { fontFamily: fonts.bold, fontSize: 16, color: colors.fg },
+  lineValue: { fontFamily: fonts.semibold, fontSize: 15, color: colors.fg },
+  cover: { marginTop: 8, paddingTop: 18, flexDirection: 'row', alignItems: 'center', gap: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.1)' },
+  coverTitle: { fontFamily: fonts.semibold, fontSize: 15, color: colors.fg },
   coverSub: { marginTop: 2, fontFamily: fonts.medium, fontSize: 13, color: colors.mute },
   footer: { paddingHorizontal: 20, gap: 12 },
   fine: { textAlign: 'center', fontFamily: fonts.medium, fontSize: 13, color: colors.mute },
