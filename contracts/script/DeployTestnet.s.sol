@@ -35,7 +35,7 @@ contract DeployTestnet is Script {
         }
         map = string.concat(map, "}");
 
-        Squad squad = new Squad(address(router), USDC, deployer);
+        Squad squad = new Squad(address(router), USDC, deployer, vm.envAddress("QUOTE_SIGNER"));
         Boost boost = new Boost(address(router), USDC, deployer);
         squad.setBoost(address(boost));
         boost.setSquad(address(squad));

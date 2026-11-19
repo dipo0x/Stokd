@@ -34,20 +34,29 @@ export async function issueSession(address: Address): Promise<string> {
  * skipping the check).
  */
 async function sessionCutoff(address: string): Promise<number | null> {
-  return fresh(cutoffKey(address), CUTOFF_TTL_S, async () => {
-    const [user, erased] = await Promise.all([
-      db.query.users.findFirst({
-        columns: { sessionsValidAfter: true },
-        where: eq(schema.users.address, address),
-      }),
-      db.query.revokedWallets.findFirst({
-        columns: { revokedAt: true },
-        where: eq(schema.revokedWallets.address, address),
-      }),
-    ]);
-    const times = [user?.sessionsValidAfter?.getTime(), erased?.revokedAt.getTime()].filter((t): t is number => typeof t === 'number');
-    return times.length ? Math.max(...times) : null;
-  });
+  return fresh(cutoffKey(address), CUTOFF_TTL_S, () => readCutoff(address));
+}
+
+/** The cutoff straight from the database, no cache. */
+async function readCutoff(address: string): Promise<number | null> {
+  const [user, erased] = await Promise.all([
+    db.query.users.findFirst({
+      columns: { sessionsValidAfter: true },
+      where: eq(schema.users.address, address),
+    }),
+    db.query.revokedWallets.findFirst({
+      columns: { revokedAt: true },
+      where: eq(schema.revokedWallets.address, address),
+    }),
+  ]);
+  const times = [user?.sessionsValidAfter?.getTime(), erased?.revokedAt.getTime()].filter((t): t is number => typeof t === 'number');
+  return times.length ? Math.max(...times) : null;
+}
+
+/** Whether a session issued at `iatSeconds` has been signed out since, read from the database (never the cache). */
+export async function revokedSince(address: string, iatSeconds: number): Promise<boolean> {
+  const cutoff = await readCutoff(address.toLowerCase());
+  return cutoff !== null && iatSeconds * 1000 < cutoff;
 }
 
 /** Clears the cached cutoff, so the next request reads the database. Call after the cutoff changes. */
@@ -76,6 +85,8 @@ declare module 'fastify' {
   interface FastifyRequest {
     /** Lowercased wallet address of the signed-in user. Set by `requireAuth`. */
     address: Address;
+    /** When the session token was issued (its `iat`, in seconds). Set by `requireAuth`. */
+    sessionIssuedAt: number;
   }
 }
 
@@ -104,4 +115,5 @@ export async function requireAuth(req: FastifyRequest, reply: FastifyReply) {
     return reply.code(401).send({ error: 'session_revoked', message: 'This session was signed out. Sign in again.' });
   }
   req.address = sub as Address;
+  req.sessionIssuedAt = iat;
 }

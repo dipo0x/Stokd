@@ -207,7 +207,7 @@ type Api = {
   swapCalls: (address: string, amount: string) => Promise<{ quote: SwapQuote; calls: WalletCall[] }>;
   myAllowances: () => Promise<{ sponsored: AllowanceView[]; received: AllowanceView[] }>;
   allowance: (id: string) => Promise<AllowanceDetail>;
-  allowanceSwap: (id: string, stock: string, amount: string) => Promise<{ quote: SwapQuote; swapData: string; minOut: string }>;
+  allowanceSwap: (id: string, stock: string, amount: string) => Promise<{ quote: SwapQuote; swapData: string; minOut: string; salt: string; deadline: string; signature: string }>;
   agents: () => Promise<AgentsView>;
   revokeAgent: (id: string) => Promise<void>;
   saveAgentLimits: (body: { perTrade: string; daily: string; permission: unknown }) => Promise<{ saved: true }>;
@@ -228,6 +228,22 @@ type Api = {
   alerts: (stock: string) => Promise<PriceAlert[]>;
   createAlert: (body: { stock: string; direction: 'above' | 'below'; target: number }) => Promise<PriceAlert>;
   deleteAlert: (id: string) => Promise<void>;
+  // activity, calendar, settings
+  activity: (network: Network) => Promise<{ items: ActivityItem[]; depositsOk: boolean }>;
+  calendar: (month: string, tz: string) => Promise<CalendarMonth>;
+  emailPrefs: () => Promise<{ email: string | null; optIn: boolean }>;
+  setEmailOptIn: (optIn: boolean) => Promise<{ email: string | null; optIn: boolean }>;
+  pushPrefs: () => Promise<PushPrefs>;
+  setPushPrefs: (body: Partial<PushPrefs>) => Promise<PushPrefs>;
+  statement: (network: Network) => Promise<{ sent: boolean; to?: string }>;
+  deleteRequest: () => Promise<{ sent: true; to: string }>;
+  // stocks not on Base
+  xstocks: () => Promise<XStock[]>;
+  xstockQuote: (mint: string, amount: string, signal?: AbortSignal) => Promise<XQuote>;
+  linkedSolana: () => Promise<string | null>;
+  xstockBuy: (mint: string, amount: string) => Promise<{ quote: XQuote; calls: WalletCall[]; requestId: string; recipient: string }>;
+  recordXOrder: (body: { requestId: string; mint: string; amountIn: string; amountOut?: string }) => Promise<{ status: string; baseTx: string | null; solanaTx: string | null }>;
+  xorders: () => Promise<XOrder[]>;
 };
 export const api: Api = {
   nonceMessage: (address: string) => request<{ message: string }>(`/v1/auth/nonce?address=${address}`),
@@ -254,7 +270,7 @@ export const api: Api = {
   swapCalls: (address: string, amount: string) => request<{ quote: SwapQuote; calls: WalletCall[] }>(`/v1/stocks/${address}/swap?side=buy&amount=${amount}`),
   myAllowances: () => request<{ sponsored: AllowanceView[]; received: AllowanceView[] }>('/v1/me/allowances'),
   allowance: (id: string) => request<AllowanceDetail>(`/v1/allowances/${id}`),
-  allowanceSwap: (id: string, stock: string, amount: string) => request<{ quote: SwapQuote; swapData: string; minOut: string }>(`/v1/allowances/${id}/swap?stock=${stock}&amount=${amount}`),
+  allowanceSwap: (id: string, stock: string, amount: string) => request<{ quote: SwapQuote; swapData: string; minOut: string; salt: string; deadline: string; signature: string }>(`/v1/allowances/${id}/swap?stock=${stock}&amount=${amount}`),
   agents: () => request<AgentsView>('/v1/me/agents'),
   revokeAgent: (id: string) => request<void>(`/v1/me/agents/${id}`, { method: 'DELETE' }),
   saveAgentLimits: (body) => request<{ saved: true }>('/v1/me/agent-limits', { method: 'PUT', body }),
@@ -275,7 +291,47 @@ export const api: Api = {
   alerts: (stock) => request<PriceAlert[]>(`/v1/alerts?stock=${stock}`),
   createAlert: (body) => request<PriceAlert>('/v1/alerts', { method: 'POST', body }),
   deleteAlert: (id) => request<void>(`/v1/alerts/${id}`, { method: 'DELETE' }),
+  activity: (network) => request<{ items: ActivityItem[]; depositsOk: boolean }>(`/v1/me/activity?network=${network}`),
+  calendar: (month, tz) => request<CalendarMonth>(`/v1/me/calendar?month=${month}&tz=${encodeURIComponent(tz)}`),
+  emailPrefs: () => request<{ email: string | null; optIn: boolean }>('/v1/me/email'),
+  setEmailOptIn: (optIn) => request<{ email: string | null; optIn: boolean }>('/v1/me/email', { method: 'PUT', body: { optIn } }),
+  pushPrefs: () => request<PushPrefs>('/v1/me/push-prefs'),
+  setPushPrefs: (body) => request<PushPrefs>('/v1/me/push-prefs', { method: 'PUT', body }),
+  statement: (network) => request<{ sent: boolean; to?: string }>('/v1/me/statement', { method: 'POST', body: { network } }),
+  deleteRequest: () => request<{ sent: true; to: string }>('/v1/me/delete-request', { method: 'POST' }),
+  xstocks: () => request<{ stocks: XStock[] }>('/v1/xstocks').then((r) => r.stocks),
+  xstockQuote: (mint, amount, signal) => request<{ quote: XQuote }>(`/v1/xstocks/${mint}/quote?amount=${amount}`, { signal }).then((r) => r.quote),
+  linkedSolana: () => request<{ address: string | null }>('/v1/me/solana').then((r) => r.address),
+  xstockBuy: (mint, amount) => request<{ quote: XQuote; calls: WalletCall[]; requestId: string; recipient: string }>(`/v1/xstocks/${mint}/buy?amount=${amount}`),
+  recordXOrder: (body) => request<{ status: string; baseTx: string | null; solanaTx: string | null }>('/v1/xstocks/orders', { method: 'POST', body }),
+  xorders: () => request<{ orders: XOrder[] }>('/v1/me/xstocks/orders').then((r) => r.orders),
 };
+
+// ---------------------------------------------------------------- stocks not on Base (xStocks on Solana)
+export type XStock = { symbol: string; name: string; mint: string; decimals: number; logo: string | null; price: number | null; change24hPct: number | null; liquidityUsd: number; costPct: number | null };
+export type XQuote = { amountIn: string; amountOut: string; minimumOut: string | null; valueOutUsd: number | null; feesUsd: number; costPct: number | null; seconds: number | null };
+export type XOrder = { requestId: string; symbol: string; mint: string; amountIn: string; amountOut: string | null; status: 'pending' | 'success' | 'failure' | 'refund'; baseTx: string | null; solanaTx: string | null; createdAt: string };
+
+// ---------------------------------------------------------------- activity, calendar, settings
+/** Mainnet is where stocks are bought; squads run on the test network while we test. */
+export type Network = 'mainnet' | 'testnet';
+export type ActivityItem = {
+  id: string;
+  kind: 'filled' | 'boost' | 'deposit' | 'withdrawal' | 'refund' | 'seat' | 'sale';
+  status: 'completed' | 'pending' | 'reversed';
+  value?: number;
+  title: string;
+  subtitle: string;
+  amount: string;
+  amountNote?: string;
+  at: string;
+  ticker?: string;
+  icon?: string | null;
+  network?: 'base' | 'base-sepolia';
+};
+export type CalendarDay = { date: string; close: number; invested: number; pnl: number; pnlPct: number | null };
+export type CalendarMonth = { month: string; tz: string; days: CalendarDay[]; monthPnl: number; lastClose: { date: string; value: number } | null };
+export type PushPrefs = { squadAlerts: boolean; boostAlerts: boolean };
 
 // ---------------------------------------------------------------- squad chat (docs/squad-chat.md)
 export type ChatMessage = {
@@ -327,7 +383,7 @@ export const allowanceAbi = parseAbi([
   'function decline(uint256 requestId)',
   'function withdraw(uint256 grantId, uint256 amount)',
   'function close(uint256 grantId)',
-  'function buy(uint256 grantId, address stock, uint256 amount, uint256 minOut, bytes swapData)',
+  'function buy(uint256 grantId, address stock, uint256 amount, uint256 minOut, bytes swapData, uint256 salt, uint64 deadline, bytes signature)',
   'function request(uint256 grantId, address stock, uint256 amount) returns (uint256)',
   'function cancel(uint256 requestId)',
 ]);

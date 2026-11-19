@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Skel, StockRow } from '@/components/ui';
+import { BeyondBase } from '@/components/BeyondBase';
 import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 
@@ -23,6 +24,7 @@ export default function Stocks() {
           <button className={only === 'squads' ? 'on' : ''} onClick={() => setOnly('squads')}>{t('stocks.tab.squads')}</button>
         </div>
       </div>
+      <BeyondBase />
       <input className="search" placeholder={t('stocks.search')} value={q} onChange={(e) => setQ(e.target.value)} style={{ marginBottom: 14 }} />
       <div className="card flat">
         {stocks.isLoading && <div style={{ padding: 18 }}><Skel h={300} /></div>}

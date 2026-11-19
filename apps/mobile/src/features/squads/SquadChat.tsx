@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/Icon';
 import { ScreenHeader } from '@/components/ScreenHeader';
+import { GlassChip } from '@/components/Glass';
 import { MixCard } from '@/features/ask/AskScreen';
 import { ReviewMix } from '@/features/ask/ReviewMix';
 import { Person } from '@/features/avatars/Person';
@@ -227,6 +228,7 @@ export function SquadChatScreen() {
   const myAddress = me?.address.toLowerCase() ?? null;
   const isClosed = closed || (!!squad && !chatOpen(squad));
   const busy = !!pending;
+  const lastMixId = [...chat.messages].reverse().find((m) => m.mix)?.id ?? null;
   const starters = [
     t('squads.chat.starter.timing'),
     ticker ? t('squads.chat.starter.moved', { ticker }) : t('squads.chat.starter.movedAny'),
@@ -245,14 +247,23 @@ export function SquadChatScreen() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setText('');
     setProblem(null);
-    setPending({ text: clean, ask: askStokd });
+    // A message that starts with @stokd asks Stokd even with the Ask switch off (the server reads the prefix too).
+    setPending({ text: clean, ask: askStokd || /^@stokd\b/i.test(clean) });
     try {
       await chat.send(clean, askStokd);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (err) {
       if (err instanceof ApiError && err.code === 'chat_closed') setClosed(true);
       else setText(clean);
-      setProblem(err instanceof ApiError ? (err.code === 'offline' ? tr('squads.chat.sendOffline') : err.message) : tr('squads.chat.sendFail'));
+      setProblem(
+        err instanceof ApiError
+          ? err.code === 'offline'
+            ? tr('squads.chat.sendOffline')
+            : err.status === 429
+              ? tr('squads.chat.rateLimited')
+              : err.message
+          : tr('squads.chat.sendFail'),
+      );
     } finally {
       setPending(null);
     }
@@ -305,6 +316,7 @@ export function SquadChatScreen() {
 
         {chat.messages.map((m, i) => {
           const prev = chat.messages[i - 1];
+          const latestMix = m.id === lastMixId;
           const sameRun = !!prev && prev.kind === m.kind && prev.author?.address === m.author?.address && m.kind !== 'system';
           return (
             <Bubble
@@ -317,6 +329,10 @@ export function SquadChatScreen() {
                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
                 setReviewing(mix);
               }}
+              // Follow-ups under the newest mix only, like the web: tapping one asks Stokd to tweak it.
+              suggestions={latestMix && !isClosed ? m.mix?.suggestions ?? [] : []}
+              onSuggest={(s) => send(s, true)}
+              suggestDisabled={busy}
             />
           );
         })}
@@ -393,12 +409,18 @@ function Bubble({
   showHead,
   iconOf,
   onReview,
+  suggestions,
+  onSuggest,
+  suggestDisabled,
 }: {
   m: ChatMessage;
   mine: boolean;
   showHead: boolean;
   iconOf: (a: string) => string | null;
   onReview: (mix: Mix) => void;
+  suggestions: string[];
+  onSuggest: (s: string) => void;
+  suggestDisabled: boolean;
 }) {
   const t = useT();
   if (m.kind === 'system') {
@@ -437,6 +459,13 @@ function Bubble({
         {m.mix && (
           <View style={styles.mixWrap}>
             <MixCard mix={m.mix} iconOf={iconOf} dim={false} />
+            {suggestions.length > 0 && (
+              <View style={styles.suggestions}>
+                {suggestions.map((s) => (
+                  <GlassChip key={s} label={s} height={34} onPress={suggestDisabled ? undefined : () => onSuggest(s)} textStyle={styles.suggestionText} leading={<Icon name="sparkles" size={13} color={colors.goldSoft} strokeWidth={1.8} />} />
+                ))}
+              </View>
+            )}
             <Pressable
               accessibilityRole="button"
               onPress={() => onReview(m.mix!)}
@@ -485,6 +514,8 @@ const styles = StyleSheet.create({
   system: { marginTop: 14, alignSelf: 'center', textAlign: 'center', maxWidth: '86%', fontFamily: fonts.medium, fontSize: 13, lineHeight: 18, color: colors.mute },
 
   mixWrap: { alignSelf: 'stretch', gap: 10, marginTop: 4 },
+  suggestions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  suggestionText: { fontSize: 13, maxWidth: 240 },
   review: { height: 50, borderRadius: 25, paddingHorizontal: 22, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: colors.pill },
   reviewText: { fontFamily: fonts.bold, fontSize: 15.5, letterSpacing: tracking(-0.5, 15.5), color: colors.ink },
 

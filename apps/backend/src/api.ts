@@ -7,6 +7,7 @@ import { scheduleAlerts } from './market/alerts.js';
 import { scheduleStockSync } from './market/sync.js';
 import { buildStockList, STOCKS_KEY, STOCKS_TTL } from './routes/squads.js';
 import { buildServer } from './server.js';
+import { warmXStocks } from './xstocks/index.js';
 
 const app = await buildServer();
 
@@ -47,6 +48,8 @@ const warmStocks = () =>
 void warmStocks();
 const warmTimer = setInterval(warmStocks, (STOCKS_TTL - 5) * 1000);
 warmTimer.unref();
+// Stocks not on Base (xStocks): the issuer's list and prices take a while to gather, so they're kept ready too.
+const stopXStocks = warmXStocks();
 
 let exiting = false;
 async function shutdown(reason: string, code: number) {
@@ -62,6 +65,7 @@ async function shutdown(reason: string, code: number) {
 
   stopStockSync();
   stopAlerts();
+  stopXStocks();
   clearInterval(warmTimer);
   try {
     // Stops accepting connections and waits for in-flight requests to finish.

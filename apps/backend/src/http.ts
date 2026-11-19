@@ -69,6 +69,14 @@ export function keyedLimit(app: FastifyInstance, name: string, opts: { max: numb
   };
 }
 
+/**
+ * A ceiling on model calls across every account, per day. The per-wallet caps stop one account; a new wallet
+ * is free to make, so without this a script minting wallets could run the model bill as high as it liked.
+ * Both Ask Stokd and the squad chat draw from the same budget (same name, so the same counter).
+ */
+export const modelBudget = (app: FastifyInstance) =>
+  keyedLimit(app, 'model-day', { max: 4_000, timeWindow: '1 day' }, 'Stokd has answered a lot today. Try again tomorrow.');
+
 /** Page size for lists that used to return everything: the old behaviour up to 100 rows, never more. */
 export const pageLimit = z.coerce.number().int().min(1).max(100).default(100);
 

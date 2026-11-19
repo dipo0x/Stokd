@@ -62,6 +62,50 @@ async function requireAccount(): Promise<HDAccount> {
   return account;
 }
 
+// ---------------------------------------------------------------- Solana, from the same 12 words
+
+let solanaCached: { phrase: string; secret: Uint8Array; address: string } | null = null;
+
+/**
+ * The Solana key for this wallet, from the same 12 words on the standard Solana path m/44'/501'/0'/0'
+ * (SLIP-10 ed25519, what Phantom and Solflare use), so the words alone also restore it in any Solana
+ * wallet. Stocks that aren't on Base are delivered here. Nothing new to back up; never leaves the phone.
+ */
+async function solanaKey() {
+  const phrase = await SecureStore.getItemAsync(WALLET_KEY, KEYCHAIN);
+  if (!phrase) throw new Error(t('errors.noWalletSignIn'));
+  if (solanaCached?.phrase === phrase) return solanaCached;
+  const [{ mnemonicToSeedSync }, { hmac }, { sha512 }, { ed25519 }, { base58 }] = await Promise.all([
+    import('@scure/bip39'),
+    import('@noble/hashes/hmac'),
+    import('@noble/hashes/sha2'),
+    import('@noble/curves/ed25519'),
+    import('@scure/base'),
+  ]);
+  let I = hmac(sha512, new TextEncoder().encode('ed25519 seed'), mnemonicToSeedSync(phrase));
+  for (const index of [44, 501, 0, 0]) {
+    const data = new Uint8Array(37);
+    data.set(I.slice(0, 32), 1); // 0x00 || key
+    new DataView(data.buffer).setUint32(33, (index | 0x80000000) >>> 0); // hardened
+    I = hmac(sha512, I.slice(32), data);
+  }
+  const secret = I.slice(0, 32);
+  solanaCached = { phrase, secret, address: base58.encode(ed25519.getPublicKey(secret)) };
+  return solanaCached;
+}
+
+/** This wallet's Solana address. */
+export async function solanaAddress(): Promise<string> {
+  return (await solanaKey()).address;
+}
+
+/** Signs `message` with this wallet's Solana key; the signature in base58. */
+export async function signSolanaMessage(message: string): Promise<string> {
+  const { secret } = await solanaKey();
+  const [{ ed25519 }, { base58 }] = await Promise.all([import('@noble/curves/ed25519'), import('@scure/base')]);
+  return base58.encode(ed25519.sign(new TextEncoder().encode(message), secret));
+}
+
 /** Makes a brand new wallet on this phone. Its 12 words are the only way to bring it to another phone. */
 async function createWallet(): Promise<HDAccount> {
   const phrase = generateMnemonic(english);
@@ -119,6 +163,7 @@ export async function restoreAccount(phrase: string): Promise<Session> {
 export async function discardWallet() {
   cached = null;
   await SecureStore.deleteItemAsync(WALLET_KEY, KEYCHAIN).catch(() => {});
+  solanaCached = null;
 }
 
 /** The 12 words. Only show them after Face ID. */

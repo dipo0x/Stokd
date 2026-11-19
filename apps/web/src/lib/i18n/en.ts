@@ -1,5 +1,7 @@
 import { app } from './en-app';
 import { help } from './en-help';
+import { pages } from './en-pages';
+import { xstocks } from './en-xstocks';
 import { shell } from './en-shell';
 import { stock } from './en-stock';
 
@@ -8,6 +10,6 @@ import { stock } from './en-stock';
  * same keys in another language, and any key it leaves out falls back to English.
  * Values may hold placeholders like {n} or {symbol}, filled by t(key, { n: 3, symbol: 'NVDA' }).
  */
-export const en = { ...shell, ...app, ...stock, ...help };
+export const en = { ...shell, ...app, ...stock, ...help, ...pages, ...xstocks };
 export type Key = keyof typeof en;
 export type Dict = Partial<Record<Key, string>>;

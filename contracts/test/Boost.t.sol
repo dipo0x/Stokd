@@ -3,12 +3,14 @@ pragma solidity 0.8.28;
 
 import {Test} from "forge-std/Test.sol";
 
+import {Quotes} from "./Quotes.sol";
+
 import {Boost} from "../src/Boost.sol";
 import {Squad} from "../src/Squad.sol";
 import {SwapBase} from "../src/SwapBase.sol";
 import {MockRouter, MockToken} from "./Mocks.sol";
 
-contract BoostTest is Test {
+contract BoostTest is Quotes {
     Squad squad;
     Boost boost;
     MockToken usdc;
@@ -27,7 +29,7 @@ contract BoostTest is Test {
         usdc = new MockToken("USDC", 6);
         stock = new MockToken("NVDAc", 18);
         router = new MockRouter();
-        squad = new Squad(address(router), address(usdc), owner);
+        squad = new Squad(address(router), address(usdc), owner, _quoteSigner());
         boost = new Boost(address(router), address(usdc), owner);
         vm.startPrank(owner);
         squad.setBoost(address(boost));
@@ -79,8 +81,12 @@ contract BoostTest is Test {
         bytes memory bonus = abi.encodeCall(
             MockRouter.swap, (address(usdc), bonusUsdc, address(stock), bonusStock, address(boost))
         );
+        if (pool == 0) bonus = "";
+        uint256 bonusMin = pool == 0 ? 0 : 1;
+        bytes memory sig = _fillSig(address(squad), id, 1, pool, bonusMin);
+        uint64 dl = _dl();
         vm.prank(u[0]);
-        squad.fill(id, main, 1, pool, pool == 0 ? bytes("") : bonus, pool == 0 ? 0 : 1);
+        squad.fill(id, main, 1, pool, bonus, bonusMin, dl, sig);
     }
 
     // ---------------------------------------------------------------- funding
@@ -188,7 +194,8 @@ contract BoostTest is Test {
             wrong,
             "",
             1
-        );
+        ,
+            _dl(), _fillSig(address(squad), squadId, 1, wrong, 1));
     }
 
     function test_fill_closedPoolReverts() public {
@@ -206,7 +213,8 @@ contract BoostTest is Test {
             poolId,
             "",
             1
-        );
+        ,
+            _dl(), _fillSig(address(squad), squadId, 1, poolId, 1));
     }
 
     function test_claimFor_onlySquad() public {
@@ -231,9 +239,9 @@ contract BoostTest is Test {
             abi.encodeCall(MockRouter.swap, (address(usdc), 33 * PRICE, address(stock), 100e18, address(squad)));
         vm.prank(first);
         vm.expectRevert(Squad.TooManySeatsForBoost.selector);
-        squad.fill(big, main, 1, poolId, "", 1);
+        squad.fill(big, main, 1, poolId, "", 1, _dl(), _fillSig(address(squad), big, 1, poolId, 1));
         vm.prank(first);
-        squad.fill(big, main, 1, 0, "", 0);
+        squad.fill(big, main, 1, 0, "", 0, _dl(), _fillSig(address(squad), big, 1, 0, 0));
     }
 
     // ---------------------------------------------------------------- vest

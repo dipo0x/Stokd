@@ -923,7 +923,12 @@ export const fetchMyAllowances = (opts: ReadOptions = {}) =>
 
 export const fetchAllowance = (grantId: string, opts: ReadOptions = {}) => request<AllowanceDetail>(`/v1/allowances/${grantId}`, opts);
 
-export type AllowanceSwap = { quote: SwapQuote; swapData: string; minOut: string };
+/** What Squad.fill needs on mainnet: the pot's swap and its price floor, signed by Stokd's quote key. */
+export type SquadFill = { squadId: string; quote: SwapQuote; swapData: string; minStockOut: string; poolId: string; deadline: string; signature: string };
+export const fetchSquadFill = (squadId: string) => request<SquadFill>(`/v1/squads/${squadId}/fill`, { timeoutMs: 20_000 });
+
+/** `salt`, `deadline` and `signature` are the quote key's signature over the floor, which Allowance.buy requires. */
+export type AllowanceSwap = { quote: SwapQuote; swapData: string; minOut: string; salt: string; deadline: string; signature: string };
 
 /**
  * Router calldata for a buy paid from a grant, with the Allowance contract as the beneficiary. Only the
@@ -965,4 +970,69 @@ export function fetchSquadChat(squadId: string, after?: string, signal?: AbortSi
 /** Posts to the thread. Returns the stored message, plus Stokd's reply when it was asked. */
 export function postSquadChat(squadId: string, text: string, askStokd: boolean) {
   return request<{ messages: ChatMessage[] }>(`/v1/squads/${squadId}/chat`, { method: 'POST', body: { text, askStokd }, timeoutMs: 60_000 });
+}
+
+// ---------------------------------------------------------------- stocks not on Base (xStocks, delivered on Solana)
+
+export type XStock = {
+  symbol: string;
+  name: string;
+  mint: string;
+  decimals: number;
+  logo: string | null;
+  price: number | null;
+  change24hPct: number | null;
+  liquidityUsd: number;
+  /** Fees plus price impact of a $25 buy at the last check, in percent. */
+  costPct: number | null;
+};
+export type XQuote = {
+  amountIn: string;
+  amountOut: string;
+  minimumOut: string | null;
+  valueOutUsd: number | null;
+  feesUsd: number;
+  costPct: number | null;
+  seconds: number | null;
+};
+export type XOrder = {
+  requestId: string;
+  symbol: string;
+  mint: string;
+  amountIn: string;
+  amountOut: string | null;
+  status: 'pending' | 'success' | 'failure' | 'refund';
+  baseTx: string | null;
+  solanaTx: string | null;
+  createdAt: string;
+};
+export type XHolding = { symbol: string; name: string; mint: string; logo: string | null; shares: number; price: number | null; value: number | null };
+
+export async function fetchXStocks() {
+  return (await request<{ stocks: XStock[] }>('/v1/xstocks')).stocks;
+}
+/** `amount` in USDC base units (6 decimals). */
+export async function xstockQuote(mint: string, amount: string, signal?: AbortSignal) {
+  return (await request<{ quote: XQuote }>(`/v1/xstocks/${mint}/quote?amount=${amount}`, { signal })).quote;
+}
+export async function linkedSolana() {
+  return (await request<{ address: string | null }>('/v1/me/solana')).address;
+}
+export async function linkSolana(address: string, signature: string) {
+  return request<{ address: string }>('/v1/me/solana', { method: 'PUT', body: { address, signature } });
+}
+/** The wallet calls for a buy: checked by the server to be only Relay's contracts on Base. */
+export async function xstockBuy(mint: string, amount: string) {
+  return request<{ quote: XQuote; calls: { to: string; data: string; value: string }[]; requestId: string; recipient: string }>(
+    `/v1/xstocks/${mint}/buy?amount=${amount}`,
+  );
+}
+export async function recordXOrder(body: { requestId: string; mint: string; amountIn: string; amountOut?: string }) {
+  return request<{ requestId: string; status: XOrder['status']; baseTx: string | null; solanaTx: string | null }>('/v1/xstocks/orders', { method: 'POST', body });
+}
+export async function fetchXOrders() {
+  return (await request<{ orders: XOrder[] }>('/v1/me/xstocks/orders')).orders;
+}
+export async function fetchXHoldings() {
+  return request<{ solana: string | null; holdings: XHolding[] }>('/v1/me/xstocks/holdings');
 }

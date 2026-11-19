@@ -18,7 +18,7 @@ import { getAddress, type Address, type Hex } from 'viem';
 import { createSiweMessage, generateSiweNonce, parseSiweMessage } from 'viem/siwe';
 import { z } from 'zod';
 
-import { issueSession, requireAuth, revokeSessions } from '../auth/session.js';
+import { issueSession, requireAuth, revokeSessions, revokedSince } from '../auth/session.js';
 import { publicClient } from '../chain/client.js';
 import { marketClient } from '../chain/market.js';
 import { db, schema } from '../db/client.js';
@@ -74,6 +74,10 @@ export async function authRoutes(app: FastifyInstance) {
       req.log.warn({ domain: fields.domain }, 'sign-in message with an unexpected domain');
       throw new HttpError(400, 'invalid_message', 'Wrong domain');
     }
+    // The message this server writes always carries its own URI; anything else under our domain was not ours.
+    if (fields.domain === env.SIWE_DOMAIN && fields.uri !== `https://${env.SIWE_DOMAIN}`) {
+      throw new HttpError(400, 'invalid_message', 'Wrong URI');
+    }
     if (fields.chainId !== env.CHAIN_ID) throw new HttpError(400, 'invalid_message', 'Wrong chain');
 
     // Consume the nonce first so a signature can never be replayed, even if it fails to verify.
@@ -117,10 +121,15 @@ export async function authRoutes(app: FastifyInstance) {
   // opens Stokd at least once a month never has to sign in again. requireAuth rejects a token issued
   // before the wallet's sign-out cutoff, so a revoked session can't refresh itself back to life.
   // Refreshing does not move the cutoff: the wallet's other devices stay signed in.
-  app.post('/v1/auth/refresh', { preHandler: requireAuth, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => ({
-    token: await issueSession(req.address),
-    address: req.address,
-  }));
+  // requireAuth reads the cutoff through a one-minute cache. A refresh mints a token that outlives that
+  // minute, so it re-reads the cutoff from the database first: a session revoked seconds ago (on another
+  // instance, or while Redis missed the delete) must not be able to renew itself.
+  app.post('/v1/auth/refresh', { preHandler: requireAuth, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
+    if (await revokedSince(req.address, req.sessionIssuedAt)) {
+      return reply.code(401).send({ error: 'session_revoked', message: 'This session was signed out. Sign in again.' });
+    }
+    return { token: await issueSession(req.address), address: req.address };
+  });
 
   // Sign out everywhere: every session this wallet holds, on every device, stops working (within the
   // cutoff cache's minute at worst, on other API instances racing the write). A wallet with no profile

@@ -1,5 +1,5 @@
 /** Server-side reads of the public API for the landing page. Nothing here is invented: if the API is down, the page says so. */
-const API = process.env.NEXT_PUBLIC_API_URL ?? 'https://api-production-e68c2eb6.up.railway.app';
+const API = process.env.NEXT_PUBLIC_API_URL ?? 'https://api.stokdapp.xyz';
 
 export type LStock = {
   address: string;

@@ -10,6 +10,7 @@ import { colors, fonts, tracking } from '@/theme';
 
 import { FILTER_LABELS, FILTERS, useStocks } from './useStocks';
 import { GlassChip } from '@/components/Glass';
+import { BeyondBase } from './xstocks/BeyondBase';
 
 /**
  * The Stocks tab: every listed tokenized stock, with filters and a watchlist. A virtualized list,
@@ -34,6 +35,8 @@ export function StocksScreen() {
         <Icon name="search" size={18} color={colors.mute} strokeWidth={2} />
         <Text style={styles.searchText}>{t('stocks.searchPrompt')}</Text>
       </Pressable>
+
+      <BeyondBase />
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
         {FILTERS.map((name) => (

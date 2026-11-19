@@ -11,7 +11,7 @@ import { z } from 'zod';
 
 import { CATALOGUE_HEADING, catalogue, catalogueText, finishMix, untrusted, MAX_BUDGET, MAX_LINES, MIN_BUDGET, MixDraft, STOKD_MODEL, stokdClient } from '../ai/stokd.js';
 import { requireAuth } from '../auth/session.js';
-import { addressString, HttpError, keyedLimit, parse } from '../http.js';
+import { addressString, HttpError, keyedLimit, modelBudget, parse } from '../http.js';
 
 export type { Mix } from '../ai/stokd.js';
 
@@ -50,6 +50,7 @@ export async function askRoutes(app: FastifyInstance) {
   // Each answer costs a model call: cap per signed-in wallet as well as per IP, so one account can't run up the bill.
   const perMinute = keyedLimit(app, 'ask-min', { max: 20, timeWindow: '1 minute' }, 'Ask Stokd is busy. Try again in a moment.');
   const perDay = keyedLimit(app, 'ask-day', { max: 300, timeWindow: '1 day' }, 'You’ve asked Stokd a lot today. Try again tomorrow.');
+  const budget = modelBudget(app);
 
   app.register(async (authed) => {
     authed.addHook('preHandler', requireAuth);
@@ -59,6 +60,7 @@ export async function askRoutes(app: FastifyInstance) {
       const client = clientOrThrow();
       await perMinute.hit(req, req.address);
       await perDay.hit(req, req.address);
+      await budget.hit(req, 'all');
       const stocks = await catalogue();
       if (stocks.length === 0) throw new HttpError(503, 'no_markets', 'No stocks can be bought on Base right now.');
 

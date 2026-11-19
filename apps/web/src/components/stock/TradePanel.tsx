@@ -153,7 +153,7 @@ export function TradePanel({ stock, market, unitPrice }: Props) {
           return;
         }
         const swap = await api.allowanceSwap(grant.grantId, stock.address, amountIn.toString());
-        const data = encodeFunctionData({ abi: allowanceAbi, functionName: 'buy', args: [BigInt(grant.grantId), stock.address as Hex, amountIn, BigInt(swap.minOut), swap.swapData as Hex] });
+        const data = encodeFunctionData({ abi: allowanceAbi, functionName: 'buy', args: [BigInt(grant.grantId), stock.address as Hex, amountIn, BigInt(swap.minOut), swap.swapData as Hex, BigInt(swap.salt), BigInt(swap.deadline), swap.signature as Hex] });
         await sendCalls(me, [{ to: cfg.allowance, data }]);
         expectedOut = swap.quote?.amountOut ?? quote?.amountOut ?? '0';
         qc.invalidateQueries({ queryKey: ['allowances'] });

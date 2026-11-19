@@ -23,8 +23,12 @@ import { emailRoutes } from './routes/email.js';
 import { paymasterRoutes } from './routes/paymaster.js';
 import { squadRoutes } from './routes/squads.js';
 import { squadChatRoutes } from './routes/squadChat.js';
+import { failSafeStore } from './rateLimitStore.js';
 import { healthRoutes } from './routes/health.js';
+import { rootRoutes } from './routes/root.js';
 import { historyRoutes } from './routes/history.js';
+import { calendarRoutes } from './routes/calendar.js';
+import { xstockRoutes } from './routes/xstocks.js';
 import { onrampRoutes } from './routes/onramp.js';
 import { statementRoutes } from './routes/statement.js';
 import { tradeRoutes } from './routes/trade.js';
@@ -68,10 +72,19 @@ export async function buildServer() {
   // No cookies anywhere: auth is a Bearer header, so credentials stay off and CSRF has nothing to ride on.
   await app.register(cors, { origin: env.CORS_ORIGINS, credentials: false });
 
-  // Shared counters when Redis is set, so limits hold across instances and restarts. Redis being down
-  // lets requests through (skipOnError) rather than locking everyone out.
+  // Shared counters when Redis is set, so limits hold across instances and restarts. If Redis errors or is
+  // slow, the request is counted in this process's memory instead (rateLimitStore.ts): limits never switch off.
   const limitRedis = env.REDIS_URL
-    ? new Redis(env.REDIS_URL, { enableOfflineQueue: false, maxRetriesPerRequest: 1, connectTimeout: 2_000 })
+    ? new Redis(env.REDIS_URL, {
+        enableOfflineQueue: false,
+        maxRetriesPerRequest: 1,
+        connectTimeout: 5_000,
+        // A Redis that is up but stuck must not hang every limited request: fall back to memory after 1s.
+        commandTimeout: 1_000,
+        // Probe an idle connection, so one the network dropped silently is noticed and replaced.
+        keepAlive: 10_000,
+        retryStrategy: (times) => Math.min(5_000, 100 * 2 ** Math.min(times, 6)) * (0.5 + Math.random() / 2),
+      })
     : null;
   limitRedis?.on('error', () => {});
   app.addHook('onClose', async () => {
@@ -81,7 +94,7 @@ export async function buildServer() {
   // Off by default; sensitive routes opt in with `config: { rateLimit: { max, timeWindow } }`. Counted per client IP.
   await app.register(rateLimit, {
     global: false,
-    ...(limitRedis ? { redis: limitRedis, nameSpace: 'stokd:rl:', skipOnError: true } : {}),
+    store: failSafeStore(limitRedis, 'stokd:rl:'),
     errorResponseBuilder: (_req, ctx) => ({
       statusCode: 429,
       error: 'rate_limited',
@@ -94,6 +107,9 @@ export async function buildServer() {
     reply.header('x-content-type-options', 'nosniff');
     reply.header('x-frame-options', 'DENY');
     reply.header('referrer-policy', 'no-referrer');
+    // Browsers that have reached the API over TLS once never try plain http again (a year). Production only:
+    // local development runs on http.
+    if (env.NODE_ENV === 'production') reply.header('strict-transport-security', 'max-age=31536000; includeSubDomains');
   });
 
   app.setErrorHandler((err, req, reply) => {
@@ -130,12 +146,15 @@ export async function buildServer() {
   await app.register(askRoutes);
   await app.register(onrampRoutes);
   await app.register(historyRoutes);
+  await app.register(calendarRoutes);
+  await app.register(xstockRoutes);
   await app.register(activityRoutes);
   await app.register(statementRoutes);
   await app.register(accountRoutes);
   await app.register(paymasterRoutes);
   await app.register(emailRoutes);
   await app.register(healthRoutes);
+  await app.register(rootRoutes);
   await app.register(agentRoutes);
   await app.register(mcpRoutes);
 

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 
+import { logoSrc } from '@/lib/logo';
 import { fonts } from '@/theme';
 
 type Palette = { from: string; to: string; tint: string; ink?: string };
@@ -54,7 +55,7 @@ export function TickerBadge({ ticker, size, icon }: { ticker: string; size: numb
   if (icon && !failed) {
     return (
       <View style={[styles.badge, round, styles.iconWrap]}>
-        <Image source={{ uri: icon }} style={round} onError={() => setFailed(true)} accessibilityIgnoresInvertColors />
+        <Image source={{ uri: logoSrc(icon) }} style={round} onError={() => setFailed(true)} accessibilityIgnoresInvertColors />
       </View>
     );
   }

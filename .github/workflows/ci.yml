@@ -49,7 +49,7 @@ jobs:
     timeout-minutes: 20
     env:
       # The public production API (real stocks only); the suite passes its responses through with CORS allowed.
-      NEXT_PUBLIC_API_URL: https://api-production-e68c2eb6.up.railway.app
+      NEXT_PUBLIC_API_URL: https://api.stokdapp.xyz
     steps:
       - uses: actions/checkout@v4.2.2
       - uses: pnpm/action-setup@v4.1.0

@@ -67,6 +67,8 @@ export const users = pgTable(
     /** Push kinds this person wants (Settings > Squad alerts / Boost alerts). Enforced server side in push/expo.ts. */
     pushSquads: boolean().notNull().default(true),
     pushBoosts: boolean().notNull().default(true),
+    /** The person's own Solana address, where xStocks (stocks not on Base) are delivered. Proven by a signature. */
+    solanaAddress: text().unique(),
     createdAt: createdAt(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
@@ -655,4 +657,31 @@ export const agentLimits = pgTable(
   },
   // Same rule PUT /v1/me/agent-limits checks: above zero and no more than the daily cap.
   (t) => [check('agent_limits_caps', sql`${t.perTrade} > 0 and ${t.perTrade} <= ${t.daily}`)],
+);
+
+/**
+ * A buy of a stock that isn't on Base: USDC paid on Base, the xStock delivered on Solana by Relay. Both
+ * transactions are kept so the buy can be proven on each chain.
+ */
+export const xstockOrders = pgTable(
+  'xstock_orders',
+  {
+    /** Relay's request id (0x + 64 hex). */
+    requestId: text().primaryKey(),
+    userId: uuid().notNull().references(() => users.id, { onDelete: 'cascade' }),
+    side: text().notNull().default('buy'),
+    symbol: text().notNull(),
+    mint: text().notNull(),
+    /** USDC base units paid on Base. */
+    amountIn: uint().notNull(),
+    /** xStock base units expected at quote time; the delivered amount once filled. */
+    amountOut: uint(),
+    /** pending | success | failure | refund */
+    status: text().notNull().default('pending'),
+    baseTx: text(),
+    solanaTx: text(),
+    createdAt: createdAt(),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index().on(t.userId, t.createdAt)],
 );

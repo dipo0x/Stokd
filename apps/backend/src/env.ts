@@ -21,17 +21,34 @@ const schema = z.object({
   PORT: z.coerce.number().int().default(4000),
   HOST: z.string().default('0.0.0.0'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
+  /**
+   * Comma-separated browser origins allowed to call the API. An entry with `*` matches one DNS label there,
+   * e.g. `https://stokd-*-oladipo.vercel.app` for Vercel preview builds (staging only; production lists the
+   * live site alone).
+   */
   CORS_ORIGINS: z
     .string()
     .default('')
-    .transform((v) => v.split(',').map((s) => s.trim()).filter(Boolean)),
+    .transform((v) =>
+      v
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .map((s) =>
+          s.includes('*') ? new RegExp(`^${s.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[a-z0-9-]+')}$`) : s,
+        ),
+    ),
 
   DATABASE_URL: z.string().url(),
 
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
   SIWE_DOMAIN: z.string().min(1),
-  /** Other domains a wallet may put in the sign-in message it writes itself (comma separated). */
-  SIWE_EXTRA_DOMAINS: z.string().default('keys.coinbase.com'),
+  /**
+   * Other domains a wallet may put in a sign-in message it writes itself (comma separated). Empty by default:
+   * both apps sign the message this server writes. A wallet's own domain here (keys.coinbase.com, say) would
+   * let any other app ask that wallet for a sign-in around one of our nonces and replay it to us.
+   */
+  SIWE_EXTRA_DOMAINS: z.string().default(''),
 
   /** Stokd runs on Base mainnet only. Any other value (an old deploy setting, say) is read as 8453. */
   CHAIN_ID: z.coerce.number().int().default(8453).transform((): 8453 => 8453),
@@ -84,7 +101,7 @@ const schema = z.object({
   /** Where emails link to. */
   APP_URL: z.string().trim().url().default('https://www.stokdapp.xyz'),
   /** Public base of this API, for the one-click unsubscribe link. */
-  API_PUBLIC_URL: z.string().trim().url().default('https://api-production-e68c2eb6.up.railway.app'),
+  API_PUBLIC_URL: z.string().trim().url().default('https://api.stokdapp.xyz'),
   /** Privy server credentials, used only to read the verified email behind a wallet. */
   PRIVY_APP_ID: optionalString,
   PRIVY_APP_SECRET: optionalString,
@@ -97,6 +114,18 @@ const schema = z.object({
    * but not buy, and the limits page says so.
    */
   AGENT_SPENDER_KEY: optionalString,
+
+  /** Solana RPC for reading xStock balances (stocks not on Base). The public endpoint works but is rate limited. */
+  SOLANA_RPC_URL: z.string().url().default('https://api.mainnet-beta.solana.com'),
+  /** Relay API key (optional): lifts Relay's rate limit for cross-chain xStock buys. */
+  RELAY_API_KEY: optionalString,
+
+  /**
+   * Private key of Stokd's quote key (chain/quotes.ts): signs the price floor for squad fills and grant buys.
+   * Its address is the `quoteSigner` the Squad and Allowance contracts are deployed with. Holds no funds.
+   * Unset: fills and grant buys are refused.
+   */
+  QUOTE_SIGNER_KEY: optionalString.refine((v) => v === undefined || /^0x[0-9a-fA-F]{64}$/.test(v), 'must be a 0x private key'),
 
   /** Enables POST /v1/auth/dev, a stand-in for passkey sign-in. Never in production. */
   DEV_AUTH: z.stringbool().default(false),

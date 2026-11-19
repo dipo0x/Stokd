@@ -19,7 +19,7 @@ vi.mock('../../src/db/client.js', async () => {
 // No cache in unit tests: every cutoff read goes to the (mocked) database.
 vi.mock('../../src/cache.js', () => ({ fresh: (_k: string, _t: number, load: () => Promise<unknown>) => load(), drop }));
 
-const { issueSession, requireAuth, revokeSessions } = await import('../../src/auth/session.js');
+const { issueSession, requireAuth, revokeSessions, revokedSince } = await import('../../src/auth/session.js');
 
 const SECRET = new TextEncoder().encode(process.env.JWT_SECRET);
 const WALLET = '0x' + 'ab'.repeat(20);
@@ -189,5 +189,33 @@ describe('revokeSessions', () => {
     updateReturning.mockResolvedValue([]);
     expect(await revokeSessions(WALLET)).toBe(false);
     expect(drop).toHaveBeenCalled();
+  });
+});
+
+describe('revokedSince (the uncached check a refresh makes)', () => {
+  beforeEach(() => {
+    users.findFirst.mockReset();
+    revokedWallets.findFirst.mockReset();
+  });
+
+  it('is false when the wallet has no cutoff', async () => {
+    users.findFirst.mockResolvedValue(undefined);
+    revokedWallets.findFirst.mockResolvedValue(undefined);
+    expect(await revokedSince(WALLET, Math.floor(Date.now() / 1000))).toBe(false);
+  });
+
+  it('is true for a token issued before a sign-out, false for one issued after', async () => {
+    const cutoff = new Date('2026-11-18T12:00:00Z');
+    users.findFirst.mockResolvedValue({ sessionsValidAfter: cutoff });
+    revokedWallets.findFirst.mockResolvedValue(undefined);
+    expect(await revokedSince(WALLET, cutoff.getTime() / 1000 - 60)).toBe(true);
+    expect(await revokedSince(WALLET, cutoff.getTime() / 1000 + 60)).toBe(false);
+  });
+
+  it('counts an erased account as revoked', async () => {
+    const erased = new Date('2026-11-18T12:00:00Z');
+    users.findFirst.mockResolvedValue(undefined);
+    revokedWallets.findFirst.mockResolvedValue({ revokedAt: erased });
+    expect(await revokedSince(WALLET.toUpperCase().replace('0X', '0x'), erased.getTime() / 1000 - 1)).toBe(true);
   });
 });

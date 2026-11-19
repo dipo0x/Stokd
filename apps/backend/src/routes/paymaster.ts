@@ -10,7 +10,7 @@ import type { FastifyInstance } from 'fastify';
 import { decodeFunctionData, type Address, type Hex } from 'viem';
 import { z } from 'zod';
 
-import { erc20Abi, smartAccountAbi } from '../chain/abi.js';
+import { boostAbi, erc20Abi, smartAccountAbi, squadAbi } from '../chain/abi.js';
 import { env } from '../env.js';
 
 const METHODS = new Set(['pm_getPaymasterStubData', 'pm_getPaymasterData']);
@@ -25,6 +25,10 @@ const rpcBody = z.object({
     z.string(), // chain id, hex
   ]).rest(z.unknown()),
 });
+
+/** What the app sends to each contract. Anything else on them (owner functions, reads, unknown selectors) is not sponsored. */
+const SQUAD_CALLS = new Set<string>(['createSquad', 'takeSeat', 'coverSeat', 'fill', 'refund', 'claimOwed']);
+const BOOST_CALLS = new Set<string>(['fundPool', 'vest', 'forfeit', 'withdrawUnspent', 'claimOwed']);
 
 type Call = { target: Address; value: bigint; data: Hex };
 
@@ -45,7 +49,18 @@ function decodeCalls(callData: Hex): Call[] | null {
 function rejectCall(call: Call): string | null {
   const target = call.target.toLowerCase();
   if (call.value !== 0n) return 'calls that send ETH are not sponsored';
-  if (target === env.SQUAD_ADDRESS || target === env.BOOST_ADDRESS) return null;
+  // Only the functions the app actually calls, decoded against the contract's own ABI: a call that merely
+  // points at a Stokd contract (empty data, an unknown selector, an owner function) is not sponsored.
+  if (target === env.SQUAD_ADDRESS || target === env.BOOST_ADDRESS) {
+    const isSquad = target === env.SQUAD_ADDRESS;
+    try {
+      const { functionName } = decodeFunctionData({ abi: isSquad ? squadAbi : boostAbi, data: call.data });
+      if ((isSquad ? SQUAD_CALLS : BOOST_CALLS).has(functionName)) return null;
+    } catch {
+      /* fall through */
+    }
+    return 'not a Stokd function the app uses';
+  }
   if (target === env.USDC_ADDRESS) {
     try {
       const { functionName, args } = decodeFunctionData({ abi: erc20Abi, data: call.data });
@@ -78,6 +93,8 @@ export async function paymasterRoutes(app: FastifyInstance) {
 
     const calls = decodeCalls(params[0].callData as Hex);
     if (!calls || calls.length === 0) return rpcError(id, -32602, 'Unrecognised account call data');
+    // The app sends at most an approval and one or two contract calls in a batch.
+    if (calls.length > 4) return rpcError(id, -32602, 'Not sponsored: too many calls in one operation');
     for (const call of calls) {
       const reason = rejectCall(call);
       if (reason) {

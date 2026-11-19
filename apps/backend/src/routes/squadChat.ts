@@ -15,7 +15,7 @@ import { requireAuth } from '../auth/session.js';
 import { shared } from '../cache.js';
 import { db, schema } from '../db/client.js';
 import { env } from '../env.js';
-import { HttpError, keyedLimit, parse, uintString } from '../http.js';
+import { HttpError, keyedLimit, modelBudget, parse, uintString } from '../http.js';
 import { notifyUsers } from '../push/expo.js';
 import { buildStockList, STOCKS_KEY, STOCKS_TTL } from './squads.js';
 import { toPublicUser } from './users.js';
@@ -36,7 +36,8 @@ const OFF_MESSAGE = 'Stokd isn’t switched on for this server yet.';
 const FAILED_MESSAGE = 'Stokd couldn’t answer just now. Ask again in a moment.';
 
 const params = z.object({ squadId: uintString });
-const listQuery = z.object({ after: uintString.optional() });
+/** Message ids are Postgres bigints (at most 19 digits): 18 keeps every value in range, so a made-up cursor is a 400, not a database error. */
+const listQuery = z.object({ after: z.string().regex(/^\d{1,18}$/, 'must be a message id').optional() });
 const postBody = z.object({
   text: z.string().trim().min(1).max(MAX_TEXT),
   askStokd: z.boolean().optional(),
@@ -259,6 +260,7 @@ export async function squadChatRoutes(app: FastifyInstance) {
   // Stokd answers cost a model call: cap them per wallet, not just per IP.
   const askPerMinute = keyedLimit(app, 'chat-ask-min', { max: 10, timeWindow: '1 minute' }, 'Stokd is busy. Ask again in a moment.');
   const askPerDay = keyedLimit(app, 'chat-ask-day', { max: 300, timeWindow: '1 day' }, 'You’ve asked Stokd a lot today. Try again tomorrow.');
+  const askBudget = modelBudget(app);
 
   app.register(async (authed) => {
     authed.addHook('preHandler', requireAuth);
@@ -294,6 +296,7 @@ export async function squadChatRoutes(app: FastifyInstance) {
       if (asking) {
         await askPerMinute.hit(req, req.address);
         await askPerDay.hit(req, req.address);
+        await askBudget.hit(req, 'all');
       }
 
       const [posted] = await db

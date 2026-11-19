@@ -15,6 +15,9 @@ import { parseAbi } from 'viem';
 import { shared } from '../cache.js';
 import { dexMarkets } from '../market/dex.js';
 import { db, schema } from '../db/client.js';
+import { requireAuth } from '../auth/session.js';
+import { signFill } from '../chain/quotes.js';
+import { buildSwap } from '../market/swap.js';
 import { env } from '../env.js';
 import { HttpError, addressParam, cursorParam, decodeCursor, encodeCursor, isoTime, limitParam, pageLimit, parse, uintDigits, uintString } from '../http.js';
 import { agentSpender } from './agents.js';
@@ -153,11 +156,11 @@ export async function squadRoutes(app: FastifyInstance) {
   // the indexer drops it as soon as squad activity changes.
   app.get('/v1/stocks', () => shared(STOCKS_KEY, STOCKS_TTL, buildStockList));
 
-  app.get('/v1/squads', async (req) => {
+  app.get('/v1/squads', { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (req) => {
     const q = parse(listQuery, req.query);
     // Lists change only when the indexer writes, and it drops these when it does.
     const limit = q.status === 'open' ? Math.min(q.limit, 50) : q.limit;
-    return shared(`squads:list:${JSON.stringify(q)}`, 15, async () => {
+    const load = async () => {
       const where = [eq(squads.chainId, chainId)];
       if (q.status) where.push(eq(squads.status, q.status));
       if (q.stock) where.push(eq(squads.stock, q.stock));
@@ -202,10 +205,53 @@ export async function squadRoutes(app: FastifyInstance) {
         squads: rows.map((r) => toSquad(r.squad, r.stock)),
         nextCursor: rows.length === limit && q.status !== 'open' && last ? `${last.squad.createdAt.toISOString()}|${last.squad.squadId}` : null,
       };
-    });
+    };
+    // Only the first pages everyone shares are cached. A filter by wallet or a cursor is a value the caller
+    // picks freely: caching those would let anyone fill the cache with one-off keys.
+    return q.member || q.creator || q.before ? load() : shared(`squads:list:${JSON.stringify(q)}`, 15, load);
   });
 
-  app.get('/v1/squads/:squadId', async (req) => {
+  // What a member hands Squad.fill: the router calldata for the whole pot (the Squad contract swaps, so it is
+  // the router's user and receiver) and the price floor, signed by the quote key. The floor comes from the
+  // router's own quote fetched right here, never from the caller. Mainnet only: that is where the router is.
+  app.get(
+    '/v1/squads/:squadId/fill',
+    { preHandler: requireAuth, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } },
+    async (req) => {
+      const { squadId } = parse(z.object({ squadId: uintString }), req.params);
+      const { slippageBps } = parse(z.object({ slippageBps: z.coerce.number().int().min(10).max(300).default(100) }), req.query);
+      if (chainId !== 8453 || !env.SQUAD_ADDRESS) throw new HttpError(409, 'fill_unavailable', 'Squad buys run on Base mainnet only.');
+
+      const [row] = await db
+        .select({ squad: squads, stock: stocks })
+        .from(squads)
+        .leftJoin(stocks, and(eq(stocks.chainId, MARKET_CHAIN_ID), eq(stocks.address, squads.stock)))
+        .where(and(eq(squads.chainId, chainId), eq(squads.squadId, squadId)));
+      if (!row) throw new HttpError(404, 'not_found', 'Squad not found');
+      if (row.squad.status !== 'open') throw new HttpError(409, 'not_open', 'This squad has already been filled or refunded.');
+      if (row.squad.seatsTaken < row.squad.seats) throw new HttpError(409, 'not_full', 'Every seat has to be taken first.');
+      if (!row.stock) throw new HttpError(409, 'not_tradable', 'This stock has no market on Base yet.');
+      const member = await db.query.seats.findFirst({
+        where: and(eq(seats.chainId, chainId), eq(seats.squadId, squadId), eq(seats.member, req.address)),
+      });
+      if (!member) throw new HttpError(403, 'not_member', 'Only a member of this squad can buy for it.');
+
+      const pot = BigInt(row.squad.seatPrice) * BigInt(row.squad.seats);
+      const { quote, swapData } = await buildSwap({
+        side: 'buy',
+        token: row.stock.address as Address,
+        tokenDecimals: row.stock.decimals,
+        amountIn: pot,
+        slippageBps,
+        taker: req.address,
+        beneficiary: env.SQUAD_ADDRESS,
+      });
+      const signed = await signFill({ chainId, squad: env.SQUAD_ADDRESS, squadId: BigInt(squadId), minStockOut: BigInt(quote.minOut) });
+      return { squadId, quote, swapData, minStockOut: quote.minOut, poolId: '0', ...signed };
+    },
+  );
+
+  app.get('/v1/squads/:squadId', { config: { rateLimit: { max: 240, timeWindow: '1 minute' } } }, async (req) => {
     const { squadId } = parse(z.object({ squadId: uintString }), req.params);
     return shared(`squads:one:${squadId}`, 15, async () => {
       const [row] = await db
@@ -237,7 +283,7 @@ export async function squadRoutes(app: FastifyInstance) {
   });
 
   // Boost vault for any wallet (the "Their portfolio" screen reads this too).
-  app.get('/v1/wallets/:address/boosts', async (req) => {
+  app.get('/v1/wallets/:address/boosts', { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (req) => {
     const { address } = parse(z.object({ address: addressParam }), req.params);
     const q = parse(z.object({ limit: pageLimit, before: cursorParam }), req.query);
     // Keyset on (vests_at, pool_id, squad_id), ascending like the list.
@@ -280,7 +326,7 @@ export async function squadRoutes(app: FastifyInstance) {
   });
 
   // Sponsor console: spend, buyers and cost per real buyer, per pool.
-  app.get('/v1/sponsors/:address/pools', async (req) => {
+  app.get('/v1/sponsors/:address/pools', { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (req) => {
     const { address } = parse(z.object({ address: addressParam }), req.params);
     const q = parse(z.object({ limit: pageLimit, before: cursorParam }), req.query);
     // Keyset on (created_at, pool_id), newest first.

@@ -11,6 +11,13 @@ import { backoff } from './fetch.js';
 
 const API = 'https://api.paraswap.io';
 const NETWORK = 8453;
+/**
+ * Velora (ParaSwap) Augustus V6.2 on Base: the only contract a swap may approve or call. The apps check the
+ * same address before signing (swapGuard); checking here too covers the paths with no wallet-side guard
+ * (a contract swapping for someone: Squad.fill, Allowance.buy) and means a wrong answer from the router API
+ * is refused before it ever reaches a wallet. A new router version must be changed here on purpose.
+ */
+const ROUTER = '0x6a000f20005980200259b80c5102003040001068';
 const USDC_DECIMALS = 6;
 
 export type Side = 'buy' | 'sell';
@@ -142,6 +149,9 @@ export async function buildSwap(opts: {
       slippage: opts.slippageBps,
     }),
   });
+  if (tx.to?.toLowerCase() !== ROUTER || priceRoute.tokenTransferProxy?.toLowerCase() !== ROUTER || BigInt(tx.value ?? '0') !== 0n) {
+    throw new HttpError(502, 'router_unavailable', 'The swap router answered with an unexpected contract. Nothing was sent.');
+  }
   const approve: Call = {
     to: src,
     data: encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [priceRoute.tokenTransferProxy, opts.amountIn] }),

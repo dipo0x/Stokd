@@ -10,8 +10,13 @@ const CHAINS: Record<number, Chain> = { [base.id]: base, [baseSepolia.id]: baseS
 const squadAbi = parseAbi([
   'function takeSeat(uint256 squadId)',
   'function coverSeat(uint256 squadId, address member)',
-  'function fill(uint256 squadId, bytes swapData, uint256 minStockOut, uint256 poolId, bytes boostSwapData, uint256 boostMinOut)',
+  // Mainnet: the price floor must carry Stokd's quote-key signature (contracts/src/SwapBase.sol).
+  'function fill(uint256 squadId, bytes swapData, uint256 minStockOut, uint256 poolId, bytes boostSwapData, uint256 boostMinOut, uint64 deadline, bytes signature)',
   'function refund(uint256 squadId)',
+]);
+/** The fill of the Squad contract already on the test network, deployed before the signed floor existed. */
+const legacyFillAbi = parseAbi([
+  'function fill(uint256 squadId, bytes swapData, uint256 minStockOut, uint256 poolId, bytes boostSwapData, uint256 boostMinOut)',
 ]);
 const routerAbi = parseAbi(['function swap(address tokenIn, uint256 amountIn, address tokenOut, uint256 amountOut, address to)']);
 
@@ -83,6 +88,35 @@ export function fillCall(
   const minOut = (out * 99n) / 100n;
   return {
     to: cfg.squad,
-    data: encodeFunctionData({ abi: squadAbi, functionName: 'fill', args: [BigInt(squadId), swapData, minOut, 0n, '0x', 0n] }),
+    data: encodeFunctionData({ abi: legacyFillAbi, functionName: 'fill', args: [BigInt(squadId), swapData, minOut, 0n, '0x', 0n] }),
+  };
+}
+
+/**
+ * The buy for a full squad on mainnet, from GET /v1/squads/:id/fill: the router calldata for the whole pot and
+ * the price floor, signed by Stokd's quote key after it fetched a fresh router quote itself. The contract
+ * refuses any floor the key didn't sign, so no one filling can pick a price that hands the pot to a pool they run.
+ */
+export function signedFillCall(
+  cfg: AppConfig,
+  fill: { squadId: string; swapData: string; minStockOut: string; poolId: string; deadline: string; signature: string },
+): Call {
+  if (!cfg.squad) throw new Error(t('errors.squadsMissing'));
+  return {
+    to: cfg.squad,
+    data: encodeFunctionData({
+      abi: squadAbi,
+      functionName: 'fill',
+      args: [
+        BigInt(fill.squadId),
+        fill.swapData as `0x${string}`,
+        BigInt(fill.minStockOut),
+        BigInt(fill.poolId),
+        '0x',
+        0n,
+        BigInt(fill.deadline),
+        fill.signature as `0x${string}`,
+      ],
+    }),
   };
 }

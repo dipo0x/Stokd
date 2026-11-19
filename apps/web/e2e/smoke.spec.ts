@@ -6,7 +6,7 @@ import { expect, test, type Page } from '@playwright/test';
  * Reads the live API (real stocks only), so it needs network access.
  */
 
-const API = process.env.NEXT_PUBLIC_API_URL ?? 'https://api-production-e68c2eb6.up.railway.app';
+const API = process.env.NEXT_PUBLIC_API_URL ?? 'https://api.stokdapp.xyz';
 
 type Problems = { console: string[]; page: string[]; csp: string[] };
 

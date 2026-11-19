@@ -21,8 +21,11 @@ const NAV: { href: string; label: Key; icon: string }[] = [
   { href: '/stocks', label: 'nav.stocks', icon: 'chart' },
   { href: '/squads', label: 'nav.squads', icon: 'users' },
   { href: '/portfolio', label: 'nav.portfolio', icon: 'pie' },
+  { href: '/activity', label: 'nav.activity', icon: 'activity' },
+  { href: '/calendar', label: 'nav.calendar', icon: 'calendar' },
   { href: '/sponsor', label: 'nav.sponsor', icon: 'gift' },
 ];
+const SETTINGS = { href: '/settings', label: 'nav.settings' as Key, icon: 'settings' };
 
 function Login() {
   const { signIn, signingIn, error } = useAuth();
@@ -69,11 +72,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <Link key={n.href} href={n.href} title={t(n.label)} className={`nav ${path.startsWith(n.href) ? 'on' : ''}`}><Icon name={n.icon} />{t(n.label)}</Link>
         ))}
         <div className="grow" />
+        <Link href={SETTINGS.href} className={`nav ${path.startsWith(SETTINGS.href) ? 'on' : ''}`}><Icon name={SETTINGS.icon} />{t(SETTINGS.label)}</Link>
         <button className="nav" onClick={signOut}><Icon name="out" />{t('rail.signout')}</button>
       </nav>
       <main className="main">
         <header className="topbar">
-          <h1 className="topbar-title">{t((NAV.find((n) => path.startsWith(n.href)) ?? NAV[0]!).label)}</h1>
+          <h1 className="topbar-title">{t(([...NAV, SETTINGS].find((n) => path.startsWith(n.href)) ?? NAV[0]!).label)}</h1>
           <div className="topbar-tools">
           <ThemeToggle />
           <LanguageMenu />

@@ -294,7 +294,8 @@ export function SettingsScreen() {
 
         <Group title={t('settings.group.security')}>
           <Row icon="key" color={tint.indigo} title={t('settings.phrase')} note={t('settings.phrase.note')} onPress={() => setShowPhrase(true)} />
-          <Row icon="shield" color={tint.orange} title={t('settings.custody')} note={t('settings.custody.note')} last />
+          <Row icon="shield" color={tint.orange} title={t('settings.custody')} note={t('settings.custody.note')} />
+          <Row icon="bolt" color={tint.green} title={t('status.title')} note={t('status.note')} onPress={() => router.push('/status')} last />
         </Group>
 
         <Pressable accessibilityRole="button" onPress={leave} style={({ pressed }) => [styles.signOut, pressed && { opacity: 0.8 }]}>

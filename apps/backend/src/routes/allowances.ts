@@ -10,6 +10,7 @@ import { z } from 'zod';
 
 import { requireAuth } from '../auth/session.js';
 import { db, schema } from '../db/client.js';
+import { signBuy } from '../chain/quotes.js';
 import { env } from '../env.js';
 import { HttpError, addressParam, cursorParam, decodeCursor, encodeCursor, isoTime, pageLimit, parse, uintDigits, uintString } from '../http.js';
 import { dexMarket } from '../market/dex.js';
@@ -246,7 +247,7 @@ export async function allowanceRoutes(app: FastifyInstance) {
     // Router calldata for a buy through this grant. The Allowance contract is the one swapping, so it is
     // the router's user and receiver; the member passes `swapData` and `minOut` to `buy`, the sponsor to
     // `approve`. Always USDC -> stock; selling never goes through a grant.
-    authed.get('/v1/allowances/:grantId/swap', async (req) => {
+    authed.get('/v1/allowances/:grantId/swap', { config: { rateLimit: { max: 40, timeWindow: '1 minute' } } }, async (req) => {
       const { grantId } = parse(grantParams, req.params);
       const q = parse(swapQuery, req.query);
       const grant = await grantRow(grantId);
@@ -272,7 +273,16 @@ export async function allowanceRoutes(app: FastifyInstance) {
         taker: req.address,
         beneficiary: env.ALLOWANCE_ADDRESS,
       });
-      return { quote, swapData, minOut: quote.minOut };
+      // The member spends the sponsor's money, so the contract only accepts a floor the quote key signed.
+      const signed = await signBuy({
+        chainId: 8453,
+        allowance: env.ALLOWANCE_ADDRESS,
+        grantId: BigInt(grantId),
+        stock: stock.address as Address,
+        amount: amountIn,
+        minOut: BigInt(quote.minOut),
+      });
+      return { quote, swapData, minOut: quote.minOut, ...signed };
     });
   });
 }

@@ -15,9 +15,10 @@ import { paletteFor } from '@/features/home/TickerBadge';
 import { pickPeople } from '@/features/search/picker';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { useSquadWallet } from '@/features/squads/useSquadWallet';
+import { fetchSquadFill } from '@/lib/api';
 import { useQuery } from '@/lib/cache';
 import { t as tr, useT, type Key } from '@/lib/i18n';
-import { fillCall, refundCall } from '@/lib/squadChain';
+import { fillCall, refundCall, signedFillCall } from '@/lib/squadChain';
 import { isUserCancel, sendBaseCalls } from '@/lib/wallet';
 import { unlockWithBiometrics } from '@/lib/unlock';
 import { queries } from '@/lib/queries';
@@ -95,6 +96,12 @@ export function SquadDetail() {
 
   const fill = () =>
     act(async () => {
+      if (!cfg?.testnet) {
+        // Mainnet: the server fetches a fresh router quote and signs its floor; the contract checks that signature.
+        const signed = await fetchSquadFill(squad.id);
+        await sendBaseCalls([signedFillCall(cfg!, signed)], cfg!.squadChainId);
+        return;
+      }
       // On the testnet each stock is a stand-in token; price it from the real stock with the same symbol.
       const symbol = Object.entries(cfg?.testStocks ?? {}).find(([, a]) => a.toLowerCase() === squad.stock.address.toLowerCase())?.[0];
       const real = (stocksQuery.data ?? []).find((x) => x.symbol === (symbol ?? squad.stock.symbol));

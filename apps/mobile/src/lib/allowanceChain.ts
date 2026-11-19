@@ -13,7 +13,7 @@ export const allowanceAbi = parseAbi([
   'function decline(uint256 requestId)',
   'function withdraw(uint256 grantId, uint256 amount)',
   'function close(uint256 grantId)',
-  'function buy(uint256 grantId, address stock, uint256 amount, uint256 minOut, bytes swapData)',
+  'function buy(uint256 grantId, address stock, uint256 amount, uint256 minOut, bytes swapData, uint256 salt, uint64 deadline, bytes signature)',
   'function request(uint256 grantId, address stock, uint256 amount) returns (uint256 requestId)',
   'function cancel(uint256 requestId)',
   'function remainingThisWeek(uint256 grantId) view returns (uint256)',
@@ -88,11 +88,25 @@ export function setRulesCall(cfg: AppConfig, grantId: string, weeklyCap: bigint,
   };
 }
 
-/** The member buys inside the rules. `swapData` and `minOut` come from GET /v1/allowances/:id/swap. */
-export function buyCall(cfg: AppConfig, grantId: string, stock: string, amount: bigint, minOut: bigint, swapData: string): Call {
+/**
+ * The member buys inside the rules, with what GET /v1/allowances/:id/swap returned: the router calldata and the
+ * price floor signed by Stokd's quote key. The contract refuses any floor the key didn't sign, because the member
+ * is spending the sponsor's money.
+ */
+export function buyCall(
+  cfg: AppConfig,
+  grantId: string,
+  stock: string,
+  amount: bigint,
+  swap: { minOut: string; swapData: string; salt: string; deadline: string; signature: string },
+): Call {
   return {
     to: contract(cfg),
-    data: encodeFunctionData({ abi: allowanceAbi, functionName: 'buy', args: [BigInt(grantId), stock as Addr, amount, minOut, swapData as Hex] }),
+    data: encodeFunctionData({
+      abi: allowanceAbi,
+      functionName: 'buy',
+      args: [BigInt(grantId), stock as Addr, amount, BigInt(swap.minOut), swap.swapData as Hex, BigInt(swap.salt), BigInt(swap.deadline), swap.signature as Hex],
+    }),
   };
 }
 

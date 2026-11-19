@@ -222,7 +222,14 @@ export async function agentRoutes(app: FastifyInstance) {
     const bad = body.data.redirect_uris.find((u) => !allowedRedirect(u));
     if (bad) return oauthError(reply, 400, 'invalid_redirect_uri', `Not an allowed redirect: ${bad}`);
     const id = `stk_${token(18)}`;
-    const name = body.data.client_name || 'AI app';
+    // Shown on the consent page ("{name} wants to use your Stokd"). No control, zero-width or direction-flipping
+    // characters, which exist in a name only to disguise it.
+    const name =
+      (body.data.client_name ?? '')
+        .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 60) || 'AI app';
     await db.insert(schema.oauthClients).values({ id, name, redirectUris: body.data.redirect_uris });
     return reply.code(201).send({
       client_id: id,

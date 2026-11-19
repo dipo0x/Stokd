@@ -1,5 +1,6 @@
 import { useStockCompany, useStockIcons } from '@/features/stocks/useStockIcons';
 import { useStockNames } from '@/lib/stockNames';
+import { logoSrc } from '@/lib/logo';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
@@ -359,7 +360,7 @@ function BigCard({ squad }: { squad: OpenSquad }) {
     >
       <View style={[styles.bigTop, { backgroundColor: p.to }]}>
         {/* The company's own logo, blown up and softened, behind the crisp one. */}
-        {icon && <Image source={{ uri: icon }} blurRadius={28} style={styles.bigBackdrop} accessibilityIgnoresInvertColors />}
+        {icon && <Image source={{ uri: logoSrc(icon) }} blurRadius={28} style={styles.bigBackdrop} accessibilityIgnoresInvertColors />}
         {icon && <View style={styles.bigShade} />}
         <View style={styles.bigLogo}>
           <TickerBadge ticker={ticker} size={56} icon={icon} />

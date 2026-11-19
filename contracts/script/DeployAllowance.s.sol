@@ -11,6 +11,8 @@ import {Allowance} from "../src/Allowance.sol";
  *   DEPLOYER_KEY   private key that pays gas (never committed)
  *   OWNER          address that ends up owning Allowance (pause only). Use a safe or a hardware
  *                  wallet, not the deployer.
+ *   QUOTE_SIGNER   address of Stokd's quote key: the backend's QUOTE_SIGNER_KEY. Only buys whose minimum
+ *                  output it signed can spend other people's money (see SwapBase). The owner can rotate it.
  *
  *   forge script script/DeployAllowance.s.sol --rpc-url https://mainnet.base.org --broadcast
  *
@@ -27,9 +29,10 @@ contract DeployAllowance is Script {
         uint256 key = vm.envUint("DEPLOYER_KEY");
         address deployer = vm.addr(key);
         address owner = vm.envOr("OWNER", deployer);
+        address quoteSigner = vm.envAddress("QUOTE_SIGNER");
 
         vm.startBroadcast(key);
-        allowance = new Allowance(ROUTER, USDC, owner);
+        allowance = new Allowance(ROUTER, USDC, owner, quoteSigner);
         vm.stopBroadcast();
 
         console.log("Allowance", address(allowance));

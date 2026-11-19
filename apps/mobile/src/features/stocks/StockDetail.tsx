@@ -40,6 +40,7 @@ import { ChartSettingsSheet } from './detail/ChartSettingsSheet';
 import { DEFAULT_SETTINGS, loadChartSettings, saveChartSettings, type ChartSettings } from './detail/chartSettings';
 import { FullscreenChart } from './detail/FullscreenChart';
 import { PriceChart } from './detail/PriceChart';
+import { PoolCard } from './detail/PoolCard';
 import { RangeBar } from './detail/RangeBar';
 import { LiveTrades } from './detail/LiveTrades';
 import { useLive } from './detail/useLive';
@@ -247,6 +248,9 @@ export function StockDetail() {
   // Headline numbers follow the finger on the chart, otherwise the latest NAV and the range's move.
   const active = scrub != null && points ? points[scrub] : null;
   const shownPrice = active?.v ?? (liveOk ? live.price : null) ?? quote?.nav ?? null;
+  // How far the pool trades above or below the Chainlink NAV, as the web header shows it.
+  const poolPrice = (liveOk ? live.price : null) ?? dexMarket?.priceUsd ?? null;
+  const premium = poolPrice != null && quote?.nav ? ((poolPrice - quote.nav) / quote.nav) * 100 : null;
 
   const rangeItems = RANGES.filter((r) => r.id !== 'LIVE' || tradable).map((r) => ({ id: r.id, label: t(r.label), live: r.id === 'LIVE' }));
   const pickRange = (r: Range) => {
@@ -321,6 +325,9 @@ export function StockDetail() {
                 market: market.open ? t('stocks.detail.marketOpen') : t('stocks.detail.marketClosed'),
               })}
             </Text>
+          )}
+          {premium != null && !active && (
+            <Text style={styles.premium}>{t(premium >= 0 ? 'stocks.detail.premium' : 'stocks.detail.discount', { pct: signedPct(premium, 1) })}</Text>
           )}
         </View>
 
@@ -404,6 +411,10 @@ export function StockDetail() {
               ['receipt', t('stocks.stats.revenue'), bigUsd(f?.ttm.revenue)],
               ['arrowUp', t('stocks.stats.netIncome'), bigUsd(f?.ttm.netIncome)],
               ['layers', t('stocks.stats.shares'), bigNumber(f?.sharesOutstanding?.value)],
+              ['chart', t('stocks.stats.volume'), bigUsd(dexMarket?.volume24hUsd)],
+              ['coins', t('stocks.stats.liquidity'), bigUsd(dexMarket?.liquidityUsd)],
+              ['users', t('stocks.stats.holders'), holders ? holders.count.toLocaleString('en-US') : '—'],
+              ['users', t('stocks.stats.openSquads'), squads ? String(squads.length) : '—'],
             ] as [IconName, string, string][])
               .map(([icon, label, value]) => (
               <View key={label} style={styles.stat}>
@@ -423,6 +434,12 @@ export function StockDetail() {
             </Text>
           )}
         </Section>
+
+        {dexMarket && (
+          <Section title={t('stocks.pool.title')}>
+            <PoolCard address={addr} ticker={ticker} decimals={stock.decimals} market={dexMarket} nav={quote?.nav ?? null} />
+          </Section>
+        )}
 
         {tradable && (
           <Section title={t('stocks.liveTrades')}>
@@ -532,24 +549,36 @@ export function StockDetail() {
                 <Text style={styles.emptyText}>{t('stocks.holders.none', { ticker })}</Text>
               </View>
             ) : (
-              holders.holders.slice(0, 10).map((h, i) => (
-                <Pressable
-                  key={h.address}
-                  disabled={!h.handle}
-                  onPress={() => h.handle && router.push({ pathname: '/u/[handle]', params: { handle: h.handle } })}
-                  style={styles.holder}
-                >
-                  <Text style={styles.rank}>{i + 1}</Text>
-                  <Person avatar={h.avatar} size={36} />
-                  <Text style={styles.holderName} numberOfLines={1}>
-                    @{h.handle}
-                  </Text>
-                  <View style={{ alignItems: 'flex-end' }}>
-                    <Text style={styles.holderValue}>{h.value != null ? bigUsd(h.value) : '—'}</Text>
-                    <Text style={styles.holderTokens}>{t('stocks.holders.tokens', { amount: h.tokens.toLocaleString('en-US', { maximumFractionDigits: 3 }) })}</Text>
-                  </View>
-                </Pressable>
-              ))
+              holders.holders.map((h, i) => {
+                // Share of what Stokd members hold between them, as on the web.
+                const share = (h.tokens / (holders.holders.reduce((a, x) => a + x.tokens, 0) || 1)) * 100;
+                return (
+                  <Pressable
+                    key={h.address}
+                    disabled={!h.handle}
+                    onPress={() => h.handle && router.push({ pathname: '/u/[handle]', params: { handle: h.handle } })}
+                    style={styles.holder}
+                  >
+                    <Text style={styles.rank}>{i + 1}</Text>
+                    <Person avatar={h.avatar} size={36} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.holderName} numberOfLines={1}>
+                        {h.handle ? `@${h.handle}` : `${h.address.slice(0, 6)}…${h.address.slice(-4)}`}
+                      </Text>
+                      <View style={styles.shareRow}>
+                        <View style={styles.shareBar}>
+                          <View style={[styles.shareFill, { width: `${share}%` }]} />
+                        </View>
+                        <Text style={styles.holderTokens}>{share.toFixed(1)}%</Text>
+                      </View>
+                    </View>
+                    <View style={{ alignItems: 'flex-end' }}>
+                      <Text style={styles.holderValue}>{h.value != null ? bigUsd(h.value) : '—'}</Text>
+                      <Text style={styles.holderTokens}>{t('stocks.holders.tokens', { amount: h.tokens.toLocaleString('en-US', { maximumFractionDigits: 3 }) })}</Text>
+                    </View>
+                  </Pressable>
+                );
+              })
             )}
           </Section>
         )}
@@ -643,7 +672,11 @@ const styles = StyleSheet.create({
   liveText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.up },
   holder: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.1)' },
   rank: { width: 16, fontFamily: fonts.bold, fontSize: 14, color: colors.mute },
-  holderName: { flex: 1, fontFamily: fonts.bold, fontSize: 15.5, color: colors.fg },
+  holderName: { fontFamily: fonts.bold, fontSize: 15.5, color: colors.fg },
+  shareRow: { marginTop: 4, flexDirection: 'row', alignItems: 'center', gap: 7 },
+  shareBar: { width: 54, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.1)', overflow: 'hidden' },
+  shareFill: { height: 4, borderRadius: 2, backgroundColor: colors.goldSoft },
+  premium: { marginTop: 4, fontFamily: fonts.semibold, fontSize: 12.5, color: colors.subtle },
   holderValue: { fontFamily: fonts.extrabold, fontSize: 15.5, color: colors.fg },
   holderTokens: { marginTop: 1, fontFamily: fonts.medium, fontSize: 12, color: colors.mute },
   asOf: { fontFamily: fonts.medium, fontSize: 12.5, color: colors.dim },

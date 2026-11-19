@@ -43,13 +43,13 @@ export async function tradeRoutes(app: FastifyInstance) {
   // Which stocks can be bought right now, with the venue and depth.
   app.get('/v1/markets', async () => ({ markets: await dexMarkets() }));
 
-  app.get('/v1/stocks/:address/market', async (req) => {
+  app.get('/v1/stocks/:address/market', { config: { rateLimit: { max: 240, timeWindow: '1 minute' } } }, async (req) => {
     const { address } = parse(params, req.params);
     return { market: await dexMarket(address) };
   });
 
   // Minute-by-minute price on Base, for the live chart. Moves while the US market is closed too.
-  app.get('/v1/stocks/:address/live', async (req) => {
+  app.get('/v1/stocks/:address/live', { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (req) => {
     const { address } = parse(params, req.params);
     const market = await dexMarket(address);
     if (!market) return { dex: null, points: null, price: null };
@@ -58,7 +58,7 @@ export async function tradeRoutes(app: FastifyInstance) {
   });
 
   // Everyone's latest buys and sells of this stock on Base, newest first.
-  app.get('/v1/stocks/:address/trades', async (req) => {
+  app.get('/v1/stocks/:address/trades', { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (req) => {
     const { address } = parse(params, req.params);
     const market = await dexMarket(address);
     if (!market) return { dex: null, trades: [] };
@@ -70,7 +70,9 @@ export async function tradeRoutes(app: FastifyInstance) {
     }
   });
 
-  app.get('/v1/stocks/:address/quote', async (req) => {
+  // Each quote is a call to the swap router from this server's IP: unlimited, one caller could get all of
+  // Stokd throttled there and stop every trade.
+  app.get('/v1/stocks/:address/quote', { config: { rateLimit: { max: 90, timeWindow: '1 minute' } } }, async (req) => {
     const { address } = parse(params, req.params);
     const q = parse(swapQuery, req.query);
     const { row } = await tradable(address);
@@ -90,7 +92,7 @@ export async function tradeRoutes(app: FastifyInstance) {
     authed.addHook('preHandler', requireAuth);
 
     // The calls to hand the wallet: approve, then swap.
-    authed.get('/v1/stocks/:address/swap', async (req) => {
+    authed.get('/v1/stocks/:address/swap', { config: { rateLimit: { max: 40, timeWindow: '1 minute' } } }, async (req) => {
       const { address } = parse(params, req.params);
       const q = parse(swapQuery, req.query);
       const { row } = await tradable(address);

@@ -258,6 +258,7 @@ export const squads = {
   'squads.chat.starter.mix': 'Suggest a mix for the rest of our budget',
   'squads.chat.sendOffline': 'Couldn’t send. Check your connection.',
   'squads.chat.sendFail': 'Couldn’t send just now.',
+  'squads.chat.rateLimited': 'That’s a lot of messages at once. Try again in a minute.',
   'squads.chat.denied': 'Only people in this squad can see its chat.',
   'squads.chat.offline': 'Can’t reach Stokd right now.',
   'squads.chat.introTitle': 'One thread for the squad,\nwith Stokd in it.',

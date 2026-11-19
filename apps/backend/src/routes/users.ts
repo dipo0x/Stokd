@@ -82,7 +82,7 @@ export async function userRoutes(app: FastifyInstance) {
   });
 
   // Search people by handle prefix (Search / Add people screens).
-  app.get('/v1/users', async (req) => {
+  app.get('/v1/users', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req) => {
     const { q, limit } = parse(z.object({ q: z.string().trim().min(1).max(16), limit: limitParam }), req.query);
     const prefix = q.toLowerCase().replace(/^@/, '').replace(/[^a-z0-9_]/g, '');
     if (!prefix) return { users: [] };
@@ -100,7 +100,7 @@ export async function userRoutes(app: FastifyInstance) {
   // People worth following when the search box is empty: the biggest investors first, by what they
   // have actually bought through filled squads, then the most active, then the newest. Never empty
   // while anyone has finished onboarding.
-  app.get('/v1/users/recommended', async (req) => {
+  app.get('/v1/users/recommended', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req) => {
     const { limit } = parse(z.object({ limit: limitParam }), req.query);
     return shared(`users:recommended:${limit}`, 60, async () => {
       const filled = and(eq(schema.squads.chainId, schema.seats.chainId), eq(schema.squads.squadId, schema.seats.squadId), eq(schema.squads.status, 'filled'));
@@ -126,7 +126,7 @@ export async function userRoutes(app: FastifyInstance) {
   });
 
   // What someone holds: their filled-squad seats grouped by stock. Public, like the squad member list.
-  app.get('/v1/users/:handle/portfolio', async (req) => {
+  app.get('/v1/users/:handle/portfolio', { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (req) => {
     const { handle } = parse(z.object({ handle: handleParam }), req.params);
     const user = await db.query.users.findFirst({ where: eq(schema.users.handle, handle) });
     if (!user) throw new HttpError(404, 'not_found', 'No user with that handle');

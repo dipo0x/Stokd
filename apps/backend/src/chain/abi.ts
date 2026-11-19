@@ -16,7 +16,7 @@ export const squadAbi = parseAbi([
   'function createSquad(address stock, uint8 seats, uint256 seatPrice, uint64 deadline, address gate) returns (uint256)',
   'function takeSeat(uint256 squadId)',
   'function coverSeat(uint256 squadId, address member)',
-  'function fill(uint256 squadId, bytes swapData, uint256 minStockOut, uint256 poolId, bytes boostSwapData, uint256 boostMinOut)',
+  'function fill(uint256 squadId, bytes swapData, uint256 minStockOut, uint256 poolId, bytes boostSwapData, uint256 boostMinOut, uint64 deadline, bytes signature)',
   'function refund(uint256 squadId)',
   'function claimOwed(address token)',
   'function sharesOf(uint256 squadId, address member) view returns (uint256)',
@@ -69,7 +69,7 @@ export const allowanceAbi = parseAbi([
   'function withdraw(uint256 grantId, uint256 amount)',
   'function close(uint256 grantId)',
   // member
-  'function buy(uint256 grantId, address stock, uint256 amount, uint256 minOut, bytes swapData)',
+  'function buy(uint256 grantId, address stock, uint256 amount, uint256 minOut, bytes swapData, uint256 salt, uint64 deadline, bytes signature)',
   'function request(uint256 grantId, address stock, uint256 amount) returns (uint256 requestId)',
   'function cancel(uint256 requestId)',
   'function claimOwed(address token)',

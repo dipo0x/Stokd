@@ -122,3 +122,6 @@ export function ThemeToggle() {
     </div>
   );
 }
+
+export { saved as savedTheme, apply as applyTheme, ICONS as THEME_ICONS, ORDER as THEMES };
+export type { Choice as ThemeChoice };

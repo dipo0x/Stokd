@@ -174,7 +174,7 @@ export function TradeSheet({ visible, side: initialSide, onClose, stock, usdc, h
       } else if (grant) {
         // Inside the rules: the grant pays, the stock lands in this wallet.
         const [cfg, swap] = await Promise.all([fetchConfig(), fetchAllowanceSwap(grant.grantId, stock.address, amountIn.toString())]);
-        await sendBaseCalls([buyCall(cfg, grant.grantId, stock.address, amountIn, BigInt(swap.minOut), swap.swapData)], cfg.squadChainId);
+        await sendBaseCalls([buyCall(cfg, grant.grantId, stock.address, amountIn, swap)], cfg.squadChainId);
         expectedOut = swap.quote?.amountOut ?? quote?.amountOut ?? '0';
         refreshAllowances();
       } else {

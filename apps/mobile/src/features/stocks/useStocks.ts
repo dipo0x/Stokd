@@ -5,11 +5,13 @@ import { useQuery } from '@/lib/cache';
 import type { Key } from '@/lib/i18n';
 import { queries } from '@/lib/queries';
 
-export const FILTERS = ['All', 'Gainers', 'Losers', 'Watchlist', 'Most stacked'] as const;
+export const FILTERS = ['All', 'On Base', 'With squads', 'Gainers', 'Losers', 'Watchlist', 'Most stacked'] as const;
 export type StockFilter = (typeof FILTERS)[number];
 /** What each filter chip says on screen. */
 export const FILTER_LABELS: Record<StockFilter, Key> = {
   All: 'stocks.filter.all',
+  'On Base': 'stocks.filter.onBase',
+  'With squads': 'stocks.filter.withSquads',
   Gainers: 'stocks.filter.gainers',
   Losers: 'stocks.filter.losers',
   Watchlist: 'stocks.filter.watchlist',
@@ -40,6 +42,11 @@ export function useStocks() {
   const visible = useMemo(() => {
     const all = stocks ?? [];
     switch (filter) {
+      // Stocks with a pool on Base right now, deepest pool first (what the web's market list shows).
+      case 'On Base':
+        return all.filter((s) => s.market).sort((a, b) => (b.market?.liquidityUsd ?? 0) - (a.market?.liquidityUsd ?? 0));
+      case 'With squads':
+        return all.filter((s) => s.openSquads > 0).sort((a, b) => b.openSquads - a.openSquads);
       case 'Most stacked':
         return [...all].sort((a, b) => (BigInt(b.stacked) > BigInt(a.stacked) ? 1 : BigInt(b.stacked) < BigInt(a.stacked) ? -1 : 0));
       // Today's real moves: these lists reshuffle as prices change.
