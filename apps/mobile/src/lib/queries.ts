@@ -9,6 +9,7 @@ import {
   fetchWallet,
   fetchMe,
   fetchOpenSquads,
+  fetchMySquads,
   fetchPortfolio,
   fetchPortfolioHistory,
   type HistoryRange,
@@ -17,6 +18,8 @@ import {
   fetchStockChart,
   fetchStockDetail,
   fetchStocks,
+  fetchXStocks,
+  fetchXHoldings,
   fetchStockSquads,
   recommendedUsers,
   type ChartRange,
@@ -35,6 +38,15 @@ export const queries = {
     ({ key: `me:activity:${network}`, staleMs: 20 * SECOND, fetch: (priority, signal) => fetchActivity(network, { priority, signal }) }) satisfies Query<unknown>,
   stocks: () =>
     ({ key: 'stocks', staleMs: MINUTE, fetch: (priority, signal) => fetchStocks({ priority, signal }) }) satisfies Query<unknown>,
+  /** Stocks that aren't on Base, bought from Base and kept on the user's Solana address. */
+  xstocks: () => ({ key: 'xstocks', staleMs: MINUTE, fetch: () => fetchXStocks() }) satisfies Query<unknown>,
+  xholdings: () => ({ key: 'me:xholdings', staleMs: 30 * SECOND, fetch: () => fetchXHoldings() }) satisfies Query<unknown>,
+  mySquads: (address: string, status: 'open' | 'filled' | 'refunded') =>
+    ({
+      key: `squads:mine:${address.toLowerCase()}:${status}`,
+      staleMs: 30 * SECOND,
+      fetch: (priority, signal) => fetchMySquads(address, status, { priority, signal }),
+    }) satisfies Query<unknown>,
   openSquads: () =>
     ({
       key: 'squads:open',

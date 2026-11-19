@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
 import { fetchConfig } from '@/lib/api';
@@ -50,6 +50,16 @@ export function useViewNetwork(): ViewNetwork {
   );
 }
 
+/** The wallet's test-network USDC, or null when it can't be read (the caller keeps the last value). */
+async function testBalance(): Promise<bigint | null> {
+  try {
+    const [cfg, address] = await Promise.all([fetchConfig(), walletAddress()]);
+    return await squadUsdcBalance(cfg, address);
+  } catch {
+    return null;
+  }
+}
+
 /** The wallet's cash (USDC base units) on whichever network is selected. Null while loading. */
 export function useCash() {
   const network = useViewNetwork();
@@ -57,22 +67,27 @@ export function useCash() {
   const [test, setTest] = useState<bigint | null>(null);
 
   const loadTest = useCallback(async () => {
-    try {
-      const [cfg, address] = await Promise.all([fetchConfig(), walletAddress()]);
-      setTest(await squadUsdcBalance(cfg, address));
-    } catch {
-      // Keeps the last value.
-    }
+    const balance = await testBalance();
+    if (balance !== null) setTest(balance);
   }, []);
 
   useEffect(() => {
-    if (network === 'testnet') void loadTest();
-  }, [network, loadTest]);
+    if (network !== 'testnet') return;
+    let live = true;
+    testBalance().then((balance) => {
+      if (live && balance !== null) setTest(balance);
+    });
+    return () => {
+      live = false;
+    };
+  }, [network]);
 
   // New money shows up on its own: check again every few seconds while the app is open, and the moment
   // the person comes back to it.
   const mainRefresh = useRef(main.refresh);
-  mainRefresh.current = main.refresh;
+  useLayoutEffect(() => {
+    mainRefresh.current = main.refresh;
+  });
   useEffect(() => {
     const check = () => {
       if (AppState.currentState !== 'active') return;

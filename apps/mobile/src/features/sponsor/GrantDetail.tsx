@@ -16,12 +16,14 @@ import { toUnits, USDC_DECIMALS } from '@/features/stocks/trade/units';
 import { fetchAllowanceSwap, type AllowanceStock, type RequestView } from '@/lib/api';
 import { approveCall, cancelCall, closeCall, declineCall, topUpCalls, withdrawCall } from '@/lib/allowanceChain';
 import { useQuery } from '@/lib/cache';
+import { t as tr, useT } from '@/lib/i18n';
 import { queries } from '@/lib/queries';
 import { unlockWithBiometrics } from '@/lib/unlock';
 import { isUserCancel, sendBaseCalls } from '@/lib/wallet';
 import { colors, fonts, tracking } from '@/theme';
 
 import { hasPerBuyCap, hasWeeklyCap, nameOf, toInvestNow } from './allowance';
+import { GlassSurface, SHEET_GLASS } from '@/components/Glass';
 
 const tickerOf = (s: AllowanceStock) => (s.symbol ?? `${s.address.slice(0, 6)}…`).replace(/c$/, '');
 
@@ -29,6 +31,7 @@ type Sheet = 'topUp' | 'withdraw' | null;
 
 /** One grant, for the person who funds it and the person who spends it. */
 export function GrantDetail() {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const { grantId } = useLocalSearchParams<{ grantId: string }>();
   const query = useQuery(queries.allowance(String(grantId)));
@@ -43,11 +46,11 @@ export function GrantDetail() {
   if (!grant) {
     return (
       <View style={styles.root}>
-        <ScreenHeader title="Funding" />
-        <Text style={styles.center}>{query.error ? 'Couldn’t load this grant yet.' : 'Loading…'}</Text>
+        <ScreenHeader title={t('sponsor.grant.loadingTitle')} />
+        <Text style={styles.center}>{query.error ? t('sponsor.grant.loadFail') : t('sponsor.loading')}</Text>
         {!!query.error && (
           <Text accessibilityRole="button" onPress={query.refresh} style={styles.retry}>
-            Try again
+            {t('sponsor.tryAgain')}
           </Text>
         )}
       </View>
@@ -79,9 +82,9 @@ export function GrantDetail() {
       await job();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       await reload();
-      if (done) Alert.alert('Done', done);
+      if (done) Alert.alert(tr('sponsor.done'), done);
     } catch (err) {
-      if (!isUserCancel(err)) Alert.alert('That didn’t go through', err instanceof Error ? err.message : 'Nothing was spent beyond network fees.');
+      if (!isUserCancel(err)) Alert.alert(tr('sponsor.failTitle'), err instanceof Error ? err.message : tr('sponsor.failBody'));
     } finally {
       setActing(null);
     }
@@ -96,16 +99,20 @@ export function GrantDetail() {
   const cancel = (r: RequestView) => act(`cancel:${r.requestId}`, () => sendBaseCalls([cancelCall(cfg!, r.requestId)], cfg!.squadChainId));
 
   const topUp = (amount: bigint) =>
-    act('topUp', async () => sendBaseCalls(await topUpCalls(cfg!, address!, grant.grantId, amount), cfg!.squadChainId), `${dollars(amount)} added for ${nameOf(grant.member)}.`);
+    act('topUp', async () => sendBaseCalls(await topUpCalls(cfg!, address!, grant.grantId, amount), cfg!.squadChainId), tr('sponsor.grant.toppedUp', { amount: dollars(amount), name: nameOf(grant.member) }));
   const withdraw = (amount: bigint) =>
-    act('withdraw', () => sendBaseCalls([withdrawCall(cfg!, grant.grantId, amount)], cfg!.squadChainId), `${dollars(amount)} is back in your wallet.`);
+    act('withdraw', () => sendBaseCalls([withdrawCall(cfg!, grant.grantId, amount)], cfg!.squadChainId), tr('sponsor.grant.withdrawn', { amount: dollars(amount) }));
   const close = () =>
     Alert.alert(
-      'Close this grant?',
-      `${dollars(balance)} comes back to your wallet, pending requests are cancelled, and ${nameOf(grant.member)} can’t buy with it any more. Stock they already bought stays theirs.`,
+      tr('sponsor.grant.closeTitle'),
+      tr('sponsor.grant.closeBody', { amount: dollars(balance), name: nameOf(grant.member) }),
       [
-        { text: 'Keep it', style: 'cancel' },
-        { text: 'Close', style: 'destructive', onPress: () => act('close', () => sendBaseCalls([closeCall(cfg!, grant.grantId)], cfg!.squadChainId), 'The grant is closed.') },
+        { text: tr('sponsor.grant.keepIt'), style: 'cancel' },
+        {
+          text: tr('sponsor.grant.close'),
+          style: 'destructive',
+          onPress: () => act('close', () => sendBaseCalls([closeCall(cfg!, grant.grantId)], cfg!.squadChainId), tr('sponsor.grant.closed')),
+        },
       ],
     );
 
@@ -126,7 +133,7 @@ export function GrantDetail() {
         }
         contentContainerStyle={{ paddingBottom: insets.bottom + (sponsor && !grant.closed ? 110 : 30) }}
       >
-        <ScreenHeader title={sponsor ? 'You fund' : 'Funded by'} />
+        <ScreenHeader title={sponsor ? t('sponsor.grant.titleSponsor') : t('sponsor.grant.titleMember')} />
 
         <View style={styles.hero}>
           <Pressable
@@ -140,33 +147,39 @@ export function GrantDetail() {
           </Pressable>
           <Text style={styles.balance}>{dollars(balance)}</Text>
           <Text style={styles.balanceNote}>
-            {grant.closed ? 'Closed' : sponsor ? `Set aside for ${nameOf(grant.member)} to invest` : `From ${nameOf(grant.sponsor)}, yours to invest`}
+            {grant.closed
+              ? t('sponsor.grant.statusClosed')
+              : sponsor
+                ? t('sponsor.grant.setAside', { name: nameOf(grant.member) })
+                : t('sponsor.grant.fromYours', { name: nameOf(grant.sponsor) })}
           </Text>
         </View>
 
         {!grant.closed && (
           <View style={styles.week}>
             <View style={styles.weekRow}>
-              <Text style={styles.weekLabel}>This week</Text>
-              <Text style={styles.weekValue}>{remaining !== null ? `${dollars(toInvestNow(grant))} left` : 'No weekly limit'}</Text>
+              <Text style={styles.weekLabel}>{t('sponsor.grant.thisWeek')}</Text>
+              <Text style={styles.weekValue}>{remaining !== null ? t('sponsor.grant.left', { amount: dollars(toInvestNow(grant)) }) : t('sponsor.grant.noWeekly')}</Text>
             </View>
             <View style={styles.bar}>
               <View style={[styles.barFill, { width: `${Math.max(0, Math.min(1, share)) * 100}%` }]} />
             </View>
             <Text style={styles.weekNote}>
-              {remaining !== null ? `${dollars(spent)} of ${dollars(weeklyCap)} spent · resets 7 days after the first buy of the week` : 'Buys are only limited by the balance and the per-buy cap'}
+              {remaining !== null
+                ? t('sponsor.grant.spent', { spent: dollars(spent), cap: dollars(weeklyCap) })
+                : t('sponsor.grant.noWeeklyNote')}
             </Text>
           </View>
         )}
 
-        <Text style={styles.h2}>Rules</Text>
+        <Text style={styles.h2}>{t('sponsor.grant.rules')}</Text>
         <View style={styles.rules}>
-          <Rule k="Weekly cap" v={hasWeeklyCap(grant) ? dollars(weeklyCap) : 'No limit'} />
-          <Rule k="Per buy" v={hasPerBuyCap(grant) ? dollars(grant.perBuyCap) : 'No limit'} />
+          <Rule k={t('sponsor.weeklyCap')} v={hasWeeklyCap(grant) ? dollars(weeklyCap) : t('sponsor.noLimit')} />
+          <Rule k={t('sponsor.perBuy')} v={hasPerBuyCap(grant) ? dollars(grant.perBuyCap) : t('sponsor.noLimit')} />
           <View style={styles.rule}>
-            <Text style={styles.ruleKey}>Stocks</Text>
+            <Text style={styles.ruleKey}>{t('sponsor.stocks')}</Text>
             {grant.allowAll ? (
-              <Text style={styles.ruleVal}>Any stock</Text>
+              <Text style={styles.ruleVal}>{t('sponsor.anyStock')}</Text>
             ) : (
               <View style={styles.chips}>
                 {grant.allowed.map((s) => (
@@ -179,31 +192,35 @@ export function GrantDetail() {
             )}
           </View>
         </View>
-        <Text style={styles.fine}>Outside these rules a buy waits for {sponsor ? 'you' : nameOf(grant.sponsor)} to approve it.</Text>
+        <Text style={styles.fine}>
+          {sponsor ? t('sponsor.grant.outsideYou') : t('sponsor.grant.outsideOther', { name: nameOf(grant.sponsor) })}
+        </Text>
 
         {pending.length > 0 && (
           <>
-            <Text style={styles.h2}>{sponsor ? 'Waiting for you' : 'Waiting for approval'}</Text>
+            <Text style={styles.h2}>{sponsor ? t('sponsor.grant.waitingYou') : t('sponsor.grant.waitingApproval')}</Text>
             <View style={styles.list}>
               {pending.map((r) => (
                 <View key={r.requestId} style={styles.item}>
                   <TickerBadge ticker={tickerOf(r.stock)} size={42} icon={r.stock.icon} />
                   <View style={styles.itemText}>
-                    <Text style={styles.itemTitle}>
-                      {dollars(r.amount)} of {tickerOf(r.stock)}
-                    </Text>
+                    <Text style={styles.itemTitle}>{t('sponsor.grant.amountOf', { amount: dollars(r.amount), ticker: tickerOf(r.stock) })}</Text>
                     <Text style={styles.itemNote}>
-                      {sponsor ? `${nameOf(grant.member)} asked ${ago(r.createdAt)}` : `Asked ${ago(r.createdAt)}`}
-                      {BigInt(r.amount) > balance ? ' · more than the balance' : ''}
+                      {(() => {
+                        const asked = sponsor
+                          ? t('sponsor.grant.memberAsked', { name: nameOf(grant.member), when: ago(r.createdAt) })
+                          : t('sponsor.grant.asked', { when: ago(r.createdAt) });
+                        return BigInt(r.amount) > balance ? t('sponsor.grant.overBalance', { note: asked }) : asked;
+                      })()}
                     </Text>
                   </View>
                   {sponsor ? (
                     <View style={styles.itemActions}>
-                      <Small label="Decline" busy={acting === `decline:${r.requestId}`} disabled={!!acting} onPress={() => decline(r)} />
-                      <Small label="Approve" primary busy={acting === `approve:${r.requestId}`} disabled={!!acting || BigInt(r.amount) > balance} onPress={() => approve(r)} />
+                      <Small label={t('sponsor.grant.decline')} busy={acting === `decline:${r.requestId}`} disabled={!!acting} onPress={() => decline(r)} />
+                      <Small label={t('sponsor.grant.approve')} primary busy={acting === `approve:${r.requestId}`} disabled={!!acting || BigInt(r.amount) > balance} onPress={() => approve(r)} />
                     </View>
                   ) : (
-                    <Small label="Cancel" busy={acting === `cancel:${r.requestId}`} disabled={!!acting} onPress={() => cancel(r)} />
+                    <Small label={t('sponsor.grant.cancel')} busy={acting === `cancel:${r.requestId}`} disabled={!!acting} onPress={() => cancel(r)} />
                   )}
                 </View>
               ))}
@@ -211,7 +228,7 @@ export function GrantDetail() {
           </>
         )}
 
-        <Text style={styles.h2}>Buys</Text>
+        <Text style={styles.h2}>{t('sponsor.grant.buys')}</Text>
         <View style={styles.list}>
           {grant.buys.map((b) => (
             <Pressable key={b.tx} accessibilityRole="link" onPress={() => WebBrowser.openBrowserAsync(`https://basescan.org/tx/${b.tx}`)} style={({ pressed }) => [styles.item, pressed && { opacity: 0.75 }]}>
@@ -220,32 +237,27 @@ export function GrantDetail() {
                 <Text style={styles.itemTitle}>
                   {formatShares(b.stockOut, b.stock.decimals)} {tickerOf(b.stock)}
                 </Text>
-                <Text style={styles.itemNote}>
-                  {ago(b.at)}
-                  {b.requestId ? ' · approved' : ''}
-                </Text>
+                <Text style={styles.itemNote}>{b.requestId ? t('sponsor.grant.buyApproved', { when: ago(b.at) }) : ago(b.at)}</Text>
               </View>
               <Text style={styles.itemAmount}>{dollars(b.usdcIn)}</Text>
             </Pressable>
           ))}
-          {grant.buys.length === 0 && <Text style={styles.empty}>Nothing bought yet.</Text>}
+          {grant.buys.length === 0 && <Text style={styles.empty}>{t('sponsor.grant.noBuys')}</Text>}
         </View>
 
         {settled.length > 0 && (
           <>
-            <Text style={styles.h2}>Past requests</Text>
+            <Text style={styles.h2}>{t('sponsor.grant.past')}</Text>
             <View style={styles.list}>
               {settled.map((r) => (
                 <View key={r.requestId} style={[styles.item, { opacity: 0.7 }]}>
                   <TickerBadge ticker={tickerOf(r.stock)} size={42} icon={r.stock.icon} />
                   <View style={styles.itemText}>
-                    <Text style={styles.itemTitle}>
-                      {dollars(r.amount)} of {tickerOf(r.stock)}
-                    </Text>
+                    <Text style={styles.itemTitle}>{t('sponsor.grant.amountOf', { amount: dollars(r.amount), ticker: tickerOf(r.stock) })}</Text>
                     <Text style={styles.itemNote}>{r.resolvedAt ? ago(r.resolvedAt) : ago(r.createdAt)}</Text>
                   </View>
                   <Text style={[styles.status, r.status === 'approved' && { color: colors.up }, r.status === 'declined' && { color: colors.down }]}>
-                    {r.status === 'approved' ? 'Approved' : r.status === 'declined' ? 'Declined' : 'Cancelled'}
+                    {r.status === 'approved' ? t('sponsor.grant.approved') : r.status === 'declined' ? t('sponsor.grant.declined') : t('sponsor.grant.cancelled')}
                   </Text>
                 </View>
               ))}
@@ -253,33 +265,34 @@ export function GrantDetail() {
           </>
         )}
 
-        <Text style={styles.fine}>Tokenized stocks track a price and give no ownership. Nothing here is advice.</Text>
+        <Text style={styles.fine}>{t('sponsor.grant.disclaimer')}</Text>
       </ScrollView>
 
       {sponsor && !grant.closed && (
         <View style={[styles.actionBar, { paddingBottom: insets.bottom + 12 }]}>
           <Pressable accessibilityRole="button" disabled={!!acting} onPress={() => setSheet('withdraw')} style={({ pressed }) => [styles.ghost, pressed && { opacity: 0.7 }]}>
-            <Text style={styles.ghostText}>Withdraw</Text>
+            <Text style={styles.ghostText}>{t('sponsor.grant.withdraw')}</Text>
           </Pressable>
           <Pressable accessibilityRole="button" disabled={!!acting} onPress={close} style={({ pressed }) => [styles.ghost, pressed && { opacity: 0.7 }]}>
-            <Text style={[styles.ghostText, { color: '#FF7B7D' }]}>Close</Text>
+            <Text style={[styles.ghostText, { color: '#FF7B7D' }]}>{t('sponsor.grant.close')}</Text>
           </Pressable>
-          <PrimaryButton label="Top up" layout="center" compact loading={acting === 'topUp'} disabled={!!acting} onPress={() => setSheet('topUp')} style={{ flex: 1, alignSelf: 'stretch' }} />
+          <PrimaryButton label={t('sponsor.grant.topUp')} layout="center" compact loading={acting === 'topUp'} disabled={!!acting} onPress={() => setSheet('topUp')} style={{ flex: 1, alignSelf: 'stretch' }} />
         </View>
       )}
 
       <AmountSheet
         visible={sheet !== null}
-        title={sheet === 'withdraw' ? 'Withdraw' : 'Top up'}
+        title={sheet === 'withdraw' ? t('sponsor.grant.withdraw') : t('sponsor.grant.topUp')}
         note={
           sheet === 'withdraw'
-            ? `${dollars(balance)} is in this grant. What you take back goes to your wallet.`
+            ? t('sponsor.grant.withdrawNote', { amount: dollars(balance) })
             : walletUsdc !== null
-              ? `${dollars(walletUsdc)} USDC in your wallet on Base.`
-              : 'Checking your USDC on Base…'
+              ? t('sponsor.grant.walletNote', { amount: dollars(walletUsdc) })
+              : t('sponsor.fund.checking')
         }
         max={sheet === 'withdraw' ? balance : walletUsdc}
-        cta={sheet === 'withdraw' ? 'Withdraw' : 'Add'}
+        cta={sheet === 'withdraw' ? t('sponsor.grant.withdraw') : t('sponsor.grant.add')}
+        ctaWith={(amount) => (sheet === 'withdraw' ? t('sponsor.grant.withdrawAmount', { amount }) : t('sponsor.grant.addAmount', { amount }))}
         onClose={() => setSheet(null)}
         onSubmit={(amount) => {
           const which = sheet;
@@ -324,6 +337,7 @@ function AmountSheet({
   note,
   max,
   cta,
+  ctaWith,
   onClose,
   onSubmit,
 }: {
@@ -332,9 +346,11 @@ function AmountSheet({
   note: string;
   max: bigint | null;
   cta: string;
+  ctaWith: (amount: string) => string;
   onClose: () => void;
   onSubmit: (amount: bigint) => void;
 }) {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const [text, setText] = useState('');
   const amount = toUnits(text, USDC_DECIMALS);
@@ -346,8 +362,8 @@ function AmountSheet({
   };
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={close}>
-      <Pressable accessibilityLabel="Close" style={styles.scrim} onPress={close} />
-      <View style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>
+      <Pressable accessibilityLabel={t('sponsor.grant.closeSheet')} style={styles.scrim} onPress={close} />
+      <GlassSurface tint={SHEET_GLASS} style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>
         <View style={styles.grab} />
         <Text style={styles.sheetTitle}>{title}</Text>
         <View style={styles.field}>
@@ -355,8 +371,8 @@ function AmountSheet({
           <TextInput
             autoFocus
             value={text}
-            onChangeText={(t) => {
-              const clean = t.replace(/[^0-9.]/g, '');
+            onChangeText={(v) => {
+              const clean = v.replace(/[^0-9.]/g, '');
               const [whole = '', frac] = clean.split('.');
               setText(frac === undefined ? whole.slice(0, 7) : `${whole.slice(0, 7)}.${frac.slice(0, 2)}`);
             }}
@@ -367,9 +383,9 @@ function AmountSheet({
           />
           <Text style={styles.unit}>USDC</Text>
         </View>
-        <Text style={[styles.sheetNote, over && { color: colors.down }]}>{over ? `That is more than ${dollars(max!)}.` : note}</Text>
+        <Text style={[styles.sheetNote, over && { color: colors.down }]}>{over ? t('sponsor.grant.over', { amount: dollars(max!) }) : note}</Text>
         <PrimaryButton
-          label={ok ? `${cta} ${dollars(amount)}` : cta}
+          label={ok ? ctaWith(dollars(amount)) : cta}
           layout="center"
           disabled={!ok}
           onPress={() => {
@@ -378,7 +394,7 @@ function AmountSheet({
             onSubmit(a);
           }}
         />
-      </View>
+      </GlassSurface>
     </Modal>
   );
 }
@@ -434,7 +450,7 @@ const styles = StyleSheet.create({
   ghostText: { fontFamily: fonts.bold, fontSize: 15, color: colors.fg },
 
   scrim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)' },
-  sheet: { paddingHorizontal: 20, paddingTop: 8, backgroundColor: '#161514', borderTopLeftRadius: 32, borderTopRightRadius: 32, gap: 12 },
+  sheet: { paddingHorizontal: 20, paddingTop: 8, borderTopLeftRadius: 32, borderTopRightRadius: 32, gap: 12 },
   grab: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.18)' },
   sheetTitle: { marginTop: 14, fontFamily: fonts.extrabold, fontSize: 22, letterSpacing: tracking(-2, 22), color: colors.fg },
   field: { height: 56, paddingHorizontal: 4, flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.22)' },

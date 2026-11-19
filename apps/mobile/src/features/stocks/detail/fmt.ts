@@ -1,5 +1,7 @@
 /** Formatting for the stock page. Every helper prints an en dash for a missing value. */
 
+import { t, intlTag } from '@/lib/i18n';
+
 const DASH = '—';
 
 export const usd = (v: number | null | undefined, digits = 2) =>
@@ -37,17 +39,17 @@ export const pctOf = (part: number | null | undefined, whole: number | null | un
   part != null && whole ? (part / whole) * 100 : null;
 
 export const longDate = (iso: string | null | undefined) =>
-  iso ? new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : DASH;
+  iso ? new Date(iso).toLocaleDateString(intlTag(), { month: 'short', day: 'numeric', year: 'numeric' }) : DASH;
 
 /** "Q2 '26" from a fiscal quarter's last day, by calendar quarter of that day. */
 export function quarterLabel(end: string) {
   const d = new Date(`${end}T12:00:00Z`);
-  return `Q${Math.floor(d.getUTCMonth() / 3) + 1} '${String(d.getUTCFullYear()).slice(2)}`;
+  return t('stocks.quarter', { q: Math.floor(d.getUTCMonth() / 3) + 1, yy: String(d.getUTCFullYear()).slice(2) });
 }
 
 /** "Nov 13, 4:00 PM" in New York time, for chart scrubbing and the quote timestamp. */
 export function marketTime(unixSeconds: number, withDate = true) {
-  return new Date(unixSeconds * 1000).toLocaleString('en-US', {
+  return new Date(unixSeconds * 1000).toLocaleString(intlTag(), {
     timeZone: 'America/New_York',
     ...(withDate && { month: 'short', day: 'numeric' }),
     hour: 'numeric',
@@ -58,7 +60,7 @@ export function marketTime(unixSeconds: number, withDate = true) {
 /** "3h ago", "2d ago". */
 export function ago(iso: string) {
   const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
-  if (s < 3600) return `${Math.max(1, Math.round(s / 60))}m ago`;
-  if (s < 86_400) return `${Math.round(s / 3600)}h ago`;
-  return `${Math.round(s / 86_400)}d ago`;
+  if (s < 3600) return t('stocks.ago.m', { n: Math.max(1, Math.round(s / 60)) });
+  if (s < 86_400) return t('stocks.ago.h', { n: Math.round(s / 3600) });
+  return t('stocks.ago.d', { n: Math.round(s / 86_400) });
 }

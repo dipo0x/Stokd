@@ -3,6 +3,8 @@
  * native module from a fresh build; on a build without it, or a device with no biometrics set up,
  * it lets the person straight in rather than locking them out.
  */
+import { t } from './i18n';
+
 type LocalAuth = typeof import('expo-local-authentication');
 
 let localAuth: LocalAuth | null | undefined;
@@ -25,11 +27,30 @@ export async function unlockWithBiometrics(): Promise<boolean> {
   try {
     const [hasHardware, enrolled] = await Promise.all([auth.hasHardwareAsync(), auth.isEnrolledAsync()]);
     if (!hasHardware || !enrolled) return true;
-    const result = await auth.authenticateAsync({ promptMessage: 'Unlock Stokd', cancelLabel: 'Cancel' });
+    const result = await auth.authenticateAsync({ promptMessage: t('errors.unlockPrompt'), cancelLabel: t('common.cancel') });
     return result.success;
   } catch (err) {
     console.warn('[unlock] Face ID failed to start:', err);
     return true;
+  }
+}
+
+/**
+ * Strict check for secrets like the recovery phrase: Face ID, or the phone passcode as the fallback. Unlike
+ * `unlockWithBiometrics` it never waves someone through because Face ID is missing or fails to start. The one
+ * exception is a phone with no passcode at all, where there is nothing to check against.
+ */
+export async function confirmOwner(reason: string): Promise<boolean> {
+  const auth = load();
+  if (!auth) return false;
+  try {
+    const level = await auth.getEnrolledLevelAsync();
+    if (level === auth.SecurityLevel.NONE) return true;
+    const result = await auth.authenticateAsync({ promptMessage: reason, cancelLabel: t('common.cancel'), disableDeviceFallback: false });
+    return result.success;
+  } catch (err) {
+    console.warn('[unlock] owner check failed:', err);
+    return false;
   }
 }
 

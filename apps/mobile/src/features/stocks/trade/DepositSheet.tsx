@@ -4,22 +4,25 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon, type IconName } from '@/components/Icon';
 import { Liquid } from '@/components/Liquid';
+import { useT, type Key } from '@/lib/i18n';
 import { colors, fonts, tracking } from '@/theme';
+import { GlassSurface, SHEET_GLASS } from '@/components/Glass';
 
-const METHODS: { icon: IconName; title: string; note: string; route: '/add-money/receive' | '/add-money'; soon?: boolean }[] = [
-  { icon: 'qr', title: 'Crypto', note: 'Send USDC on Base from any wallet or exchange', route: '/add-money/receive' },
-  { icon: 'card', title: 'Cash', note: 'Card and bank transfer in your local currency', route: '/add-money', soon: true },
+const METHODS: { icon: IconName; title: Key; note: Key; route: '/add-money/receive' | '/add-money'; soon?: boolean }[] = [
+  { icon: 'qr', title: 'stocks.deposit.crypto', note: 'stocks.deposit.crypto.note', route: '/add-money/receive' },
+  { icon: 'card', title: 'stocks.deposit.cash', note: 'stocks.deposit.cash.note', route: '/add-money', soon: true },
 ];
 
 /** "Deposit methods": where cash comes from when there isn't enough to buy. */
 export function DepositSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+  const t = useT();
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={styles.scrim} onPress={onClose} />
-      <View style={[styles.sheet, { paddingBottom: insets.bottom + 22 }]}>
+      <GlassSurface tint={SHEET_GLASS} style={[styles.sheet, { paddingBottom: insets.bottom + 22 }]}>
         <View style={styles.grab} />
-        <Text style={styles.title}>Deposit methods</Text>
+        <Text style={styles.title}>{t('stocks.deposit.title')}</Text>
         {METHODS.map((m) => (
           <Liquid
             key={m.title}
@@ -37,24 +40,24 @@ export function DepositSheet({ visible, onClose }: { visible: boolean; onClose: 
               </View>
               <View style={{ flex: 1 }}>
                 <View style={styles.titleRow}>
-                  <Text style={styles.rowTitle}>{m.title}</Text>
-                  {m.soon && <Text style={styles.soon}>Soon</Text>}
+                  <Text style={styles.rowTitle}>{t(m.title)}</Text>
+                  {m.soon && <Text style={styles.soon}>{t('stocks.deposit.soon')}</Text>}
                 </View>
-                <Text style={styles.note}>{m.note}</Text>
+                <Text style={styles.note}>{t(m.note)}</Text>
               </View>
               <Icon name="chevronRight" size={18} color={colors.dim} />
             </View>
           </Liquid>
         ))}
-        <Text style={styles.fine}>Cash in your Stokd wallet is USDC on Base.</Text>
-      </View>
+        <Text style={styles.fine}>{t('stocks.deposit.fine')}</Text>
+      </GlassSurface>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
   scrim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)' },
-  sheet: { paddingHorizontal: 16, paddingTop: 10, backgroundColor: '#0E0E0F', borderTopLeftRadius: 32, borderTopRightRadius: 32 },
+  sheet: { paddingHorizontal: 16, paddingTop: 10, borderTopLeftRadius: 32, borderTopRightRadius: 32 },
   grab: { alignSelf: 'center', width: 44, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.22)' },
   title: { marginTop: 22, marginBottom: 18, textAlign: 'center', fontFamily: fonts.extrabold, fontSize: 22, letterSpacing: tracking(-2, 22), color: '#FFFFFF' },
   row: { height: 96, marginBottom: 12, borderRadius: 28 },

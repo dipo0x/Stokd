@@ -1,14 +1,16 @@
 import { NotifyMe } from '@/features/money/NotifyMe';
+import { useT } from '@/lib/i18n';
 
 export default function Bank() {
+  const t = useT();
   return (
     <NotifyMe
-      title="Bank transfer"
+      title={t('money.bank.title')}
       icon="bank"
       from="#34C77B"
       to="#0E7A4B"
-      headline="Naira to USDC, straight from your bank"
-      body="Pay by bank transfer and USDC lands in your Stokd wallet. This route isn’t switched on in this build yet."
+      headline={t('money.bank.headline')}
+      body={t('money.bank.body')}
       storageKey="stokd.notify.bank"
     />
   );

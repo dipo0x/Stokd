@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { parseUnits } from 'viem';
 
+import { GROK_READY } from '@/components/landing/AgentLogos';
 import { LoadError } from '@/components/LoadError';
 import { marked, Skel } from '@/components/ui';
 import { api, type AgentsView } from '@/lib/api';
@@ -12,12 +13,15 @@ import { usdc } from '@/lib/format';
 import { useI18n, useT, type Key } from '@/lib/i18n';
 import { isUserCancel, walletProvider } from '@/lib/wallet';
 
-const APPS: Record<'Claude' | 'Cursor' | 'Codex', Key[]> = {
+/** Chat apps first (what most people use), then the developer tools. Grok joins once it has passed a real sign-in. */
+const APPS = {
   Claude: ['agents.steps.claude.1', 'agents.steps.claude.2', 'agents.steps.claude.3'],
+  ChatGPT: ['agents.steps.chatgpt.1', 'agents.steps.chatgpt.2', 'agents.steps.chatgpt.3'],
+  ...(GROK_READY ? { Grok: ['agents.steps.grok.1', 'agents.steps.grok.2', 'agents.steps.grok.3'] } : {}),
   Cursor: ['agents.steps.cursor.1', 'agents.steps.cursor.2', 'agents.steps.cursor.3'],
   Codex: ['agents.steps.codex.1', 'agents.steps.codex.2', 'agents.steps.codex.3'],
-};
-type App = keyof typeof APPS;
+} as Record<string, Key[]>;
+type App = string;
 
 const dollars = (units: string) => Number(units) / 1e6;
 /** A date and time in the reader's language, or "Not yet". */
@@ -37,7 +41,6 @@ export default function AgentsPage() {
   return (
     <div className="ag">
       <div className="ag-head">
-        <div className="eyebrow">{t('agents.eyebrow')}</div>
         <h1>{marked(t('agents.title'), (w) => <span>{w}</span>)}</h1>
         <p className="sub">{t('agents.sub')}</p>
       </div>

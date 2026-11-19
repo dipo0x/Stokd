@@ -3,6 +3,7 @@ import * as Location from 'expo-location';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { fetchNearby, hideNearby, shareNearby, type NearbyPerson } from '@/lib/api';
+import { t } from '@/lib/i18n';
 
 const KEY = 'nearby:visible';
 const REFRESH_MS = 60_000;
@@ -42,7 +43,7 @@ export function useNearby(): NearbyState {
       setPeople(await fetchNearby(coords.latitude, coords.longitude));
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Couldn’t check who’s nearby');
+      setError(e instanceof Error ? e.message : t('nearby.checkFailed'));
     } finally {
       setLoading(false);
     }
@@ -103,7 +104,7 @@ export function useNearby(): NearbyState {
       } catch (e) {
         visibleRef.current = !next;
         setVisibleState(!next);
-        setError(e instanceof Error ? e.message : 'Couldn’t update that');
+        setError(e instanceof Error ? e.message : t('nearby.updateFailed'));
       }
     },
     [position],

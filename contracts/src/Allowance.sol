@@ -102,8 +102,25 @@ contract Allowance is SwapBase, Ownable, ReentrancyGuard {
     error StockNotAllowed();
     error NoSuchRequest();
     error NotPending();
+    error QuoteUsed();
 
-    constructor(address router_, address usdc_, address owner_) SwapBase(router_, usdc_) Ownable(owner_) {}
+    /// What the quote key signs for a member's buy: this grant, this stock, this amount, at least `minOut`.
+    bytes32 public constant BUY_TYPEHASH =
+        keccak256("Buy(uint256 grantId,address stock,uint256 amount,uint256 minOut,uint256 salt,uint64 deadline)");
+    /// Each signed buy quote works once.
+    mapping(bytes32 => bool) public quoteUsed;
+
+    constructor(address router_, address usdc_, address owner_, address quoteSigner_)
+        SwapBase(router_, usdc_)
+        Ownable(owner_)
+    {
+        _setQuoteSigner(quoteSigner_);
+    }
+
+    /// Replaces the quote key, for a key that leaked or was lost.
+    function setQuoteSigner(address signer) external onlyOwner {
+        _setQuoteSigner(signer);
+    }
 
     // ------------------------------------------------------------------ admin (cannot touch funds)
 
@@ -260,13 +277,24 @@ contract Allowance is SwapBase, Ownable, ReentrancyGuard {
      * Buys `amount` USDC of `stock` inside the rules and sends it to the member's wallet.
      *
      * @param swapData  Router calldata from Velora's API, with this contract as the beneficiary.
-     * @param minOut    The swap must return at least this much (the price guard, set by the app).
+     * @param minOut    The swap must return at least this much: an honest quote less 1%, signed by the quote key.
+     *                  The member spends the sponsor's money, so they don't get to set the price.
+     * @param salt      Random per quote, so two identical buys in the same second are still two quotes.
+     * @param deadline  When the signed quote stops being valid.
+     * @param signature The quote key's EIP-712 signature over Buy(grantId, stock, amount, minOut, salt, deadline).
      */
-    function buy(uint256 grantId, address stock, uint256 amount, uint256 minOut, bytes calldata swapData)
-        external
-        nonReentrant
-    {
+    function buy(
+        uint256 grantId,
+        address stock,
+        uint256 amount,
+        uint256 minOut,
+        bytes calldata swapData,
+        uint256 salt,
+        uint64 deadline,
+        bytes calldata signature
+    ) external nonReentrant {
         if (paused) revert IsPaused();
+        _useBuyQuote(keccak256(abi.encode(BUY_TYPEHASH, grantId, stock, amount, minOut, salt, deadline)), deadline, signature);
         Grant storage g = _memberGrant(grantId);
         if (g.closed) revert GrantIsClosed();
         _checkStock(stock, amount);
@@ -287,6 +315,13 @@ contract Allowance is SwapBase, Ownable, ReentrancyGuard {
         uint256 out = _swapUsdcFor(stock, amount, minOut, swapData);
         _push(stock, g.member, out);
         emit Bought(grantId, g.member, stock, amount, out, 0);
+    }
+
+    /// Checks the quote key signed this buy and spends the quote, so it can't be used twice.
+    function _useBuyQuote(bytes32 structHash, uint64 deadline, bytes calldata signature) private {
+        bytes32 digest = _checkQuote(structHash, deadline, signature);
+        if (quoteUsed[digest]) revert QuoteUsed();
+        quoteUsed[digest] = true;
     }
 
     /// Asks the sponsor for a buy outside the rules. Nothing moves until they approve.

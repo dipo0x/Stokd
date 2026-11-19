@@ -13,6 +13,8 @@
     "start:worker": "node --env-file-if-exists=.env dist/worker.js",
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:db": "vitest run test/db",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file=.env src/db/migrate.ts",
     "db:migrate:prod": "node dist/db/migrate.js",
@@ -21,16 +23,20 @@
     "email:preview": "tsx --env-file-if-exists=.env src/email/preview.ts"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.5.16",
     "@types/node": "^26.6.6",
     "drizzle-kit": "^0.31.11",
     "tsx": "^4.23.15",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.0"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.10.0",
     "@fastify/cors": "^11.4.3",
     "@fastify/rate-limit": "^11.2.2",
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "@noble/curves": "1.9.7",
+    "@scure/base": "1.2.6",
     "@simplewebauthn/server": "^14.1.0",
     "drizzle-orm": "^0.45.4",
     "fastify": "^5.12.8",

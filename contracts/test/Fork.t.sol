@@ -2,6 +2,8 @@
 pragma solidity 0.8.28;
 
 import {Test} from "forge-std/Test.sol";
+
+import {Quotes} from "./Quotes.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 
 import {Boost} from "../src/Boost.sol";
@@ -32,7 +34,7 @@ interface ISlipstreamRouter {
  * The swap goes through Aerodrome's Slipstream router here; in production the same Squad contract is
  * deployed pointing at Velora's router, which routes to the same pools.
  */
-contract ForkTest is Test {
+contract ForkTest is Quotes {
     address constant USDC = 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913;
     /// WETH stands in for a tokenized stock. Base's B20 stock tokens run natively on the node, which Foundry's
     /// EVM can't execute, so those get a small live smoke test after deployment instead (see README).
@@ -48,7 +50,7 @@ contract ForkTest is Test {
 
     function setUp() public {
         vm.createSelectFork(vm.envOr("BASE_RPC_URL", string("https://mainnet.base.org")));
-        squad = new Squad(SLIPSTREAM, USDC, owner);
+        squad = new Squad(SLIPSTREAM, USDC, owner, _quoteSigner());
         boost = new Boost(SLIPSTREAM, USDC, owner);
         vm.startPrank(owner);
         squad.setBoost(address(boost));
@@ -89,7 +91,7 @@ contract ForkTest is Test {
         assertEq(IERC20(USDC).balanceOf(address(squad)), 3 * PRICE);
 
         vm.prank(u[1]);
-        squad.fill(id, _swap(address(squad), 3 * PRICE), 1, 0, "", 0);
+        squad.fill(id, _swap(address(squad), 3 * PRICE), 1, 0, "", 0, _dl(), _fillSig(address(squad), id, 1, 0, 0));
 
         uint256 total;
         for (uint256 i = 0; i < 3; i++) {
@@ -130,7 +132,7 @@ contract ForkTest is Test {
         }
         // 5% of $5 = $0.25 each, $0.75 in all, bought from the pool's USDC
         vm.prank(u[0]);
-        squad.fill(id, _swap(address(squad), 3 * PRICE), 1, pool, _swap(address(boost), 0.75e6), 1);
+        squad.fill(id, _swap(address(squad), 3 * PRICE), 1, pool, _swap(address(boost), 0.75e6), 1, _dl(), _fillSig(address(squad), id, 1, pool, 1));
 
         uint256 locked = IERC20(STOCK).balanceOf(address(boost));
         assertGt(locked, 0);
@@ -148,7 +150,7 @@ contract ForkTest is Test {
         uint256 id = squad.createSquad(STOCK, 1, PRICE, uint64(block.timestamp + 1 days), address(0));
         vm.startPrank(u[0]);
         squad.takeSeat(id);
-        squad.fill(id, _swap(address(squad), PRICE), 1, 0, "", 0);
+        squad.fill(id, _swap(address(squad), PRICE), 1, 0, "", 0, _dl(), _fillSig(address(squad), id, 1, 0, 0));
         vm.stopPrank();
         assertGt(IERC20(STOCK).balanceOf(u[0]), 0);
         // and a holder can send it on to another wallet

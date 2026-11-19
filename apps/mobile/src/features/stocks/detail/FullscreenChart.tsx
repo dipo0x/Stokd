@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/Icon';
 import type { ChartPoint } from '@/lib/api';
+import { useT } from '@/lib/i18n';
 import { canRotate, lockLandscape, lockPortrait } from '@/lib/orientation';
 import { colors, fonts } from '@/theme';
 
@@ -40,13 +41,20 @@ type Props = {
  * puts the app back in portrait. The rest of the app stays locked to portrait.
  */
 export function FullscreenChart({ visible, onClose, ticker, price, change, fmt, caption, points, settings, baseline, rangeBar }: Props) {
+  const t = useT();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [scrub, setScrub] = useState<number | null>(null);
 
+  // Opening starts with nothing scrubbed (reset while rendering).
+  const [wasVisible, setWasVisible] = useState(false);
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
+    if (visible) setScrub(null);
+  }
+
   useEffect(() => {
     if (!visible) return;
-    setScrub(null);
     lockLandscape();
     return () => {
       lockPortrait();
@@ -100,7 +108,7 @@ export function FullscreenChart({ visible, onClose, ticker, price, change, fmt, 
           )}
           <Text style={styles.caption}>{active ? fmt.time(active.t) : caption}</Text>
           <View style={{ flex: 1 }} />
-          <Pressable accessibilityRole="button" accessibilityLabel="Close fullscreen chart" hitSlop={12} onPress={onClose} style={styles.close}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('stocks.chart.closeFull')} hitSlop={12} onPress={onClose} style={styles.close}>
             <Icon name="close" size={18} color={colors.fg} strokeWidth={2.2} />
           </Pressable>
         </View>
@@ -109,17 +117,17 @@ export function FullscreenChart({ visible, onClose, ticker, price, change, fmt, 
           <PriceChart points={points} width={chartW} height={chartH} settings={settings} active={scrub} onScrub={setScrub} baseline={baseline} />
         ) : (
           <View style={{ width: chartW, height: chartH, alignItems: 'center', justifyContent: 'center' }}>
-            <Text style={styles.note}>Not enough history for this range yet.</Text>
+            <Text style={styles.note}>{t('stocks.detail.notEnoughHistory')}</Text>
           </View>
         )}
 
         {points && values.length > 1 && (
           <View style={styles.stats}>
             {[
-              ['Open', fmt.usd(values[0]!)],
-              ['High', fmt.usd(Math.max(...values))],
-              ['Low', fmt.usd(Math.min(...values))],
-              ['Last', fmt.usd(values[values.length - 1]!)],
+              [t('stocks.chart.open'), fmt.usd(values[0]!)],
+              [t('stocks.chart.high'), fmt.usd(Math.max(...values))],
+              [t('stocks.chart.low'), fmt.usd(Math.min(...values))],
+              [t('stocks.chart.last'), fmt.usd(values[values.length - 1]!)],
             ].map(([label, value]) => (
               <View key={label} style={styles.stat}>
                 <Text style={styles.statLabel}>{label}</Text>

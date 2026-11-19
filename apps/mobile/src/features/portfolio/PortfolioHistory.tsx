@@ -4,15 +4,17 @@ import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-na
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop } from 'react-native-svg';
 
 import { type HistoryRange } from '@/lib/api';
+import { useT, type Key } from '@/lib/i18n';
 import { colors, fonts } from '@/theme';
 
 export type ChartMode = 'pnl' | 'value';
 
-const RANGES: { key: HistoryRange; label: string }[] = [
-  { key: '24h', label: '24h' },
-  { key: '7d', label: '7d' },
-  { key: '30d', label: '30d' },
-  { key: 'all', label: 'All' },
+/** `label` is a translation key. */
+const RANGES: { key: HistoryRange; label: Key }[] = [
+  { key: '24h', label: 'portfolio.range.24h' },
+  { key: '7d', label: 'portfolio.range.7d' },
+  { key: '30d', label: 'portfolio.range.30d' },
+  { key: 'all', label: 'portfolio.range.all' },
 ];
 
 const H = 200;
@@ -68,10 +70,11 @@ export function HistoryControls({
   range: HistoryRange;
   onRange: (r: HistoryRange) => void;
 }) {
+  const t = useT();
   return (
     <View style={styles.row}>
-      <Segments items={[{ key: 'pnl', label: 'P&L' }, { key: 'value', label: 'Balance' }]} value={mode} onChange={onMode} />
-      <Segments items={RANGES} value={range} onChange={onRange} />
+      <Segments items={[{ key: 'pnl', label: t('portfolio.pnl') }, { key: 'value', label: t('portfolio.balance') }]} value={mode} onChange={onMode} />
+      <Segments items={RANGES.map((r) => ({ key: r.key, label: t(r.label) }))} value={range} onChange={onRange} />
     </View>
   );
 }

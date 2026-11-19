@@ -8,6 +8,7 @@ import { db, schema } from '../db/client.js';
 import { env } from '../env.js';
 import { parse } from '../http.js';
 import { BASE_USDC } from '../market/dex.js';
+import { formatUsdc } from '../money.js';
 
 const SEPOLIA_USDC = '0x036cbd53842c5426634e7929541ec2318f3dcf7e';
 
@@ -40,8 +41,8 @@ export type ActivityItem = {
   network?: 'base' | 'base-sepolia';
 };
 
-const usd = (units: bigint) =>
-  `$${(Number(units) / 1e6).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+/** "$1,234.56", exactly (no float rounding). */
+const usd = (units: bigint) => formatUsdc(units);
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 
 type Transfer = Record<string, any>;

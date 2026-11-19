@@ -12,21 +12,48 @@ import { TickerBadge } from '@/features/home/TickerBadge';
 import { StockRow } from '@/features/home/StockCards';
 import { fetchConfig } from '@/lib/api';
 import { useQuery } from '@/lib/cache';
+import { intlTag, t as tr, useT, type Key } from '@/lib/i18n';
 import { isUserCancel, sendBaseCalls } from '@/lib/wallet';
+import { syncPush } from '@/lib/push';
 import { queries } from '@/lib/queries';
 import { colors, fonts, tracking } from '@/theme';
+import { useNow } from '@/lib/useNow';
 
 const MIN_SEATS = 2;
 const MAX_SEATS = 50;
 const MIN_PRICE = 1;
 const MAX_DAYS_AHEAD = 730;
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+const MONTHS: Key[] = [
+  'squads.create.month.jan',
+  'squads.create.month.feb',
+  'squads.create.month.mar',
+  'squads.create.month.apr',
+  'squads.create.month.may',
+  'squads.create.month.jun',
+  'squads.create.month.jul',
+  'squads.create.month.aug',
+  'squads.create.month.sep',
+  'squads.create.month.oct',
+  'squads.create.month.nov',
+  'squads.create.month.dec',
+];
+/** One-letter weekday headers, Sunday first. */
+const WEEKDAYS: Key[] = [
+  'squads.create.weekday.sun',
+  'squads.create.weekday.mon',
+  'squads.create.weekday.tue',
+  'squads.create.weekday.wed',
+  'squads.create.weekday.thu',
+  'squads.create.weekday.fri',
+  'squads.create.weekday.sat',
+];
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
 /** Start a squad: search for the stock, then type the seats and price per seat and pick when it closes. */
 export function CreateSquad() {
+  const t = useT();
+  const now = useNow(15_000);
   const insets = useSafeAreaInsets();
   const stocks = useQuery(queries.stocks()).data ?? null;
   const params = useLocalSearchParams<{ stock?: string }>();
@@ -65,9 +92,9 @@ export function CreateSquad() {
 
   const seatsOk = Number.isInteger(seats) && seats >= MIN_SEATS && seats <= MAX_SEATS;
   const priceOk = Number.isFinite(price) && price >= MIN_PRICE && price <= 250;
-  const timeOk = closesAt.getTime() > Date.now() + 5 * 60_000;
+  const timeOk = closesAt.getTime() > now + 5 * 60_000;
   const ready = !!chosenStock && seatsOk && priceOk && timeOk;
-  const hoursOpen = Math.max(1, Math.round((closesAt.getTime() - Date.now()) / 3_600_000));
+  const hoursOpen = Math.max(1, Math.round((closesAt.getTime() - now) / 3_600_000));
 
   const [busy, setBusy] = useState(false);
   const create = async () => {
@@ -76,13 +103,13 @@ export function CreateSquad() {
     try {
       const cfg = await fetchConfig();
       if (!cfg.squad) {
-        Alert.alert('Squads aren’t deployed yet', 'The squad contract has no address on the server yet. Nothing was sent.');
+        Alert.alert(tr('squads.create.offTitle'), tr('squads.create.offBody'));
         return;
       }
       // On the testnet the real stock tokens don't exist, so each stock maps to a test token.
       const stockToken = cfg.testnet ? cfg.testStocks?.[chosenStock.symbol] : chosenStock.address;
       if (!stockToken) {
-        Alert.alert('No test token for this stock', 'On the testnet only the stocks with a price have a test token. Pick another.');
+        Alert.alert(tr('squads.create.noTestTitle'), tr('squads.create.noTestBody'));
         return;
       }
       const data = encodeFunctionData({
@@ -92,10 +119,12 @@ export function CreateSquad() {
       });
       await sendBaseCalls([{ to: cfg.squad, data, value: '0' }], cfg.squadChainId);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert('Squad created', cfg.testnet ? 'It’s live on the test network and will show up in Squads in a moment.' : 'It will show up in Squads in a moment.');
+      // A squad of your own: worth being told when it fills, so this is when the notification prompt shows.
+      void syncPush({ ask: true });
+      Alert.alert(tr('squads.create.createdTitle'), cfg.testnet ? tr('squads.create.createdTest') : tr('squads.create.createdBody'));
       router.replace('/squads');
     } catch (err) {
-      if (!isUserCancel(err)) Alert.alert('Couldn’t create the squad', err instanceof Error ? err.message : 'Nothing was sent.');
+      if (!isUserCancel(err)) Alert.alert(tr('squads.create.failTitle'), err instanceof Error ? err.message : tr('squads.create.failBody'));
     } finally {
       setBusy(false);
     }
@@ -108,9 +137,9 @@ export function CreateSquad() {
 
   return (
     <View style={styles.root}>
-      <ScreenHeader title="New squad" />
+      <ScreenHeader title={t('squads.create.title')} />
       <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 24 }}>
-        <Label>STOCK</Label>
+        <Label>{t('squads.create.label.stock')}</Label>
         {chosenStock && !changing ? (
           <Pressable onPress={() => { Haptics.selectionAsync(); setChanging(true); }} style={styles.chosen}>
             <TickerBadge ticker={chosenStock.symbol.replace(/c$/, '')} size={48} icon={chosenStock.icon} />
@@ -118,7 +147,7 @@ export function CreateSquad() {
               <Text style={styles.chipText}>{chosenStock.symbol}</Text>
               {chosenStock.name ? <Text style={styles.muted} numberOfLines={1}>{chosenStock.name}</Text> : null}
             </View>
-            <Text style={styles.change}>Change</Text>
+            <Text style={styles.change}>{t('squads.create.change')}</Text>
           </Pressable>
         ) : (
           <>
@@ -127,7 +156,7 @@ export function CreateSquad() {
               <TextInput
                 value={search}
                 onChangeText={setSearch}
-                placeholder="Search a stock"
+                placeholder={t('squads.create.searchStock')}
                 placeholderTextColor={colors.dim}
                 autoCapitalize="characters"
                 autoCorrect={false}
@@ -138,26 +167,26 @@ export function CreateSquad() {
               {matches.slice(0, q ? 8 : 6).map((s) => (
                 <StockRow key={s.address} stock={s} onPress={() => { Haptics.selectionAsync(); setStock(s.address); setSearch(''); setChanging(false); }} />
               ))}
-              {stocks === null && <Text style={styles.muted}>Loading…</Text>}
-              {stocks && matches.length === 0 && <Text style={styles.muted}>No stock matches “{search}”.</Text>}
+              {stocks === null && <Text style={styles.muted}>{t('squads.loading')}</Text>}
+              {stocks && matches.length === 0 && <Text style={styles.muted}>{t('squads.create.noStock', { query: search })}</Text>}
             </View>
           </>
         )}
 
-        <Label>SEATS</Label>
+        <Label>{t('squads.create.label.seats')}</Label>
         <View style={styles.field}>
-          <TextInput value={seatsText} onChangeText={(t) => setSeatsText(t.replace(/\D/g, '').slice(0, 2))} keyboardType="number-pad" style={[styles.input, styles.big]} />
-          <Text style={styles.unit}>people</Text>
+          <TextInput value={seatsText} onChangeText={(v) => setSeatsText(v.replace(/\D/g, '').slice(0, 2))} keyboardType="number-pad" style={[styles.input, styles.big]} />
+          <Text style={styles.unit}>{t('squads.create.people')}</Text>
         </View>
-        {!seatsOk && seatsText !== '' && <Text style={styles.warn}>Between {MIN_SEATS} and {MAX_SEATS} seats.</Text>}
+        {!seatsOk && seatsText !== '' && <Text style={styles.warn}>{t('squads.create.seatsRange', { min: MIN_SEATS, max: MAX_SEATS })}</Text>}
 
-        <Label>PRICE PER SEAT</Label>
+        <Label>{t('squads.create.label.price')}</Label>
         <View style={styles.field}>
           <Text style={styles.unit}>$</Text>
           <TextInput
             value={priceText}
-            onChangeText={(t) => {
-              const clean = t.replace(/[^0-9.]/g, '');
+            onChangeText={(v) => {
+              const clean = v.replace(/[^0-9.]/g, '');
               const [whole = '', frac] = clean.split('.');
               setPriceText(frac === undefined ? whole.slice(0, 6) : `${whole.slice(0, 6)}.${frac.slice(0, 2)}`);
             }}
@@ -166,10 +195,10 @@ export function CreateSquad() {
           />
           <Text style={styles.unit}>USDC</Text>
         </View>
-        {!priceOk && priceText !== '' && <Text style={styles.warn}>Between ${MIN_PRICE} and $250 per seat.</Text>}
-        {seatsOk && priceOk && <Text style={styles.sum}>Squad total ${(seats * price).toLocaleString('en-US', { maximumFractionDigits: 2 })}</Text>}
+        {!priceOk && priceText !== '' && <Text style={styles.warn}>{t('squads.create.priceRange', { min: MIN_PRICE, max: 250 })}</Text>}
+        {seatsOk && priceOk && <Text style={styles.sum}>{t('squads.create.total', { amount: (seats * price).toLocaleString('en-US', { maximumFractionDigits: 2 }) })}</Text>}
 
-        <Label>CLOSES</Label>
+        <Label>{t('squads.create.label.closes')}</Label>
         <Calendar value={date} onChange={(d) => { Haptics.selectionAsync(); setDate(d); }} />
         <View style={styles.timeRow}>
           <Stepper value={pad(hour)} onUp={() => step(setHour, hour, 1, 24)} onDown={() => step(setHour, hour, -1, 24)} />
@@ -178,24 +207,34 @@ export function CreateSquad() {
         </View>
         <Text style={timeOk ? styles.sum : styles.warn}>
           {timeOk
-            ? `Closes ${closesAt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })} at ${closesAt.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })} · about ${hoursOpen}h from now`
-            : 'Pick a time at least 5 minutes from now.'}
+            ? t('squads.create.closesAt', {
+                date: closesAt.toLocaleDateString(intlTag(), { weekday: 'short', month: 'short', day: 'numeric' }),
+                time: closesAt.toLocaleTimeString(intlTag(), { hour: 'numeric', minute: '2-digit' }),
+                hours: hoursOpen,
+              })
+            : t('squads.create.timeTooSoon')}
         </Text>
 
         <View style={styles.card}>
-          <Toggle title="Repeat weekly" sub="Same squad buys every Friday" value={weekly} onChange={setWeekly} />
-          <Toggle title="Show nearby" sub="People around you can find it" value={nearby} onChange={setNearby} />
-          <Toggle title="Price guard" sub="Skip if price is 1% over reference" value={guard} onChange={setGuard} last />
+          <Toggle title={t('squads.create.weekly')} sub={t('squads.create.weeklySub')} value={weekly} onChange={setWeekly} />
+          <Toggle title={t('squads.create.nearby')} sub={t('squads.create.nearbySub')} value={nearby} onChange={setNearby} />
+          <Toggle title={t('squads.create.guard')} sub={t('squads.create.guardSub')} value={guard} onChange={setGuard} last />
         </View>
       </ScrollView>
       <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
         {!ready && !busy && (
           <Text style={styles.hint}>
-            {!chosenStock ? 'Pick a stock to continue' : !seatsOk ? `Seats: ${MIN_SEATS} to ${MAX_SEATS}` : !priceOk ? 'Set a price per seat' : 'Pick a closing time at least 5 minutes from now'}
+            {!chosenStock
+              ? t('squads.create.hint.stock')
+              : !seatsOk
+                ? t('squads.create.hint.seats', { min: MIN_SEATS, max: MAX_SEATS })
+                : !priceOk
+                  ? t('squads.create.hint.price')
+                  : t('squads.create.hint.time')}
           </Text>
         )}
         <PrimaryButton
-          label={busy ? 'Creating your squad…' : 'Create and invite'}
+          label={busy ? t('squads.create.creating') : t('squads.create.cta')}
           trailing={<Icon name="arrowRight" size={20} color={colors.ink} strokeWidth={2} />}
           disabled={!ready || busy}
           loading={busy}
@@ -209,6 +248,7 @@ export function CreateSquad() {
 
 /** A month grid with a tappable month and year to jump anywhere: today to two years ahead are pickable, earlier and later days are dimmed. */
 function Calendar({ value, onChange }: { value: Date; onChange: (d: Date) => void }) {
+  const t = useT();
   const today = useMemo(() => {
     const d = new Date();
     d.setHours(0, 0, 0, 0);
@@ -236,7 +276,7 @@ function Calendar({ value, onChange }: { value: Date; onChange: (d: Date) => voi
           <Icon name="chevronDown" size={20} color={colors.fg} />
         </Pressable>
         <Pressable hitSlop={8} onPress={() => { Haptics.selectionAsync(); setPicking((p) => !p); }} style={styles.calTitleBtn}>
-          <Text style={styles.calTitle}>{MONTHS[view.getMonth()]} {view.getFullYear()}</Text>
+          <Text style={styles.calTitle}>{t('squads.create.monthYear', { month: t(MONTHS[view.getMonth()]!), year: view.getFullYear() })}</Text>
           <View style={{ transform: [{ rotate: picking ? '180deg' : '0deg' }] }}>
             <Icon name="chevronDown" size={16} color={colors.goldSoft} />
           </View>
@@ -261,7 +301,7 @@ function Calendar({ value, onChange }: { value: Date; onChange: (d: Date) => voi
               return (
                 <Pressable key={m} disabled={!ok} onPress={() => { Haptics.selectionAsync(); setView(new Date(view.getFullYear(), i, 1)); setPicking(false); }} style={styles.monthCell}>
                   <View style={[styles.monthPill, on && styles.calDayOn]}>
-                    <Text style={[styles.calNum, !ok && { color: colors.dim, opacity: 0.45 }, on && { color: colors.ink }]}>{m.slice(0, 3)}</Text>
+                    <Text style={[styles.calNum, !ok && { color: colors.dim, opacity: 0.45 }, on && { color: colors.ink }]}>{t(`${m}.short` as Key)}</Text>
                   </View>
                 </Pressable>
               );
@@ -272,7 +312,7 @@ function Calendar({ value, onChange }: { value: Date; onChange: (d: Date) => voi
         <>
       <View style={styles.calRow}>
         {WEEKDAYS.map((w, i) => (
-          <Text key={i} style={styles.calWeekday}>{w}</Text>
+          <Text key={i} style={styles.calWeekday}>{t(w)}</Text>
         ))}
       </View>
       <View style={styles.calGrid}>

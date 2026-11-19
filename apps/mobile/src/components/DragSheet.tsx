@@ -16,6 +16,9 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { GlassSurface, SHEET_GLASS } from '@/components/Glass';
+import { useT } from '@/lib/i18n';
+
 /** What a sheet's content is handed: close, how far it is pulled up (0 resting, 1 full screen), and the spare height at full. */
 export type SheetApi = { close: () => void; expand: SharedValue<number>; extra: number };
 
@@ -29,15 +32,17 @@ const SPRING = { damping: 26, stiffness: 260, mass: 0.9 };
 export function DragSheet({
   children,
   footer,
-  background = '#0B0B0A',
+  background,
   topPadding = 10,
 }: {
   children: (api: SheetApi) => ReactNode;
   /** Sits under the content at rest and slides to the bottom of the screen as the sheet is pulled up. */
   footer?: (api: SheetApi) => ReactNode;
+  /** A solid colour; by default the sheet is dark-tinted glass. */
   background?: string;
   topPadding?: number;
 }) {
+  const t = useT();
   const { height: screenH } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [contentH, setContentH] = useState(0);
@@ -46,7 +51,8 @@ export function DragSheet({
   const ty = useSharedValue(screenH);
   const rest = Math.max(0, screenH - contentH);
   const restSv = useSharedValue(rest);
-  const mode = useRef<'rest' | 'full'>('rest');
+  // Shared values, not refs: the pan handlers below are built during render and read them later.
+  const mode = useSharedValue<'rest' | 'full'>('rest');
   const opened = useRef(false);
 
   const leave = useCallback(() => {
@@ -55,48 +61,50 @@ export function DragSheet({
 
   const close = useCallback(() => {
     cancelAnimation(ty);
-    ty.value = withTiming(screenH, { duration: 220 }, (done) => {
-      if (done) runOnJS(leave)();
-    });
+    ty.set(
+      withTiming(screenH, { duration: 220 }, (done) => {
+        if (done) runOnJS(leave)();
+      }),
+    );
   }, [leave, screenH, ty]);
 
   // Slide up once the content has been measured; follow it if the content grows or shrinks.
   useEffect(() => {
     if (!contentH) return;
-    restSv.value = rest;
+    restSv.set(rest);
     if (!opened.current) {
       opened.current = true;
-      ty.value = screenH;
-      ty.value = withSpring(rest, SPRING);
-    } else if (mode.current === 'rest') {
-      ty.value = withSpring(rest, SPRING);
+      ty.set(screenH);
+      ty.set(withSpring(rest, SPRING));
+    } else if (mode.get() === 'rest') {
+      ty.set(withSpring(rest, SPRING));
     }
-  }, [contentH, rest, restSv, screenH, ty]);
+  }, [contentH, mode, rest, restSv, screenH, ty]);
 
   const snap = (to: 'full' | 'rest' | 'gone') => {
     Haptics.selectionAsync();
     if (to === 'gone') return close();
-    mode.current = to;
-    ty.value = withSpring(to === 'full' ? 0 : rest, SPRING);
+    mode.set(to);
+    ty.set(withSpring(to === 'full' ? 0 : rest, SPRING));
   };
 
-  const start = useRef(0);
+  const start = useSharedValue(0);
   const pan = useMemo(
     () =>
       PanResponder.create({
         onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dy) > 6 && Math.abs(g.dy) > Math.abs(g.dx),
         onPanResponderGrant: () => {
           cancelAnimation(ty);
-          start.current = ty.value;
+          start.set(ty.get());
         },
         onPanResponderMove: (_, g) => {
-          ty.value = Math.min(screenH, Math.max(0, start.current + g.dy));
+          ty.set(Math.min(screenH, Math.max(0, start.get() + g.dy)));
         },
         onPanResponderRelease: (_, g) => {
-          const y = ty.value;
+          const y = ty.get();
           // A flick decides; otherwise the nearest of full, rest, gone.
           if (g.vy < -0.9) return snap('full');
-          if (g.vy > 0.9) return snap(y < rest * 0.5 || mode.current === 'full' ? 'rest' : 'gone');
+          if (g.vy > 0.9) return snap(y < rest * 0.5 || mode.get() === 'full' ? 'rest' : 'gone');
           const stops: [number, 'full' | 'rest' | 'gone'][] = [
             [0, 'full'],
             [rest, 'rest'],
@@ -107,7 +115,7 @@ export function DragSheet({
           if (nearest[1] === 'gone' && y < rest + contentH * 0.35) return snap('rest');
           snap(nearest[1]);
         },
-        onPanResponderTerminate: () => snap(ty.value < rest / 2 ? 'full' : 'rest'),
+        onPanResponderTerminate: () => snap(ty.get() < rest / 2 ? 'full' : 'rest'),
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [rest, screenH, contentH],
@@ -145,15 +153,17 @@ export function DragSheet({
   return (
     <View style={styles.root}>
       <Animated.View style={[StyleSheet.absoluteFill, styles.scrim, scrimStyle]}>
-        <Pressable accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={close} />
+        <Pressable accessibilityLabel={t('common.close')} style={StyleSheet.absoluteFill} onPress={close} />
       </Animated.View>
       <Animated.View style={[styles.sheet, { height: screenH, backgroundColor: background }, sheetStyle]}>
+        {/* Glass by default; the sheet's rounded, animated corners clip it. */}
+        {!background && <GlassSurface tint={SHEET_GLASS} style={StyleSheet.absoluteFill} />}
         <Animated.View style={bodyStyle}>
           <View
             onLayout={(e) => {
               // While pulled up the content spreads out, which would change this height and move the
               // resting spot under the finger. Only measure when the sheet is at rest.
-              if (opened.current && (mode.current === 'full' || ty.value < restSv.value - 1)) return;
+              if (opened.current && (mode.get() === 'full' || ty.get() < restSv.get() - 1)) return;
               setContentH(Math.ceil(e.nativeEvent.layout.height));
             }}
             style={{ paddingTop: topPadding }}

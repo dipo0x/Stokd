@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Icon } from '@/components/Icon';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { Person } from '@/features/avatars/Person';
+import { useT } from '@/lib/i18n';
 import { colors, fonts, tracking } from '@/theme';
 
 /** What the Weekly squad screen renders. The API should return this for a squad that repeats. */
@@ -28,22 +29,23 @@ function useWeekly(): WeeklySquadData | null {
 }
 
 export function WeeklySquad() {
+  const t = useT();
   const data = useWeekly();
   return (
     <View style={styles.root}>
       <View pointerEvents="none" style={styles.tint} />
-      <ScreenHeader title="Weekly squad" />
+      <ScreenHeader title={t('squads.weekly.title')} />
       {!data ? (
         <View style={styles.empty}>
           <Icon name="clock" size={30} color={colors.goldSoft} strokeWidth={1.8} />
-          <Text style={styles.emptyTitle}>Weekly squads are on the way</Text>
-          <Text style={styles.emptySub}>Buy the same stock together every week and your boost grows with the streak.</Text>
+          <Text style={styles.emptyTitle}>{t('squads.weekly.emptyTitle')}</Text>
+          <Text style={styles.emptySub}>{t('squads.weekly.emptySub')}</Text>
         </View>
       ) : (
         <View style={styles.body}>
-          <Text style={styles.streak}>{data.streakWeeks} week streak</Text>
+          <Text style={styles.streak}>{t('squads.weekly.streak', { n: data.streakWeeks })}</Text>
           <Text style={styles.name}>{data.name}</Text>
-          <Text style={styles.meta}>{data.stock} · {data.seatPrice} each · {data.schedule}</Text>
+          <Text style={styles.meta}>{t('squads.weekly.meta', { stock: data.stock, price: data.seatPrice, schedule: data.schedule })}</Text>
           <View style={styles.dots}>
             {data.weeks.map((on, i) => (
               <View key={i} style={[styles.dot, on && styles.dotOn]}>
@@ -57,15 +59,15 @@ export function WeeklySquad() {
                 <Person avatar={m.avatar} size={36} />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.memberName}>{m.handle}</Text>
-                  <Text style={styles.meta}>{m.streak} week streak</Text>
+                  <Text style={styles.meta}>{t('squads.weekly.streak', { n: m.streak })}</Text>
                 </View>
-                <Text style={[styles.paid, !m.paid && { color: colors.mute }]}>{m.paid ? 'Paid' : 'Nudge'}</Text>
+                <Text style={[styles.paid, !m.paid && { color: colors.mute }]}>{m.paid ? t('squads.weekly.paid') : t('squads.weekly.nudge')}</Text>
               </View>
             ))}
           </View>
           <View style={styles.stats}>
-            <View style={styles.stat}><Text style={styles.meta}>Stacked together</Text><Text style={styles.statValue}>{data.stackedTotal}</Text></View>
-            <View style={styles.stat}><Text style={styles.meta}>Boost now</Text><Text style={[styles.statValue, { color: colors.goldSoft }]}>+{data.boostPct}%</Text></View>
+            <View style={styles.stat}><Text style={styles.meta}>{t('squads.weekly.stacked')}</Text><Text style={styles.statValue}>{data.stackedTotal}</Text></View>
+            <View style={styles.stat}><Text style={styles.meta}>{t('squads.weekly.boostNow')}</Text><Text style={[styles.statValue, { color: colors.goldSoft }]}>+{data.boostPct}%</Text></View>
           </View>
         </View>
       )}

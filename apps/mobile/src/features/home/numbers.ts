@@ -1,3 +1,5 @@
+import { intlTag, t } from '@/lib/i18n';
+
 /** Stock base units to a readable amount: "0.05", "12.4", "1.2K". */
 export function formatShares(units: string | null, decimals: number | null) {
   if (!units || decimals === null) return '0';
@@ -18,9 +20,10 @@ export function dollars(units: string | bigint | null) {
 }
 
 export const memberSince = (iso: string) =>
-  new Date(iso).toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+  new Date(iso).toLocaleDateString(intlTag(), { month: 'short', year: 'numeric' });
 
-export type MarketStatus = { open: boolean; label: string; detail: string };
+/** `short` is the one-line version for tight spots: "Closes in 2h 05m", "Opens 2:30 PM WAT". */
+export type MarketStatus = { open: boolean; label: string; detail: string; short: string };
 
 /**
  * Whether the US cash session (Mon-Fri 9:30-16:00 New York time) is open. Holidays aren't tracked,
@@ -41,14 +44,17 @@ export function marketStatus(now = new Date()): MarketStatus {
   const close = 16 * 60;
   const weekday = !['Sat', 'Sun'].includes(day);
 
-  const span = (m: number) => `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
+  const span = (m: number) => t('home.market.span', { h: Math.floor(m / 60), m: String(m % 60).padStart(2, '0') });
   if (weekday && minutes >= open && minutes < close) {
-    return { open: true, label: 'US market open', detail: `Closes in ${span(close - minutes)}` };
+    const closes = t('home.market.closesIn', { time: span(close - minutes) });
+    return { open: true, label: t('home.market.open'), detail: closes, short: closes };
   }
+  const next = nextOpenLabel(now);
   return {
     open: false,
-    label: 'US market closed',
-    detail: `Opens ${nextOpenLabel(now)}. Prices show the last NAV`,
+    label: t('home.market.closed'),
+    detail: t('home.market.opensDetail', { when: next.full }),
+    short: t('home.market.opens', { when: next.short }),
   };
 }
 
@@ -75,16 +81,15 @@ function nextOpenInstant(now: Date): Date {
   return now;
 }
 
-/** "tomorrow 2:30 PM WAT": the next open in the person's own time zone, not New York's. */
-function nextOpenLabel(now: Date): string {
-  const t = nextOpenInstant(now);
+/** "tomorrow 2:30 PM WAT": the next open in the person's own time zone, not New York's. `short` drops "today". */
+function nextOpenLabel(now: Date): { full: string; short: string } {
+  const at = nextOpenInstant(now);
   const dayKey = (d: Date) => d.toLocaleDateString('en-CA');
   const tomorrow = new Date(now.getTime() + 86_400_000);
-  const day =
-    dayKey(t) === dayKey(now) ? 'today' : dayKey(t) === dayKey(tomorrow) ? 'tomorrow' : t.toLocaleDateString('en-US', { weekday: 'long' });
-  const time = t.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  const isToday = dayKey(at) === dayKey(now);
+  const time = at.toLocaleTimeString(intlTag(), { hour: 'numeric', minute: '2-digit' });
   const nameOf = (style: 'short' | 'long') =>
-    new Intl.DateTimeFormat('en-US', { timeZoneName: style }).formatToParts(t).find((x) => x.type === 'timeZoneName')?.value ?? '';
+    new Intl.DateTimeFormat('en-US', { timeZoneName: style }).formatToParts(at).find((x) => x.type === 'timeZoneName')?.value ?? '';
   let zone = nameOf('short');
   // Hermes prints Africa's zones as "GMT+1"; spell them the way people there do.
   const long = nameOf('long');
@@ -93,5 +98,11 @@ function nextOpenLabel(now: Date): string {
   else if (/East Africa/i.test(long)) zone = 'EAT';
   else if (/South Africa/i.test(long)) zone = 'SAST';
   else if (zone === 'GMT+1' && /^Africa\//.test(Intl.DateTimeFormat().resolvedOptions().timeZone ?? '')) zone = 'WAT';
-  return `${day} ${time} ${zone}`.trim();
+  const clock = `${time} ${zone}`.trim();
+  const full = isToday
+    ? t('home.market.when.today', { time: clock })
+    : dayKey(at) === dayKey(tomorrow)
+      ? t('home.market.when.tomorrow', { time: clock })
+      : t('home.market.when.day', { day: at.toLocaleDateString(intlTag(), { weekday: 'long' }), time: clock });
+  return { full, short: isToday ? clock : full };
 }

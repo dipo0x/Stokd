@@ -12,7 +12,7 @@ import { z } from 'zod';
 import { requireAuth } from '../auth/session.js';
 import { db, schema } from '../db/client.js';
 import { env } from '../env.js';
-import { HttpError, parse } from '../http.js';
+import { HttpError, keyedLimit, parse } from '../http.js';
 import { MARKET_CHAIN_ID } from '../market/sync.js';
 
 const { users, nearbyPresence, squads, stocks } = schema;
@@ -40,9 +40,18 @@ async function me(address: string) {
   return row;
 }
 
+const MAX_RADIUS_KM = 25;
+/** Distances are reported as "within" one of these, in metres: enough to say who is close, too coarse to pin anyone down. */
+const STEPS = [1_000, 2_000, 5_000, 10_000, 25_000];
+const step = (m: number) => STEPS.find((s) => m <= s) ?? STEPS.at(-1)!;
+/** The grid cell each account last searched from (this process only; a restart just resets the count). */
+const askedFrom = new Map<string, string>();
+
 export async function nearbyRoutes(app: FastifyInstance) {
+  const moves = keyedLimit(app, 'nearby-moves', { max: 12, timeWindow: '1 hour' }, 'You’ve searched from a lot of places. Try again in a while.');
+
   // Opt in (or refresh your spot).
-  app.put('/v1/me/nearby', { preHandler: requireAuth }, async (req) => {
+  app.put('/v1/me/nearby', { preHandler: requireAuth, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
     const { lat, lng } = parse(coords, req.body);
     const user = await me(req.address);
     const cell = { lat: snap(lat), lng: snap(lng) };
@@ -60,11 +69,21 @@ export async function nearbyRoutes(app: FastifyInstance) {
     return reply.code(204).send();
   });
 
-  app.get('/v1/nearby', { preHandler: requireAuth }, async (req) => {
-    const q = parse(queryCoords.extend({ radiusKm: z.coerce.number().min(1).max(100).default(25) }), req.query);
+  // Where someone is must not be recoverable by asking from many spots. Three things stand in the way:
+  // distances come back as coarse steps (never finer than 1 km), the search reaches 25 km at most, and one
+  // account may only change the spot it asks from a few times an hour, which is what probing needs.
+  app.get('/v1/nearby', { preHandler: requireAuth, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
+    const q = parse(queryCoords.extend({ radiusKm: z.coerce.number().min(1).max(MAX_RADIUS_KM).default(MAX_RADIUS_KM) }), req.query);
     const user = await me(req.address);
     const here = { lat: snap(q.lat), lng: snap(q.lng) };
     const radius = q.radiusKm * 1000;
+
+    const spot = `${here.lat.toFixed(3)},${here.lng.toFixed(3)}`;
+    if (askedFrom.get(user.address) !== spot) {
+      await moves.hit(req, user.address);
+      if (askedFrom.size >= 20_000) askedFrom.clear();
+      askedFrom.set(user.address, spot);
+    }
 
     const rows = await db
       .select({ lat: nearbyPresence.lat, lng: nearbyPresence.lng, address: users.address, handle: users.handle, avatar: users.avatar })
@@ -75,10 +94,11 @@ export async function nearbyRoutes(app: FastifyInstance) {
 
     const near = rows
       .filter((r) => r.address !== user.address && r.handle)
-      .map((r) => ({ ...r, meters: Math.round(meters(here, r) / 100) * 100 }))
-      .filter((r) => r.meters <= radius)
-      .sort((a, b) => a.meters - b.meters)
-      .slice(0, 30);
+      .map((r) => ({ ...r, exact: meters(here, r) }))
+      .filter((r) => r.exact <= radius)
+      .sort((a, b) => a.exact - b.exact)
+      .slice(0, 30)
+      .map(({ exact, ...r }) => ({ ...r, meters: step(exact) }));
     if (near.length === 0) return { people: [] };
 
     const open = await db

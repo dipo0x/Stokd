@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, ilike, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, like, ne, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { erc20Abi, type Address } from 'viem';
 import { z } from 'zod';
@@ -74,22 +74,24 @@ const forgetPeople = () => forget('squads:one:', 'users:recommended:');
 
 export async function userRoutes(app: FastifyInstance) {
   // Live "Available" check on the profile screen.
-  app.get('/v1/handles/:handle', async (req) => {
+  app.get('/v1/handles/:handle', { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (req) => {
     const raw = (req.params as { handle: string }).handle;
     const result = handleParam.safeParse(raw);
-    if (!result.success) return { handle: raw, valid: false, available: false };
+    if (!result.success) return { handle: String(raw).slice(0, 32), valid: false, available: false };
     return { handle: result.data, valid: true, available: !(await handleTaken(result.data)) };
   });
 
   // Search people by handle prefix (Search / Add people screens).
-  app.get('/v1/users', async (req) => {
+  app.get('/v1/users', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req) => {
     const { q, limit } = parse(z.object({ q: z.string().trim().min(1).max(16), limit: limitParam }), req.query);
     const prefix = q.toLowerCase().replace(/^@/, '').replace(/[^a-z0-9_]/g, '');
     if (!prefix) return { users: [] };
     const rows = await db
       .select()
       .from(schema.users)
-      .where(ilike(schema.users.handle, `${prefix}%`))
+      // `_` is a LIKE wildcard; escape it so "a_b" means exactly that.
+      // Plain LIKE (the prefix is already lowercase [a-z0-9_]) so the text_pattern_ops index applies.
+      .where(like(schema.users.handle, `${prefix.replace(/_/g, '\\_')}%`))
       .orderBy(asc(schema.users.handle))
       .limit(limit);
     return { users: rows.map(toPublicUser) };
@@ -98,7 +100,7 @@ export async function userRoutes(app: FastifyInstance) {
   // People worth following when the search box is empty: the biggest investors first, by what they
   // have actually bought through filled squads, then the most active, then the newest. Never empty
   // while anyone has finished onboarding.
-  app.get('/v1/users/recommended', async (req) => {
+  app.get('/v1/users/recommended', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req) => {
     const { limit } = parse(z.object({ limit: limitParam }), req.query);
     return shared(`users:recommended:${limit}`, 60, async () => {
       const filled = and(eq(schema.squads.chainId, schema.seats.chainId), eq(schema.squads.squadId, schema.seats.squadId), eq(schema.squads.status, 'filled'));
@@ -124,7 +126,7 @@ export async function userRoutes(app: FastifyInstance) {
   });
 
   // What someone holds: their filled-squad seats grouped by stock. Public, like the squad member list.
-  app.get('/v1/users/:handle/portfolio', async (req) => {
+  app.get('/v1/users/:handle/portfolio', { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (req) => {
     const { handle } = parse(z.object({ handle: handleParam }), req.params);
     const user = await db.query.users.findFirst({ where: eq(schema.users.handle, handle) });
     if (!user) throw new HttpError(404, 'not_found', 'No user with that handle');
@@ -255,6 +257,11 @@ export async function userRoutes(app: FastifyInstance) {
       if (!email) {
         email = emailProof ? readEmailProof(emailProof) : null;
         if (!email) throw new HttpError(422, 'email_required', 'Confirm your email to continue');
+        // One account per email: a known email signs in to its own wallet, it never starts a second account.
+        const owner = await db.query.users.findFirst({ where: eq(schema.users.email, email), columns: { address: true } });
+        if (owner && owner.address !== req.address) {
+          throw new HttpError(409, 'email_taken', 'That email already has a Stokd account. Use Continue with email to sign in to it.');
+        }
       }
 
       try {
@@ -270,24 +277,71 @@ export async function userRoutes(app: FastifyInstance) {
         const created = user!.createdAt.getTime() === user!.updatedAt.getTime();
         return reply.code(created ? 201 : 200).send({ user: toUser(user!) });
       } catch (err) {
-        // Lost a race for the same handle.
-        if ((err as { code?: string }).code === '23505') throw new HttpError(409, 'handle_taken', 'That handle is taken');
+        // Lost a race for the same handle (or, with a unique email index, the same email).
+        const pg = err as { code?: string; constraint_name?: string };
+        if (pg.code === '23505' && pg.constraint_name === 'users_email_unique') {
+          throw new HttpError(409, 'email_taken', 'That email already has a Stokd account. Use Continue with email to sign in to it.');
+        }
+        if (pg.code === '23505') throw new HttpError(409, 'handle_taken', 'That handle is taken');
         throw err;
       }
     });
 
-    authed.post('/v1/me/push-tokens', async (req, reply) => {
+    // Registers this device's Expo push token for the signed-in user, and only for them: the owner is
+    // always the caller's own row, never one named in the body. A token already held by another user is
+    // moved to the caller. An Expo push token is a per-install secret that only the app on that device is
+    // handed, so presenting it is the proof of holding the device; the usual case is one phone signing
+    // out of one Stokd account and into another, where the old owner must stop getting its pushes.
+    // The move is logged (user ids, never the token), and the route is rate limited against guessing.
+    authed.post('/v1/me/push-tokens', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
       const body = parse(pushBody, req.body);
       const user = await currentUser(req.address);
-      await db
-        .insert(schema.pushTokens)
-        .values({ token: body.token, platform: body.platform, userId: user.id })
-        .onConflictDoUpdate({ target: schema.pushTokens.token, set: { userId: user.id, platform: body.platform } });
+      const previous = await db.transaction(async (tx) => {
+        const [held] = await tx
+          .select({ userId: schema.pushTokens.userId })
+          .from(schema.pushTokens)
+          .where(eq(schema.pushTokens.token, body.token))
+          .for('update');
+        await tx
+          .insert(schema.pushTokens)
+          .values({ token: body.token, platform: body.platform, userId: user.id })
+          .onConflictDoUpdate({ target: schema.pushTokens.token, set: { userId: user.id, platform: body.platform } });
+        return held?.userId ?? null;
+      });
+      if (previous && previous !== user.id) {
+        req.log.warn({ fromUser: previous, toUser: user.id, platform: body.platform }, 'push token moved to another user');
+      }
       return reply.code(204).send();
     });
 
+    // Which kinds of push this person wants (Settings > Squad alerts / Boost alerts). Enforced when a push
+    // is sent (push/expo.ts), so a switch turned off on one phone holds on every device. Price alerts the
+    // person set one by one are not covered: deleting the alert is how to stop those.
+    const pushPrefsBody = z
+      .object({ squadAlerts: z.boolean().optional(), boostAlerts: z.boolean().optional() })
+      .strict()
+      .refine((b) => b.squadAlerts !== undefined || b.boostAlerts !== undefined, 'nothing to change');
+    const toPrefs = (u: { pushSquads: boolean; pushBoosts: boolean }) => ({ squadAlerts: u.pushSquads, boostAlerts: u.pushBoosts });
+
+    authed.get('/v1/me/push-prefs', async (req) => toPrefs(await currentUser(req.address)));
+
+    authed.put('/v1/me/push-prefs', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
+      const body = parse(pushPrefsBody, req.body);
+      const user = await currentUser(req.address);
+      const [row] = await db
+        .update(schema.users)
+        .set({
+          ...(body.squadAlerts !== undefined && { pushSquads: body.squadAlerts }),
+          ...(body.boostAlerts !== undefined && { pushBoosts: body.boostAlerts }),
+          updatedAt: new Date(),
+        })
+        .where(eq(schema.users.id, user.id))
+        .returning({ pushSquads: schema.users.pushSquads, pushBoosts: schema.users.pushBoosts });
+      return toPrefs(row!);
+    });
+
     authed.delete('/v1/me/push-tokens/:token', async (req, reply) => {
-      const { token } = req.params as { token: string };
+      const { token } = parse(z.object({ token: z.string().min(1).max(256) }), req.params);
       const user = await currentUser(req.address);
       await db
         .delete(schema.pushTokens)

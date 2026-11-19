@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/Icon';
 import { Liquid } from '@/components/Liquid';
 import { useQuery } from '@/lib/cache';
+import { useT } from '@/lib/i18n';
 import { queries } from '@/lib/queries';
 import type { TradeSide } from '@/lib/api';
 import { colors, fonts } from '@/theme';
@@ -30,6 +31,7 @@ type Props = {
  * a stock with no pool says so instead of offering a button that cannot work.
  */
 export function TradeBar({ stock, nav }: Props) {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const marketQuery = useQuery(queries.stockMarket(stock.address));
   const walletQuery = useQuery(queries.wallet(stock.address));
@@ -37,9 +39,11 @@ export function TradeBar({ stock, nav }: Props) {
   const [deposit, setDeposit] = useState(false);
   // A link can land straight on the sheet: /stock/<address>?trade=buy (Ask Stokd and shared links use it).
   const params = useLocalSearchParams<{ trade?: string }>();
-  useEffect(() => {
+  const [linkedTrade, setLinkedTrade] = useState<string | undefined>(undefined);
+  if (params.trade !== linkedTrade) {
+    setLinkedTrade(params.trade);
     if (params.trade === 'buy' || params.trade === 'sell') setSide(params.trade);
-  }, [params.trade]);
+  }
 
   const market = marketQuery.data; // undefined while loading, null when there is no pool
   const usdc = BigInt(walletQuery.data?.usdc ?? '0');
@@ -53,36 +57,36 @@ export function TradeBar({ stock, nav }: Props) {
 
   return (
     <View pointerEvents="box-none" style={styles.wrap}>
-      <View pointerEvents="none" style={[styles.fade, { backgroundImage: 'linear-gradient(180deg, rgba(12,11,10,0), #0C0B0A)' }]} />
+      <View pointerEvents="none" style={[styles.fade, { backgroundImage: 'linear-gradient(180deg, rgba(12,11,10,0), rgba(12,11,10,0.72) 55%)' }]} />
       <View style={[styles.bar, { paddingBottom: insets.bottom + 10 }]}>
         {market ? (
           <>
             {held > 0n && unit != null && (
               <View style={styles.meta}>
                 <Text style={styles.metaText} numberOfLines={1}>
-                  {`You hold ${tokenAmount(heldAmount)} ${stock.symbol} · ${usd(heldAmount * unit)}`}
+                  {t('stocks.tradeBar.youHold', { amount: tokenAmount(heldAmount), symbol: stock.symbol, value: usd(heldAmount * unit) })}
                 </Text>
               </View>
             )}
             <View style={styles.row}>
-              <Liquid accessibilityLabel="Add money" onPress={() => setDeposit(true)} style={styles.icon}>
+              <Liquid accessibilityLabel={t('stocks.tradeBar.addMoney')} onPress={() => setDeposit(true)} style={styles.icon}>
                 <Icon name="wallet" size={22} color={colors.fg} strokeWidth={1.9} />
               </Liquid>
               {held > 0n && (
-                <Liquid tint="rgba(255,77,79,0.2)" onPress={() => open('sell')} style={styles.sell}>
-                  <Text style={[styles.btnText, { color: '#FF7B7D' }]}>Sell</Text>
+                <Liquid tint="rgba(255,77,79,0.28)" onPress={() => open('sell')} style={styles.sell}>
+                  <Text style={[styles.btnText, { color: '#FF7B7D' }]}>{t('stocks.tradeBar.sell')}</Text>
                 </Liquid>
               )}
               <Liquid variant="solid" gradient={[colors.up, colors.up]} haptic="medium" onPress={() => open('buy')} style={styles.buy}>
-                <Text style={[styles.btnText, { color: colors.ink }]}>Buy {stock.symbol}</Text>
+                <Text style={[styles.btnText, { color: colors.ink }]}>{t('stocks.tradeBar.buy', { symbol: stock.symbol })}</Text>
               </Liquid>
             </View>
           </>
         ) : (
           <Liquid haptic="none" squash={0.97} style={styles.none}>
             <View style={{ alignItems: 'center' }}>
-            <Text style={styles.noneTitle}>{market === undefined ? 'Checking Base markets…' : 'No market on Base yet'}</Text>
-            {market === null && <Text style={styles.noneNote}>Buy appears here as soon as {stock.symbol} has a pool on Base.</Text>}
+            <Text style={styles.noneTitle}>{market === undefined ? t('stocks.tradeBar.checking') : t('stocks.tradeBar.noMarket')}</Text>
+            {market === null && <Text style={styles.noneNote}>{t('stocks.tradeBar.noMarketNote', { symbol: stock.symbol })}</Text>}
             </View>
           </Liquid>
         )}
@@ -105,8 +109,9 @@ export function TradeBar({ stock, nav }: Props) {
 
 const styles = StyleSheet.create({
   wrap: { position: 'absolute', left: 0, right: 0, bottom: 0 },
-  fade: { position: 'absolute', left: 0, right: 0, top: -28, height: 28 },
-  bar: { paddingHorizontal: 16, paddingTop: 10, gap: 10, backgroundColor: colors.bg },
+  // A soft shade under the floating glass, so the page shows through it without fighting the labels.
+  fade: { position: 'absolute', left: 0, right: 0, top: -28, bottom: 0 },
+  bar: { paddingHorizontal: 16, paddingTop: 10, gap: 10 },
   meta: { alignItems: 'center' },
   metaText: { fontFamily: fonts.semibold, fontSize: 12.5, color: colors.mute },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },

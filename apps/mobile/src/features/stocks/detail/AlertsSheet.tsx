@@ -1,5 +1,6 @@
 import * as Haptics from 'expo-haptics';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useState } from 'react';
+import { useSharedValue } from 'react-native-reanimated';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -23,10 +24,12 @@ import { Liquid } from '@/components/Liquid';
 import { paletteFor, TickerBadge } from '@/features/home/TickerBadge';
 import { ApiError, createAlert, deleteAlert, type PriceAlert } from '@/lib/api';
 import { useQuery } from '@/lib/cache';
+import { useT } from '@/lib/i18n';
 import { queries } from '@/lib/queries';
 import { colors, fonts, tracking } from '@/theme';
 
 import { usd } from './fmt';
+import { GlassSurface, SHEET_GLASS } from '@/components/Glass';
 
 const DAY = 86_400;
 
@@ -55,6 +58,7 @@ export function AlertsSheet({
   onChanged: () => void;
   onClose: () => void;
 }) {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const [text, setText] = useState('');
@@ -67,12 +71,15 @@ export function AlertsSheet({
   const palette = paletteFor(ticker);
   const chartW = width - 40;
 
-  useEffect(() => {
+  // Opening starts from the current price (set while rendering, not in an effect).
+  const [wasVisible, setWasVisible] = useState(false);
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
     if (visible) {
       setText(price != null ? price.toFixed(2) : '');
       setError(null);
     }
-  }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
+  }
 
   const target = Number(text || '0');
   const valid = Number.isFinite(target) && target > 0;
@@ -91,19 +98,22 @@ export function AlertsSheet({
     return { lo: Math.max(lo - pad, 0.01), hi: hi + pad };
   }, [history, price]);
 
-  const geo = useRef({ scale, h });
-  geo.current = { scale, h };
-  const lastTick = useRef(0);
+  // The drag handlers are built once, during render, and read these later: shared values, not refs.
+  const geo = useSharedValue({ scale, h });
+  useLayoutEffect(() => {
+    geo.set({ scale, h });
+  });
+  const lastTick = useSharedValue(0);
 
   const dragTo = (y: number) => {
-    const { scale: s, h: height } = geo.current;
+    const { scale: s, h: height } = geo.get();
     if (!s) return;
     const v = s.hi - (Math.min(Math.max(y, 0), height) / height) * (s.hi - s.lo);
     const rounded = Math.round(v * 100) / 100;
     // A tick under the finger every half a percent of the scale.
     const bucket = Math.round(((v - s.lo) / (s.hi - s.lo)) * 200);
-    if (bucket !== lastTick.current) {
-      lastTick.current = bucket;
+    if (bucket !== lastTick.get()) {
+      lastTick.set(bucket);
       Haptics.selectionAsync();
     }
     setError(null);
@@ -163,11 +173,11 @@ export function AlertsSheet({
     setText(v.toFixed(2));
   };
   const snaps = [
-    facts && { label: '30d low', v: facts.lo },
+    facts && { label: t('stocks.alerts.low30'), v: facts.lo },
     price != null && { label: '−5%', v: price * 0.95 },
     price != null && { label: '+5%', v: price * 1.05 },
     price != null && { label: '+10%', v: price * 1.1 },
-    facts && { label: '30d high', v: facts.hi },
+    facts && { label: t('stocks.alerts.high30'), v: facts.hi },
   ].filter(Boolean) as { label: string; v: number }[];
 
   const save = async () => {
@@ -180,7 +190,7 @@ export function AlertsSheet({
       onChanged();
       onClose();
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Couldn’t save the alert. Try again.');
+      setError(e instanceof ApiError ? e.message : t('stocks.alerts.saveError'));
     } finally {
       setBusy(false);
     }
@@ -193,35 +203,50 @@ export function AlertsSheet({
   };
 
   const waiting = alerts.filter((a) => !a.triggeredAt);
-  const word = direction === 'above' ? 'rises past' : direction === 'below' ? 'falls below' : 'reaches';
+  const word = t(direction === 'above' ? 'stocks.alerts.risesPast' : direction === 'below' ? 'stocks.alerts.fallsBelow' : 'stocks.alerts.reaches');
   const multiple = pct != null && facts?.typical ? Math.abs(pct) / facts.typical : null;
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <View style={[styles.sheet, { marginTop: insets.top + 8, paddingBottom: insets.bottom + 12 }]}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} hitSlop={20} style={styles.grabWrap}>
+        <GlassSurface tint={SHEET_GLASS} style={[styles.sheet, { marginTop: insets.top + 8, paddingBottom: insets.bottom + 12 }]}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('stocks.alerts.close')} onPress={onClose} hitSlop={20} style={styles.grabWrap}>
             <View style={styles.grab} />
           </Pressable>
 
           <View style={styles.head}>
             <TickerBadge ticker={ticker} size={38} icon={icon} />
-            <Text style={styles.title}>Price alert</Text>
+            <Text style={styles.title}>{t('stocks.alerts.title')}</Text>
             <View style={{ flex: 1 }} />
-            <Text style={styles.now}>{price != null ? `Now ${usd(price)}` : 'No live price'}</Text>
-            <GlassIconButton icon="close" size={36} accessibilityLabel="Close" onPress={onClose} />
+            <Text style={styles.now}>{price != null ? t('stocks.alerts.now', { price: usd(price) }) : t('stocks.alerts.noPrice')}</Text>
+            <GlassIconButton icon="close" size={36} accessibilityLabel={t('stocks.alerts.close')} onPress={onClose} />
           </View>
 
           {/* the sentence the alert will say, with the price you type or drag */}
           <Text style={styles.lead}>
-            Tell me when <Text style={styles.leadBold}>{ticker}</Text> <Text style={{ color: tone, fontFamily: fonts.extrabold }}>{word}</Text>
+            {/* the sentence comes whole from the translation, with the ticker and verb styled where they fall */}
+            {t('stocks.alerts.lead')
+              .split(/(\{ticker\}|\{word\})/)
+              .map((part, i) =>
+                part === '{ticker}' ? (
+                  <Text key={i} style={styles.leadBold}>
+                    {ticker}
+                  </Text>
+                ) : part === '{word}' ? (
+                  <Text key={i} style={{ color: tone, fontFamily: fonts.extrabold }}>
+                    {word}
+                  </Text>
+                ) : (
+                  part
+                ),
+              )}
           </Text>
           <View style={styles.priceRow}>
             <Text style={[styles.dollar, { color: tone }]}>$</Text>
             <TextInput
               value={text}
-              onChangeText={(t) => {
-                const clean = t.replace(/[^0-9.]/g, '');
+              onChangeText={(v) => {
+                const clean = v.replace(/[^0-9.]/g, '');
                 const [w = '', f] = clean.split('.');
                 setError(null);
                 setText(f !== undefined ? `${w.slice(0, 7)}.${f.slice(0, 2)}` : w.slice(0, 7));
@@ -229,7 +254,7 @@ export function AlertsSheet({
               keyboardType="decimal-pad"
               selectionColor={colors.goldSoft}
               style={styles.price}
-              accessibilityLabel="Target price"
+              accessibilityLabel={t('stocks.alerts.targetPrice')}
             />
             {pct != null && direction && (
               <View style={[styles.pctPill, { backgroundColor: direction === 'above' ? 'rgba(47,213,116,0.15)' : 'rgba(255,77,79,0.15)' }]}>
@@ -269,7 +294,7 @@ export function AlertsSheet({
 
               {price != null && (
                 <View pointerEvents="none" style={[styles.nowTag, { top: Math.min(Math.max(y(price) - 10, 0), h - 20) }]}>
-                  <Text style={styles.nowTagText}>now</Text>
+                  <Text style={styles.nowTagText}>{t('stocks.alerts.nowTag')}</Text>
                 </View>
               )}
               {valid && (
@@ -285,7 +310,7 @@ export function AlertsSheet({
                 </View>
               )}
             </View>
-            <Text style={styles.axisHint}>{dragging ? ' ' : 'Drag the line, or tap the price'}</Text>
+            <Text style={styles.axisHint}>{dragging ? ' ' : t('stocks.alerts.dragHint')}</Text>
           </View>
 
           {/* snap points drawn from the real range */}
@@ -305,20 +330,27 @@ export function AlertsSheet({
             <Icon name="chart" size={16} color={colors.goldSoft} />
             <Text style={styles.insightText}>
               {pct == null || !direction
-                ? 'Drag the line to a price you care about.'
+                ? t('stocks.alerts.dragPrompt')
                 : multiple != null
-                  ? `That’s ${Math.abs(pct).toFixed(1)}% away, about ${multiple < 1 ? 'less than one' : `${multiple.toFixed(1)}×`} typical day’s move. ${crossings === 0 ? 'It hasn’t touched this in 30 days.' : `It crossed this ${crossings === 1 ? 'once' : `${crossings} times`} in the last 30 days.`}`
-                  : `That’s ${Math.abs(pct).toFixed(1)}% away.`}
+                  ? `${t('stocks.alerts.awayTypical', {
+                      pct: Math.abs(pct).toFixed(1),
+                      multiple: multiple < 1 ? t('stocks.alerts.lessThanOne') : t('stocks.alerts.times', { x: multiple.toFixed(1) }),
+                    })} ${
+                      crossings === 0
+                        ? t('stocks.alerts.untouched')
+                        : t(crossings === 1 ? 'stocks.alerts.crossed.one' : 'stocks.alerts.crossed.other', { n: String(crossings) })
+                    }`
+                  : t('stocks.alerts.away', { pct: Math.abs(pct).toFixed(1) })}
             </Text>
           </View>
 
           {waiting.length > 0 && (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.waiting} contentContainerStyle={{ gap: 8 }} keyboardShouldPersistTaps="handled">
               {waiting.map((a) => (
-                <Pressable key={a.id} accessibilityLabel={`Delete alert ${a.direction} ${a.target}`} onPress={() => remove(a.id)} style={styles.chip}>
+                <Pressable key={a.id} accessibilityLabel={t(a.direction === 'above' ? 'stocks.alerts.deleteAbove' : 'stocks.alerts.deleteBelow', { target: a.target })} onPress={() => remove(a.id)} style={styles.chip}>
                   <Icon name="bell" size={12} color={colors.gold} />
                   <Text style={styles.chipText}>
-                    {a.direction === 'above' ? 'Past' : 'Below'} {usd(a.target)}
+                    {t(a.direction === 'above' ? 'stocks.alerts.past' : 'stocks.alerts.below', { price: usd(a.target) })}
                   </Text>
                   <Icon name="close" size={10} color={colors.mute} />
                 </Pressable>
@@ -341,18 +373,18 @@ export function AlertsSheet({
             ) : (
               <View style={styles.ctaRow}>
                 <Icon name="bell" size={18} color={colors.ink} strokeWidth={2.2} />
-                <Text style={styles.ctaText}>{direction ? `Arm alert · ${word} ${usd(target)}` : price == null ? 'No live price yet' : 'Move the line to set it'}</Text>
+                <Text style={styles.ctaText}>{direction ? t('stocks.alerts.arm', { word, price: usd(target) }) : price == null ? t('stocks.alerts.noPriceYet') : t('stocks.alerts.moveLine')}</Text>
               </View>
             )}
           </Liquid>
-        </View>
+        </GlassSurface>
       </KeyboardAvoidingView>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  sheet: { flex: 1, paddingHorizontal: 20, backgroundColor: '#100F0E', borderTopLeftRadius: 32, borderTopRightRadius: 32 },
+  sheet: { flex: 1, paddingHorizontal: 20, borderTopLeftRadius: 32, borderTopRightRadius: 32 },
   grabWrap: { alignSelf: 'center', paddingTop: 10, paddingBottom: 12 },
   grab: { width: 44, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.2)' },
   head: { flexDirection: 'row', alignItems: 'center', gap: 10 },

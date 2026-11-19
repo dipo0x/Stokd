@@ -1,14 +1,22 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { AppState } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 
 import { forgetAccount, getCached, setCached } from './cache';
+import { t } from './i18n';
 import { assertSafeSwapCalls } from './swapGuard';
 
 /** EXPO_PUBLIC_API_URL wins; in development the API runs on the machine serving Metro. */
 function resolveBaseUrl() {
-  const fromEnv = process.env.EXPO_PUBLIC_API_URL;
-  if (fromEnv) return fromEnv.replace(/\/$/, '');
+  const fromEnv = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
+  // Release builds talk to the API over TLS only: the session token rides on every request.
+  if (!__DEV__) {
+    if (!fromEnv?.startsWith('https://')) throw new Error('EXPO_PUBLIC_API_URL must be an https:// URL in release builds');
+    return fromEnv;
+  }
+  if (fromEnv) return fromEnv;
+  // Development only: the API runs on the machine serving Metro, over the local network.
   const host = Constants.expoConfig?.hostUri?.split(':')[0] ?? 'localhost';
   return `http://${host}:4000`;
 }
@@ -20,12 +28,16 @@ const TOKEN_KEY = 'stokd.session';
 const ADDRESS_KEY = 'stokd.address';
 /** Last profile we saw, so a relaunch without signal still lands on the right screen. */
 const USER_KEY = 'stokd.user';
+/** The Expo push token this phone last registered with the server, so sign-out can remove it. */
+const PUSH_TOKEN_KEY = 'stokd.pushToken';
 /**
  * Readable whenever the phone has been unlocked once since boot. The default (only while
  * unlocked) fails when iOS pre-launches the app in the background, which used to look like
- * "no saved session" and sent people back to sign-in.
+ * "no saved session" and sent people back to sign-in. THIS_DEVICE_ONLY: never in an iCloud /
+ * iTunes backup and never restored onto another phone. Existing items pick this up the next time
+ * the session is refreshed (refreshSession re-saves them on every launch).
  */
-const KEYCHAIN = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK };
+const KEYCHAIN = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
 
 export type User = {
   id: string;
@@ -164,14 +176,14 @@ async function send<T>(path: string, init: RequestInit) {
     });
   } catch {
     if (init.signal?.aborted) throw new ApiError(0, 'aborted', 'Request cancelled');
-    throw new ApiError(0, 'offline', "Can't reach Stokd right now. Check your connection.");
+    throw new ApiError(0, 'offline', t('errors.offline'));
   } finally {
     clearTimeout(timer);
   }
 
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(res.status, data.error ?? 'unknown', data.message ?? 'Something went wrong');
+  if (!res.ok) throw new ApiError(res.status, data.error ?? 'unknown', data.message ?? t('errors.generic'));
   return data as T;
 }
 
@@ -214,7 +226,7 @@ export async function sendEmailCode(email: string) {
 
 /** Checks the code. `proof` is spent when the profile is saved; `existing` says an account already uses this email. */
 export function verifyEmailCode(email: string, code: string) {
-  return request<{ proof: string; email: string; existing: boolean }>('/v1/auth/email/verify', {
+  return request<{ proof: string; email: string; existing: boolean; address: string | null }>('/v1/auth/email/verify', {
     method: 'POST',
     body: { email: email.trim(), code: code.trim() },
   });
@@ -388,10 +400,76 @@ export async function saveProfile(profile: { handle: string; avatar: string; cou
   return user;
 }
 
+/**
+ * Signs out: first asks the server to end every session of this wallet (best effort, a few seconds at
+ * most; offline or an already-rejected token is fine), then forgets the session on this device.
+ */
 export async function signOut() {
+  const current = token ?? (await SecureStore.getItemAsync(TOKEN_KEY, KEYCHAIN).catch(() => null));
+  const pushToken = await SecureStore.getItemAsync(PUSH_TOKEN_KEY, KEYCHAIN).catch(() => null);
+  if (current && pushToken) {
+    // Stop this phone's pushes for the account first, while the session is still good: logout ends it.
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3_000);
+    await fetch(`${API_URL}/v1/me/push-tokens/${encodeURIComponent(pushToken)}`, {
+      method: 'DELETE',
+      headers: { authorization: `Bearer ${current}` },
+      signal: controller.signal,
+    })
+      .catch(() => {})
+      .finally(() => clearTimeout(timer));
+  }
+  if (current) {
+    // A plain fetch, not request(): no retry queue, no recursion into signOut on a 401.
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4_000);
+    await fetch(`${API_URL}/v1/auth/logout`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${current}` },
+      signal: controller.signal,
+    })
+      .catch(() => {})
+      .finally(() => clearTimeout(timer));
+  }
   token = null;
   forgetAccount();
-  await Promise.all([TOKEN_KEY, ADDRESS_KEY, USER_KEY].map((key) => SecureStore.deleteItemAsync(key)));
+  await Promise.all([TOKEN_KEY, ADDRESS_KEY, USER_KEY, PUSH_TOKEN_KEY].map((key) => SecureStore.deleteItemAsync(key)));
+  // An alert-switch change that never reached the server belongs to this account; don't send it for the next one.
+  await AsyncStorage.removeItem('stokd.prefs.pending').catch(() => {});
+}
+
+/** Whether a session is held on this phone (not whether the server still accepts it). */
+export async function hasSession() {
+  return !!(token ?? (await SecureStore.getItemAsync(TOKEN_KEY, KEYCHAIN).catch(() => null)));
+}
+
+/** The push token this phone last registered for the signed-in account, if any. */
+export function registeredPushToken() {
+  return SecureStore.getItemAsync(PUSH_TOKEN_KEY, KEYCHAIN).catch(() => null);
+}
+
+/** Which pushes the account wants, shared across its phones. */
+export type PushPrefs = { squadAlerts: boolean; boostAlerts: boolean };
+
+export function getPushPrefs() {
+  return request<PushPrefs>('/v1/me/push-prefs');
+}
+
+/** Saves one or both switches; the server answers with both. */
+export function savePushPrefs(prefs: Partial<PushPrefs>) {
+  return request<PushPrefs>('/v1/me/push-prefs', { method: 'PUT', body: prefs });
+}
+
+/** Sends this phone's Expo push token to the server for the signed-in account. */
+export async function registerPushToken(pushToken: string, platform: 'ios' | 'android') {
+  await request<void>('/v1/me/push-tokens', { method: 'POST', body: { token: pushToken, platform } });
+  await SecureStore.setItemAsync(PUSH_TOKEN_KEY, pushToken, KEYCHAIN);
+}
+
+/** Stops pushes to this phone for the signed-in account. */
+export async function unregisterPushToken(pushToken: string) {
+  await request<void>(`/v1/me/push-tokens/${encodeURIComponent(pushToken)}`, { method: 'DELETE' });
+  await SecureStore.deleteItemAsync(PUSH_TOKEN_KEY);
 }
 
 export type OpenSquad = {
@@ -405,6 +483,14 @@ export type OpenSquad = {
   seatPrice: string;
   deadline: string;
 };
+
+export type MySquad = OpenSquad & { status: 'open' | 'filled' | 'refunded' };
+
+/** Squads this wallet has a seat in, by status. */
+export async function fetchMySquads(address: string, status: 'open' | 'filled' | 'refunded', opts: ReadOptions = {}) {
+  const { squads } = await request<{ squads: MySquad[] }>(`/v1/squads?status=${status}&member=${address}&limit=50`, opts);
+  return squads;
+}
 
 /** Squads still filling, closest to full first. */
 export async function fetchOpenSquads(limit = 30, opts: ReadOptions = {}) {
@@ -866,7 +952,12 @@ export const fetchMyAllowances = (opts: ReadOptions = {}) =>
 
 export const fetchAllowance = (grantId: string, opts: ReadOptions = {}) => request<AllowanceDetail>(`/v1/allowances/${grantId}`, opts);
 
-export type AllowanceSwap = { quote: SwapQuote; swapData: string; minOut: string };
+/** What Squad.fill needs on mainnet: the pot's swap and its price floor, signed by Stokd's quote key. */
+export type SquadFill = { squadId: string; quote: SwapQuote; swapData: string; minStockOut: string; poolId: string; deadline: string; signature: string };
+export const fetchSquadFill = (squadId: string) => request<SquadFill>(`/v1/squads/${squadId}/fill`, { timeoutMs: 20_000 });
+
+/** `salt`, `deadline` and `signature` are the quote key's signature over the floor, which Allowance.buy requires. */
+export type AllowanceSwap = { quote: SwapQuote; swapData: string; minOut: string; salt: string; deadline: string; signature: string };
 
 /**
  * Router calldata for a buy paid from a grant, with the Allowance contract as the beneficiary. Only the
@@ -908,4 +999,69 @@ export function fetchSquadChat(squadId: string, after?: string, signal?: AbortSi
 /** Posts to the thread. Returns the stored message, plus Stokd's reply when it was asked. */
 export function postSquadChat(squadId: string, text: string, askStokd: boolean) {
   return request<{ messages: ChatMessage[] }>(`/v1/squads/${squadId}/chat`, { method: 'POST', body: { text, askStokd }, timeoutMs: 60_000 });
+}
+
+// ---------------------------------------------------------------- stocks not on Base (xStocks, delivered on Solana)
+
+export type XStock = {
+  symbol: string;
+  name: string;
+  mint: string;
+  decimals: number;
+  logo: string | null;
+  price: number | null;
+  change24hPct: number | null;
+  liquidityUsd: number;
+  /** Fees plus price impact of a $25 buy at the last check, in percent. */
+  costPct: number | null;
+};
+export type XQuote = {
+  amountIn: string;
+  amountOut: string;
+  minimumOut: string | null;
+  valueOutUsd: number | null;
+  feesUsd: number;
+  costPct: number | null;
+  seconds: number | null;
+};
+export type XOrder = {
+  requestId: string;
+  symbol: string;
+  mint: string;
+  amountIn: string;
+  amountOut: string | null;
+  status: 'pending' | 'success' | 'failure' | 'refund';
+  baseTx: string | null;
+  solanaTx: string | null;
+  createdAt: string;
+};
+export type XHolding = { symbol: string; name: string; mint: string; logo: string | null; shares: number; price: number | null; value: number | null };
+
+export async function fetchXStocks() {
+  return (await request<{ stocks: XStock[] }>('/v1/xstocks')).stocks;
+}
+/** `amount` in USDC base units (6 decimals). */
+export async function xstockQuote(mint: string, amount: string, signal?: AbortSignal) {
+  return (await request<{ quote: XQuote }>(`/v1/xstocks/${mint}/quote?amount=${amount}`, { signal })).quote;
+}
+export async function linkedSolana() {
+  return (await request<{ address: string | null }>('/v1/me/solana')).address;
+}
+export async function linkSolana(address: string, signature: string) {
+  return request<{ address: string }>('/v1/me/solana', { method: 'PUT', body: { address, signature } });
+}
+/** The wallet calls for a buy: checked by the server to be only Relay's contracts on Base. */
+export async function xstockBuy(mint: string, amount: string) {
+  return request<{ quote: XQuote; calls: { to: string; data: string; value: string }[]; requestId: string; recipient: string }>(
+    `/v1/xstocks/${mint}/buy?amount=${amount}`,
+  );
+}
+export async function recordXOrder(body: { requestId: string; mint: string; amountIn: string; amountOut?: string }) {
+  return request<{ requestId: string; status: XOrder['status']; baseTx: string | null; solanaTx: string | null }>('/v1/xstocks/orders', { method: 'POST', body });
+}
+export async function fetchXOrders() {
+  return (await request<{ orders: XOrder[] }>('/v1/me/xstocks/orders')).orders;
+}
+export async function fetchXHoldings() {
+  return request<{ solana: string | null; holdings: XHolding[] }>('/v1/me/xstocks/holdings');
 }

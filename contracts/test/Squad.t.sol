@@ -3,11 +3,13 @@ pragma solidity 0.8.28;
 
 import {Test} from "forge-std/Test.sol";
 
+import {Quotes} from "./Quotes.sol";
+
 import {Squad} from "../src/Squad.sol";
 import {SwapBase} from "../src/SwapBase.sol";
 import {MockRouter, MockToken} from "./Mocks.sol";
 
-contract SquadTest is Test {
+contract SquadTest is Quotes {
     Squad squad;
     MockToken usdc;
     MockToken stock;
@@ -22,7 +24,7 @@ contract SquadTest is Test {
         usdc = new MockToken("USDC", 6);
         stock = new MockToken("NVDAc", 18);
         router = new MockRouter();
-        squad = new Squad(address(router), address(usdc), owner);
+        squad = new Squad(address(router), address(usdc), owner, _quoteSigner());
         stock.mint(address(router), 1_000_000e18);
         for (uint256 i = 0; i < 5; i++) {
             u[i] = makeAddr(string.concat("user", vm.toString(i)));
@@ -47,7 +49,7 @@ contract SquadTest is Test {
 
     function _fill(address who, uint256 out, uint256 minOut) internal {
         vm.prank(who);
-        squad.fill(id, _swap(5 * PRICE, out), minOut, 0, "", 0);
+        squad.fill(id, _swap(5 * PRICE, out), minOut, 0, "", 0, _dl(), _fillSig(address(squad), id, minOut, 0, 0));
     }
 
     // ---------------------------------------------------------------- create
@@ -174,7 +176,7 @@ contract SquadTest is Test {
         vm.prank(u[1]);
         squad.takeSeat(two);
         vm.prank(u[1]);
-        squad.fill(two, _swap(2 * PRICE, 10e18), 10e18, 0, "", 0);
+        squad.fill(two, _swap(2 * PRICE, 10e18), 10e18, 0, "", 0, _dl(), _fillSig(address(squad), two, 10e18, 0, 0));
         assertEq(stock.balanceOf(friend), 5e18);
         assertEq(stock.balanceOf(u[1]), 5e18);
     }
@@ -183,21 +185,21 @@ contract SquadTest is Test {
         _fillUp();
         vm.prank(u[0]);
         vm.expectRevert(SwapBase.SwapTooLittleOut.selector);
-        squad.fill(id, _swap(5 * PRICE, 90e18), 99e18, 0, "", 0);
+        squad.fill(id, _swap(5 * PRICE, 90e18), 99e18, 0, "", 0, _dl(), _fillSig(address(squad), id, 99e18, 0, 0));
     }
 
     function test_fill_revertsOnZeroMinOut() public {
         _fillUp();
         vm.prank(u[0]);
         vm.expectRevert(SwapBase.SwapTooLittleOut.selector);
-        squad.fill(id, _swap(5 * PRICE, 100e18), 0, 0, "", 0);
+        squad.fill(id, _swap(5 * PRICE, 100e18), 0, 0, "", 0, _dl(), _fillSig(address(squad), id, 0, 0, 0));
     }
 
     function test_fill_revertsIfSwapSpendsWrongAmount() public {
         _fillUp();
         vm.prank(u[0]);
         vm.expectRevert(SwapBase.SwapSpentWrongAmount.selector);
-        squad.fill(id, _swap(4 * PRICE, 100e18), 1, 0, "", 0);
+        squad.fill(id, _swap(4 * PRICE, 100e18), 1, 0, "", 0, _dl(), _fillSig(address(squad), id, 1, 0, 0));
     }
 
     function test_fill_revertsIfOutputGoesElsewhere() public {
@@ -206,7 +208,7 @@ contract SquadTest is Test {
             abi.encodeCall(MockRouter.swap, (address(usdc), 5 * PRICE, address(stock), 100e18, makeAddr("thief")));
         vm.prank(u[0]);
         vm.expectRevert(SwapBase.SwapTooLittleOut.selector);
-        squad.fill(id, bad, 1, 0, "", 0);
+        squad.fill(id, bad, 1, 0, "", 0, _dl(), _fillSig(address(squad), id, 1, 0, 0));
         // and the failed fill left nothing half done
         assertEq(uint8(squad.getSquad(id).status), uint8(Squad.Status.Open));
         assertEq(usdc.balanceOf(address(squad)), 5 * PRICE);
@@ -217,11 +219,11 @@ contract SquadTest is Test {
         address stranger = makeAddr("stranger");
         vm.prank(stranger);
         vm.expectRevert(Squad.NotAMember.selector);
-        squad.fill(id, _swap(5 * PRICE, 100e18), 1, 0, "", 0);
+        squad.fill(id, _swap(5 * PRICE, 100e18), 1, 0, "", 0, _dl(), _fillSig(address(squad), id, 1, 0, 0));
 
         vm.warp(block.timestamp + 1 hours);
         vm.prank(stranger);
-        squad.fill(id, _swap(5 * PRICE, 100e18), 1, 0, "", 0);
+        squad.fill(id, _swap(5 * PRICE, 100e18), 1, 0, "", 0, _dl(), _fillSig(address(squad), id, 1, 0, 0));
         assertEq(stock.balanceOf(u[0]), 20e18);
     }
 
@@ -230,7 +232,7 @@ contract SquadTest is Test {
         squad.takeSeat(id);
         vm.prank(u[1]);
         vm.expectRevert(Squad.NotFull.selector);
-        squad.fill(id, _swap(PRICE, 1e18), 1, 0, "", 0);
+        squad.fill(id, _swap(PRICE, 1e18), 1, 0, "", 0, _dl(), _fillSig(address(squad), id, 1, 0, 0));
     }
 
     function test_fill_twiceReverts() public {
@@ -238,7 +240,7 @@ contract SquadTest is Test {
         _fill(u[0], 100e18, 1);
         vm.prank(u[0]);
         vm.expectRevert(Squad.NotOpen.selector);
-        squad.fill(id, _swap(5 * PRICE, 100e18), 1, 0, "", 0);
+        squad.fill(id, _swap(5 * PRICE, 100e18), 1, 0, "", 0, _dl(), _fillSig(address(squad), id, 1, 0, 0));
     }
 
     function test_fill_stockRefusingAWallet_parksShare_andOthersStillPaid() public {
@@ -260,9 +262,94 @@ contract SquadTest is Test {
         uint256 solo = squad.createSquad(address(stock), 1, PRICE, uint64(block.timestamp + 1 days), address(0));
         vm.startPrank(u[0]);
         squad.takeSeat(solo);
-        squad.fill(solo, _swap(PRICE, 1e18), 1e18, 0, "", 0);
+        squad.fill(solo, _swap(PRICE, 1e18), 1e18, 0, "", 0, _dl(), _fillSig(address(squad), solo, 1e18, 0, 0));
         vm.stopPrank();
         assertEq(stock.balanceOf(u[0]), 1e18);
+    }
+
+    // ---------------------------------------------------------------- signed price floor
+
+    /// The attack this guards against: the member who fills picks a 1-wei floor and routes the pot through a
+    /// pool they control. Without the quote key's signature on that floor, the fill doesn't run.
+    function test_fill_memberCannotPickTheirOwnFloor() public {
+        _fillUp();
+        bytes memory honest = _fillSig(address(squad), id, 99e18, 0, 0);
+        uint64 dl = _dl();
+        vm.prank(u[4]);
+        vm.expectRevert(SwapBase.BadQuote.selector);
+        squad.fill(id, _swap(5 * PRICE, 1), 1, 0, "", 0, dl, honest);
+        assertEq(usdc.balanceOf(address(squad)), 5 * PRICE);
+    }
+
+    function test_fill_signedFloorIsEnforced() public {
+        _fillUp();
+        bytes memory sig = _fillSig(address(squad), id, 99e18, 0, 0);
+        uint64 dl = _dl();
+        vm.prank(u[0]);
+        vm.expectRevert(SwapBase.SwapTooLittleOut.selector);
+        squad.fill(id, _swap(5 * PRICE, 50e18), 99e18, 0, "", 0, dl, sig);
+    }
+
+    function test_fill_rejectsAStrangersKey() public {
+        _fillUp();
+        uint64 dl = _dl();
+        bytes memory forged = _signWith(
+            0xBAD, address(squad), keccak256(abi.encode(FILL_TYPEHASH, id, uint256(1), uint256(0), uint256(0), dl))
+        );
+        vm.prank(u[0]);
+        vm.expectRevert(SwapBase.BadQuote.selector);
+        squad.fill(id, _swap(5 * PRICE, 100e18), 1, 0, "", 0, dl, forged);
+    }
+
+    function test_fill_quoteForAnotherSquadDoesNotWork() public {
+        _fillUp();
+        bytes memory other = _fillSig(address(squad), id + 1, 1, 0, 0);
+        uint64 dl = _dl();
+        vm.prank(u[0]);
+        vm.expectRevert(SwapBase.BadQuote.selector);
+        squad.fill(id, _swap(5 * PRICE, 100e18), 1, 0, "", 0, dl, other);
+    }
+
+    function test_fill_expiredOrOverlongQuotesFail() public {
+        _fillUp();
+        bytes memory sig = _fillSig(address(squad), id, 1, 0, 0);
+        uint64 dl = _dl();
+        vm.warp(block.timestamp + 6 minutes);
+        vm.prank(u[0]);
+        vm.expectRevert(SwapBase.QuoteExpired.selector);
+        squad.fill(id, _swap(5 * PRICE, 100e18), 1, 0, "", 0, dl, sig);
+
+        // A deadline further out than MAX_QUOTE_LIFE is refused even with a good signature.
+        uint64 far = uint64(block.timestamp + 1 days);
+        bytes memory long = _signWith(
+            QUOTE_KEY, address(squad), keccak256(abi.encode(FILL_TYPEHASH, id, uint256(1), uint256(0), uint256(0), far))
+        );
+        vm.prank(u[0]);
+        vm.expectRevert(SwapBase.QuoteExpired.selector);
+        squad.fill(id, _swap(5 * PRICE, 100e18), 1, 0, "", 0, far, long);
+    }
+
+    function test_quoteSigner_onlyOwnerRotates_andOldKeyStopsWorking() public {
+        vm.prank(u[0]);
+        vm.expectRevert();
+        squad.setQuoteSigner(u[0]);
+
+        _fillUp();
+        bytes memory oldSig = _fillSig(address(squad), id, 1, 0, 0);
+        uint64 dl = _dl();
+        vm.prank(owner);
+        squad.setQuoteSigner(vm.addr(0xC0FFEE));
+        vm.prank(u[0]);
+        vm.expectRevert(SwapBase.BadQuote.selector);
+        squad.fill(id, _swap(5 * PRICE, 100e18), 1, 0, "", 0, dl, oldSig);
+    }
+
+    function test_refund_stillWorksWithNoQuoteKeyAvailable() public {
+        _fillUp();
+        // Nobody can get a quote signed: the full squad still pays everyone back once stuck.
+        vm.warp(block.timestamp + 1 days + 1 days + 1);
+        squad.refund(id);
+        assertEq(usdc.balanceOf(u[0]), 1_000e6);
     }
 
     // ---------------------------------------------------------------- refund

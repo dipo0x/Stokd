@@ -1,3 +1,5 @@
+import { t } from '@/lib/i18n';
+
 /** "2%" or "0.5%" from basis points. */
 export function ratePct(bps: number) {
   const v = bps / 100;
@@ -14,11 +16,11 @@ export function usdShort(units: string) {
 /** "3d 4h", "5h 20m", "12m", or "ended". */
 export function timeLeft(iso: string, now = Date.now()) {
   const s = Math.floor((Date.parse(iso) - now) / 1000);
-  if (s <= 0) return 'ended';
+  if (s <= 0) return t('boost.time.ended');
   const d = Math.floor(s / 86_400);
   const h = Math.floor((s % 86_400) / 3600);
   const m = Math.floor((s % 3600) / 60);
-  if (d > 0) return `${d}d ${h}h`;
-  if (h > 0) return `${h}h ${m}m`;
-  return `${Math.max(1, m)}m`;
+  if (d > 0) return t('boost.time.dh', { d, h });
+  if (h > 0) return t('boost.time.hm', { h, m });
+  return t('boost.time.m', { m: Math.max(1, m) });
 }

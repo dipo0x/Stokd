@@ -33,7 +33,8 @@ async function timed<T>(run: () => Promise<T>, ms = 6000): Promise<{ value: T; m
 }
 
 const ago = (ms: number) => (ms < 90_000 ? `${Math.round(ms / 1000)}s ago` : ms < 5_400_000 ? `${Math.round(ms / 60_000)} min ago` : `${Math.round(ms / 3_600_000)} h ago`);
-const err = (e: unknown) => (e instanceof Error ? e.message.split('\n')[0]!.slice(0, 80) : 'no answer');
+// Public page: say what kind of failure it was, never the raw message (hosts, IPs, RPC URLs with keys).
+const err = (e: unknown) => (e instanceof Error && /timed out|timeout/i.test(e.message) ? 'timed out' : 'no answer');
 
 async function database(): Promise<Check> {
   const base = { id: 'database', name: 'Database', about: 'Postgres answers a query. Critical: profiles, squads and sessions live here.', critical: true };

@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GlassIconButton } from '@/components/GlassIconButton';
 import { Icon } from '@/components/Icon';
+import { useT } from '@/lib/i18n';
 import { shareView, type ViewHandle } from '@/lib/snapshot';
 import { colors, fonts } from '@/theme';
 
@@ -27,6 +28,7 @@ type Props = {
  * (colours plus the person's own photo) and the Share button.
  */
 export function ShareFrame({ children, footer, message, capture }: Props) {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const bg = useShareBackground();
   const [picking, setPicking] = useState(false);
@@ -36,7 +38,7 @@ export function ShareFrame({ children, footer, message, capture }: Props) {
     <View style={[styles.root, { backgroundColor: bg.preset.page }]}>
       <View pointerEvents="none" style={[styles.glow, { backgroundColor: bg.photoUri ? 'rgba(255,255,255,0.08)' : bg.preset.glow }]} />
       <View style={[styles.top, { paddingTop: insets.top + 8 }]}>
-        <GlassIconButton icon="close" accessibilityLabel="Close" onPress={() => (router.canGoBack() ? router.back() : router.replace('/home'))} />
+        <GlassIconButton icon="close" accessibilityLabel={t('common.close')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/home'))} />
       </View>
 
       {children}
@@ -48,7 +50,7 @@ export function ShareFrame({ children, footer, message, capture }: Props) {
             <Pressable
               key={p.name}
               accessibilityRole="button"
-              accessibilityLabel={`${p.name} background`}
+              accessibilityLabel={t('share.bgA11y', { name: t(p.name) })}
               onPress={() => {
                 Haptics.selectionAsync();
                 bg.choosePreset(i);
@@ -61,7 +63,7 @@ export function ShareFrame({ children, footer, message, capture }: Props) {
           ))}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Use a photo from your library"
+            accessibilityLabel={t('share.usePhoto')}
             onPress={() => {
               Haptics.selectionAsync();
               if (bg.photo && !bg.usePhoto) bg.reusePhoto();
@@ -92,7 +94,7 @@ export function ShareFrame({ children, footer, message, capture }: Props) {
           ) : (
             <View style={[styles.bgPreview, { backgroundImage: bg.preset.card }]} />
           )}
-          <Text style={styles.bgText}>Background</Text>
+          <Text style={styles.bgText}>{t('share.background')}</Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -102,7 +104,7 @@ export function ShareFrame({ children, footer, message, capture }: Props) {
             try {
               await shareView(capture?.() ?? null, message);
             } catch (err) {
-              Alert.alert('Couldn’t share', err instanceof Error ? err.message : 'Try again.');
+              Alert.alert(t('share.failedTitle'), err instanceof Error ? err.message : t('share.tryAgain'));
             } finally {
               setSharing(false);
             }
@@ -110,7 +112,7 @@ export function ShareFrame({ children, footer, message, capture }: Props) {
           style={({ pressed }) => [styles.shareButton, pressed && { opacity: 0.88 }]}
         >
           <Icon name="share" size={18} color={colors.ink} />
-          <Text style={styles.shareText}>Share</Text>
+          <Text style={styles.shareText}>{t('share.share')}</Text>
         </Pressable>
       </View>
     </View>

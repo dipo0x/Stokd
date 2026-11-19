@@ -1,5 +1,6 @@
 import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
+import { decodeEventLog, erc20Abi, parseAbi, type TransactionReceipt } from 'viem';
 import { z } from 'zod';
 
 import { requireAuth } from '../auth/session.js';
@@ -20,8 +21,52 @@ const receiptBody = z.object({
   symbol: z.string().regex(/^[A-Za-z0-9.]{1,12}$/),
   /** What the app showed for the trade, USDC base units / shares as text. Only ever emailed back to the sender. */
   amountUsdc: uintString.optional(),
-  shares: z.string().max(40).optional(),
+  shares: z.string().regex(/^\d{1,30}(\.\d{1,18})?$/, 'must be a number').optional(),
 });
+
+/** ERC-4337 EntryPoints a Base Account (smart wallet) transaction goes through: v0.6 and v0.7. */
+const ENTRY_POINTS = new Set(['0x5ff137d4b0fdcd49dca30c7cf57e578a026d2789', '0x0000000071727de22e5e9d8baf0edac6f37da032']);
+/** The same event in v0.6 and v0.7. */
+const entryPointAbi = parseAbi([
+  'event UserOperationEvent(bytes32 indexed userOpHash, address indexed sender, address indexed paymaster, uint256 nonce, bool success, uint256 actualGasCost, uint256 actualGasUsed)',
+]);
+
+/**
+ * Whether this transaction is the caller's, and whether the caller's part of it succeeded. A smart
+ * wallet's transaction is sent by a bundler (`from` is the bundler), so it is also the caller's when an
+ * EntryPoint logged a UserOperation from their wallet, or when it moved an ERC-20 from or to their wallet.
+ */
+export function ownTx(r: TransactionReceipt, wallet: string): { mine: boolean; ok: boolean } {
+  const txOk = r.status === 'success';
+  if (r.from.toLowerCase() === wallet) return { mine: true, ok: txOk };
+  let ops = 0;
+  let opsOk = 0;
+  let transfer = false;
+  for (const l of r.logs) {
+    if (ENTRY_POINTS.has(l.address.toLowerCase())) {
+      try {
+        const ev = decodeEventLog({ abi: entryPointAbi, data: l.data, topics: l.topics, strict: true });
+        if (ev.eventName === 'UserOperationEvent' && ev.args.sender.toLowerCase() === wallet) {
+          ops++;
+          if (ev.args.success) opsOk++;
+        }
+      } catch {
+        /* another EntryPoint event */
+      }
+      continue;
+    }
+    try {
+      // strict: an ERC-721 Transfer (tokenId indexed, so 4 topics) does not decode as an ERC-20 one.
+      const ev = decodeEventLog({ abi: erc20Abi, eventName: 'Transfer', data: l.data, topics: l.topics, strict: true });
+      if (ev.args.from.toLowerCase() === wallet || ev.args.to.toLowerCase() === wallet) transfer = true;
+    } catch {
+      /* not an ERC-20 Transfer */
+    }
+  }
+  // A bundle can succeed while the caller's own UserOperation inside it reverted.
+  if (ops > 0) return { mine: true, ok: txOk && opsOk > 0 };
+  return { mine: transfer, ok: txOk };
+}
 
 export async function emailRoutes(app: FastifyInstance) {
   // Is this address worth sending a code to? The app asks before it has Privy send one.
@@ -37,21 +82,25 @@ export async function emailRoutes(app: FastifyInstance) {
   );
 
   // One-click unsubscribe (also the target of the List-Unsubscribe header).
-  const off = async (token: string | undefined) => {
+  const off = async (query: unknown) => {
+    const q = z.object({ t: z.string().max(300).optional() }).safeParse(query);
+    const token = q.success ? q.data.t : undefined;
     const userId = token ? readUnsubscribeToken(token) : null;
+    if (userId && !z.string().uuid().safeParse(userId).success) return false;
     if (!userId) return false;
     await db.update(schema.users).set({ emailOptIn: false }).where(eq(schema.users.id, userId));
     return true;
   };
   app.get('/v1/email/unsubscribe', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req, reply) => {
-    const ok = await off((req.query as { t?: string }).t);
+    const ok = await off(req.query);
     return reply
       .type('text/html')
+      .header('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'")
       .code(ok ? 200 : 400)
       .send(page(ok ? '<p>You are unsubscribed. We will not email you again.</p>' : '<p>That link is not valid.</p>'));
   });
   app.post('/v1/email/unsubscribe', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req, reply) => {
-    const ok = await off((req.query as { t?: string }).t);
+    const ok = await off(req.query);
     return reply.code(ok ? 204 : 400).send();
   });
 
@@ -71,23 +120,25 @@ export async function emailRoutes(app: FastifyInstance) {
       return { email: u.email, optIn: u.emailOptIn };
     });
 
-    // Receipt for a trade the person just made. The transaction must exist on Base and come from their wallet.
+    // Receipt for a trade the person just made. The transaction must exist on Base and be their wallet's:
+    // sent by it, or (smart wallets) carrying its UserOperation or an ERC-20 transfer from or to it.
     authed.post('/v1/me/receipts', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
       const body = parse(receiptBody, req.body);
       const hash = body.txHash as `0x${string}`;
-      let found: { chainId: number; status: string; from: string } | null = null;
+      let found: { chainId: number; mine: boolean; ok: boolean } | null = null;
       for (const [client, chainId] of [[marketClient, 8453], [publicClient, publicClient.chain?.id ?? 84532]] as const) {
+        let r: TransactionReceipt;
         try {
-          const r = await client.getTransactionReceipt({ hash });
-          found = { chainId, status: r.status, from: r.from.toLowerCase() };
-          break;
+          r = await client.getTransactionReceipt({ hash });
         } catch {
-          /* not on this chain */
+          continue; /* not on this chain */
         }
+        found = { chainId, ...ownTx(r, req.address) };
+        break;
       }
       if (!found) throw new HttpError(404, 'tx_not_found', 'That transaction is not confirmed yet');
-      if (found.from !== req.address) throw new HttpError(403, 'not_your_tx', 'That transaction is not from your wallet');
-      if (found.status !== 'success') throw new HttpError(409, 'tx_failed', 'That transaction failed');
+      if (!found.mine) throw new HttpError(403, 'not_your_tx', 'That transaction is not from your wallet');
+      if (!found.ok) throw new HttpError(409, 'tx_failed', 'That transaction failed');
       const user = await db.query.users.findFirst({ columns: { id: true }, where: eq(schema.users.address, req.address) });
       if (!user) throw new HttpError(404, 'no_profile', 'Create a profile first');
       const sent = await emailUsers(`receipt:${body.txHash}`, [user.id], (ctx) =>

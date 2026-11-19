@@ -1,6 +1,8 @@
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 
+import { t } from '@/lib/i18n';
+
 import { avatarIds, avatars, avatarSvg, type AvatarId } from './art';
 
 export { avatarIds, type AvatarId };
@@ -15,7 +17,8 @@ const bare = Object.fromEntries(avatarIds.map((id) => [id, avatarSvg(id, { backg
 export const isAvatarId = (value: string | null | undefined): value is AvatarId =>
   Boolean(value && value in tile);
 
-export const avatarName = (id: AvatarId) => avatars[id].name;
+/** The character's name in the current language. Call at render time. */
+export const avatarName = (id: AvatarId) => t(avatars[id].name);
 export const avatarBg = (id: AvatarId) => avatars[id].bg;
 
 /** A Stokd profile picture on its coloured tile, clipped to a rounded square. */

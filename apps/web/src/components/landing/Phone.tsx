@@ -1,6 +1,7 @@
 'use client';
 
 import { dollarsFromUnits, left, money, spark, tickerOf, type LSquad, type LStock } from '@/lib/landing';
+import { logoSrc } from '@/lib/logo';
 
 const colorOf = (t: string) => {
   let h = 0x811c9dc5;
@@ -12,7 +13,7 @@ function Logo({ s }: { s: LStock }) {
   const t = tickerOf(s.symbol);
   return s.icon ? (
     // eslint-disable-next-line @next/next/no-img-element
-    <img className="lp-logo" src={s.icon} alt="" />
+    <img className="lp-logo" src={logoSrc(s.icon)} alt="" />
   ) : (
     <span className="lp-logo" style={{ background: `hsl(${colorOf(t)} 60% 38%)` }}>{t[0]}</span>
   );

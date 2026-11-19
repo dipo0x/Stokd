@@ -7,6 +7,7 @@ import { useT } from '@/lib/i18n';
 import { price, signedPct, tickerOf, tone } from './fmt';
 import { SIcon } from './icons';
 import { Sparkline } from './Sparkline';
+import { logoSrc } from '@/lib/logo';
 
 type Filter = 'base' | 'all';
 
@@ -65,7 +66,7 @@ export function MarketList({ stocks, loading, current }: { stocks: Stock[] | und
           const ch = s.price ? s.price.change24hPct : (s.market?.change24hPct ?? null);
           return (
             <Link key={s.address} ref={on ? onRef : undefined} href={`/stocks/${s.address}`} className={`tm-mrow ${on ? 'on' : ''}`} aria-current={on ? 'page' : undefined}>
-              <div className="tm-mlogo">{s.icon ? <img src={s.icon} alt="" /> : tickerOf(s.symbol).slice(0, 3)}</div>
+              <div className="tm-mlogo">{s.icon ? <img src={logoSrc(s.icon)} alt="" /> : tickerOf(s.symbol).slice(0, 3)}</div>
               <div className="tm-mname">
                 <div className="t">{tickerOf(s.symbol)}{s.market && <i className="tm-onbase" title={t('stock.market.tradesOnBase')} />}</div>
                 <div className="s">{s.name}</div>

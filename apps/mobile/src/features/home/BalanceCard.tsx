@@ -3,18 +3,19 @@ import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View, type GestureResponderEvent } from 'react-native';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop } from 'react-native-svg';
 
-import { GlassIconButton } from '@/components/GlassIconButton';
 import { Icon } from '@/components/Icon';
 import { localMoney } from '@/lib/currency';
+import { useT } from '@/lib/i18n';
 import { colors, fonts, tracking } from '@/theme';
 
 import { pctLabel } from './Change';
+import { Liquid } from '@/components/Liquid';
 
 type Props = {
   /** Total already formatted, split so the cents can be dimmer: "$1,234" and "56". */
   whole: string;
   cents: string;
-  /** One grey line under the number: "$20.00 to invest · $0.00 in stocks". */
+  /** One grey line at the foot of the card: "$20.00 to invest · $0.00 in stocks". */
   subline: string;
   hidden: boolean;
   onToggleHidden: () => void;
@@ -28,24 +29,28 @@ type Props = {
   marks?: number[];
   onDeposit: () => void;
   onReceive: () => void;
+  onMore: () => void;
 };
 
-const H_FULL = 84;
-const H_FLAT = 36;
+const H_FULL = 92;
+const H_FLAT = 40;
 const MASK = '••••••';
 const PAD = 20;
-// Room above and below the line so it never touches the chart's edges.
-const Y_PAD = 12;
+const INSET = 20;
+// Room above and below the line so it never touches the card's edges.
+const Y_PAD = 14;
+const TIP_W = 92;
 
 const signed = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${localMoney(Math.abs(n))}`;
 
 /**
- * Net worth, bare on the background like a balance should be: coin, the number, the add-money pill,
- * one grey line under it. Then a quiet 24h line you can scrub and a single line of P&L.
+ * Net worth in a lit card: label and eye, the number, today's change, a 24h line you can scrub (with the value in a
+ * bubble over your finger), and the cash/stock split at the foot. Under the card: Add money, Receive, More.
  */
-export function BalanceCard({ whole, cents, subline, hidden, onToggleHidden, dayChange, dayChangePct, pnl, pnlPct, series, marks = [], onDeposit, onReceive }: Props) {
+export function BalanceCard({ whole, cents, subline, hidden, onToggleHidden, dayChange, dayChangePct, pnl, pnlPct, series, marks = [], onDeposit, onReceive, onMore }: Props) {
+  const t = useT();
   const { width } = useWindowDimensions();
-  const w = width - PAD * 2;
+  const w = width - PAD * 2 - INSET * 2;
   const [at, setAt] = useState<number | null>(null);
 
   const geo = useMemo(() => {
@@ -74,133 +79,188 @@ export function BalanceCard({ whole, cents, subline, hidden, onToggleHidden, day
   const point = at !== null && geo ? geo.pts[at]! : null;
   const shown = at !== null ? series[at]! : null;
   const shownText = shown !== null ? localMoney(shown) : null;
+  const shownWhole = shownText ? shownText.replace(/\.\d+$/, '') : whole;
+  const shownCents = shownText ? (shownText.match(/\.(\d+)$/)?.[1] ?? cents) : cents;
 
   const dayKnown = dayChange != null || dayChangePct != null;
   const dayUp = (dayChange ?? dayChangePct ?? 0) >= 0;
-  const dayTone = !dayKnown ? colors.mute : dayUp ? colors.up : colors.down;
   const pnlKnown = pnl != null || pnlPct != null;
+  const pnlUp = (pnl ?? pnlPct ?? 0) >= 0;
+  const allTimeParts = [...t('home.balance.allTime').split('{value}'), ''];
 
   return (
     <View style={styles.root}>
-      <View style={styles.heroRow}>
-        <View style={styles.coin}>
-          <Icon name="coins" size={22} color={colors.goldSoft} strokeWidth={1.8} />
+      <View style={styles.card}>
+        <View style={styles.labelRow}>
+          <Text style={styles.label}>{t('home.balance.label')}</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel={hidden ? t('home.balance.show') : t('home.balance.hide')} hitSlop={12} onPress={onToggleHidden} style={({ pressed }) => pressed && { opacity: 0.6 }}>
+            <Icon name="eye" size={17} color={hidden ? colors.goldSoft : colors.mute} strokeWidth={1.8} />
+          </Pressable>
+          {shownText ? <Text style={styles.earlier}>{t('home.balance.earlier')}</Text> : null}
         </View>
+
         {hidden ? (
           <Text style={styles.amount}>{MASK}</Text>
         ) : (
-          <Text style={styles.amount} numberOfLines={1} adjustsFontSizeToFit accessibilityLabel={`Total ${whole}.${cents}`}>
-            {shownText ? shownText.replace(/\.\d+$/, '') : whole}
-            <Text style={styles.cents}>.{shownText ? (shownText.match(/\.(\d+)$/)?.[1] ?? cents) : cents}</Text>
+          <Text style={styles.amount} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} accessibilityLabel={t('home.balance.total', { amount: `${whole}.${cents}` })}>
+            {shownWhole}
+            <Text style={styles.cents}>.{shownCents}</Text>
           </Text>
         )}
-        <View style={styles.heroActions}>
-          <GlassIconButton icon="qr" accessibilityLabel="Receive" size={44} strokeWidth={1.8} onPress={onReceive} />
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              onDeposit();
-            }}
-            style={({ pressed }) => [styles.pill, pressed && { opacity: 0.85, transform: [{ scale: 0.98 }] }]}
-          >
-            <Text style={styles.pillText}>Add money</Text>
-          </Pressable>
-        </View>
-      </View>
 
-      <View style={styles.subRow}>
-        <Text style={styles.subline} numberOfLines={1}>
-          {hidden ? '•••• to invest' : shownText ? 'Earlier today' : subline}
-        </Text>
-        <Pressable accessibilityRole="button" accessibilityLabel={hidden ? 'Show balance' : 'Hide balance'} hitSlop={12} onPress={onToggleHidden} style={({ pressed }) => pressed && { opacity: 0.6 }}>
-          <Icon name="eye" size={16} color={hidden ? colors.goldSoft : colors.dim} strokeWidth={1.8} />
-        </Pressable>
-      </View>
-
-      <View
-        style={[styles.chart, { height: H }]}
-        onStartShouldSetResponder={() => !!geo}
-        onMoveShouldSetResponder={() => !!geo}
-        onResponderGrant={scrub}
-        onResponderMove={scrub}
-        onResponderRelease={() => setAt(null)}
-        onResponderTerminate={() => setAt(null)}
-      >
-        <Svg width={w} height={H}>
-          <Defs>
-            <LinearGradient id="balFill" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor={geo?.tone ?? colors.mute} stopOpacity={0.12} />
-              <Stop offset="1" stopColor={geo?.tone ?? colors.mute} stopOpacity={0} />
-            </LinearGradient>
-          </Defs>
-          {geo ? (
-            <>
-              <Line x1={0} y1={geo.open} x2={w} y2={geo.open} stroke="rgba(255,255,255,0.12)" strokeWidth={1} strokeDasharray="3 5" />
-              <Path d={geo.area} fill="url(#balFill)" />
-              <Path d={geo.line} stroke={geo.tone} strokeWidth={1.8} fill="none" strokeLinecap="round" strokeLinejoin="round" />
-              {marks.map((m) => {
-                const p = geo.pts[m];
-                return p ? <Circle key={m} cx={p[0]} cy={p[1]} r={3} fill={colors.bg} stroke={colors.goldSoft} strokeWidth={1.5} /> : null;
-              })}
-              {point ? (
-                <>
-                  <Line x1={point[0]} y1={0} x2={point[0]} y2={H} stroke="rgba(255,255,255,0.25)" strokeWidth={1} />
-                  <Circle cx={point[0]} cy={point[1]} r={6} fill={geo.tone} opacity={0.3} />
-                  <Circle cx={point[0]} cy={point[1]} r={3} fill="#fff" />
-                </>
-              ) : (
-                <Circle cx={geo.pts[geo.pts.length - 1]![0] - 3} cy={geo.pts[geo.pts.length - 1]![1]} r={3} fill={geo.tone} />
-              )}
-            </>
-          ) : (
-            <Line x1={0} y1={H / 2} x2={w} y2={H / 2} stroke="rgba(255,255,255,0.16)" strokeWidth={1.4} strokeDasharray="2 7" strokeLinecap="round" />
-          )}
-        </Svg>
-      </View>
-
-      <View style={styles.perf}>
-        {dayKnown || pnlKnown ? (
-          <Text style={styles.perfText} numberOfLines={1}>
-            <Text style={{ color: dayTone }}>
-              {hidden ? '••••' : [dayChange != null ? signed(dayChange) : null, dayChangePct != null ? pctLabel(dayChangePct) : null].filter(Boolean).join(' · ')}
-            </Text>
-            {' today'}
-            {pnlKnown ? (
-              <>
-                {'   ·   '}
-                <Text style={{ color: (pnl ?? pnlPct ?? 0) >= 0 ? colors.up : colors.down }}>
-                  {hidden ? '••••' : [pnl != null ? signed(pnl) : null, pnlPct != null ? pctLabel(pnlPct) : null].filter(Boolean).join(' · ')}
+        <View style={styles.changeRow}>
+          {dayKnown ? (
+            <Text style={styles.change} numberOfLines={1}>
+              {hidden ? '••••' : dayChange != null ? signed(dayChange) : ''}
+              {dayChangePct != null && !hidden ? <Text style={{ color: dayUp ? colors.up : colors.down }}>{`  ${pctLabel(dayChangePct)}`}</Text> : null}
+              {pnlKnown && !hidden ? (
+                <Text style={styles.allTime}>
+                  {'   ·   '}
+                  {allTimeParts[0]}
+                  <Text style={{ color: pnlUp ? colors.up : colors.down }}>
+                    {[pnl != null ? signed(pnl) : null, pnlPct != null ? pctLabel(pnlPct) : null].filter(Boolean).join(' ')}
+                  </Text>
+                  {allTimeParts[1]}
                 </Text>
-                {' all time'}
+              ) : null}
+            </Text>
+          ) : (
+            <Text style={styles.change}>{t('home.balance.noChange')}</Text>
+          )}
+          <Text style={styles.range}>24H</Text>
+        </View>
+
+        <View
+          style={[styles.chart, { height: H }]}
+          onStartShouldSetResponder={() => !!geo}
+          onMoveShouldSetResponder={() => !!geo}
+          onResponderGrant={scrub}
+          onResponderMove={scrub}
+          onResponderRelease={() => setAt(null)}
+          onResponderTerminate={() => setAt(null)}
+        >
+          <Svg width={w} height={H}>
+            <Defs>
+              <LinearGradient id="balFill" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0" stopColor={geo?.tone ?? colors.mute} stopOpacity={0.14} />
+                <Stop offset="1" stopColor={geo?.tone ?? colors.mute} stopOpacity={0} />
+              </LinearGradient>
+            </Defs>
+            {geo ? (
+              <>
+                <Line x1={0} y1={geo.open} x2={w} y2={geo.open} stroke="rgba(255,255,255,0.12)" strokeWidth={1} strokeDasharray="3 5" />
+                <Path d={geo.area} fill="url(#balFill)" />
+                <Path d={geo.line} stroke={geo.tone} strokeWidth={1.8} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+                {marks.map((m) => {
+                  const p = geo.pts[m];
+                  return p ? <Circle key={m} cx={p[0]} cy={p[1]} r={3} fill={colors.card} stroke={colors.goldSoft} strokeWidth={1.5} /> : null;
+                })}
+                {point ? (
+                  <>
+                    <Line x1={point[0]} y1={0} x2={point[0]} y2={H} stroke="rgba(255,255,255,0.3)" strokeWidth={1} />
+                    <Circle cx={point[0]} cy={point[1]} r={6} fill={geo.tone} opacity={0.3} />
+                    <Circle cx={point[0]} cy={point[1]} r={3.5} fill="#fff" />
+                  </>
+                ) : (
+                  <Circle cx={geo.pts[geo.pts.length - 1]![0] - 3} cy={geo.pts[geo.pts.length - 1]![1]} r={3} fill={geo.tone} />
+                )}
               </>
-            ) : null}
+            ) : (
+              <Line x1={0} y1={H / 2} x2={w} y2={H / 2} stroke="rgba(255,255,255,0.16)" strokeWidth={1.4} strokeDasharray="2 7" strokeLinecap="round" />
+            )}
+          </Svg>
+          {point && shownText && !hidden ? (
+            <View pointerEvents="none" style={[styles.tip, { left: Math.min(w - TIP_W, Math.max(0, point[0] - TIP_W / 2)) }]}>
+              <Text style={styles.tipText} numberOfLines={1} adjustsFontSizeToFit>
+                {shownText}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+
+        <Text style={styles.subline} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+          {hidden ? t('home.balance.toInvest', { amount: '••••' }) : subline}
+        </Text>
+      </View>
+
+      <View style={styles.actions}>
+        <Liquid variant="solid" accessibilityLabel={t('home.balance.addMoney')} onPress={onDeposit} style={styles.action}>
+          <Icon name="addFunds" size={18} color={colors.ink} strokeWidth={2.1} />
+          <Text style={[styles.actionText, { color: colors.ink }]} numberOfLines={1}>
+            {t('home.balance.addMoney')}
           </Text>
-        ) : (
-          <Text style={styles.perfText}>{dayKnown ? '' : 'No change today'}</Text>
-        )}
-        <Text style={styles.range}>24H</Text>
+        </Liquid>
+        <Liquid accessibilityLabel={t('home.balance.receive')} onPress={onReceive} style={styles.action}>
+          <Icon name="qr" size={18} color={colors.fg} strokeWidth={1.9} />
+          <Text style={styles.actionText} numberOfLines={1}>
+            {t('home.balance.receive')}
+          </Text>
+        </Liquid>
+        <Liquid accessibilityLabel={t('home.balance.more')} onPress={onMore} style={styles.moreBtn}>
+          <Icon name="more" size={22} color={colors.fg} strokeWidth={3.2} />
+        </Liquid>
       </View>
     </View>
   );
 }
 
+const EDGE = 'rgba(255,255,255,0.1)';
+
 const styles = StyleSheet.create({
-  root: { marginTop: 22 },
-  heroRow: { paddingHorizontal: PAD, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  coin: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(217,208,174,0.14)' },
-  amount: { flex: 1, fontFamily: fonts.extrabold, fontSize: 46, lineHeight: 52, letterSpacing: tracking(-3, 46), color: '#FFFFFF', fontVariant: ['tabular-nums'] },
-  cents: { fontFamily: fonts.bold, fontSize: 22, letterSpacing: tracking(-1.5, 22), color: 'rgba(255,255,255,0.38)', fontVariant: ['tabular-nums'] },
-  heroActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  pill: { height: 44, paddingHorizontal: 18, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.pill },
-  pillText: { fontFamily: fonts.bold, fontSize: 15, letterSpacing: tracking(-1, 15), color: colors.ink },
-
-  subRow: { paddingHorizontal: PAD, marginTop: 8, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  subline: { flex: 1, fontFamily: fonts.medium, fontSize: 15, color: colors.mute, fontVariant: ['tabular-nums'] },
-
-  chart: { marginTop: 14, marginHorizontal: PAD },
-
-  perf: { paddingHorizontal: PAD, marginTop: 6, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  perfText: { flex: 1, fontFamily: fonts.semibold, fontSize: 13, color: colors.mute, fontVariant: ['tabular-nums'] },
+  root: { marginTop: 18 },
+  card: {
+    marginHorizontal: PAD,
+    paddingHorizontal: INSET,
+    paddingTop: 18,
+    paddingBottom: 16,
+    borderRadius: 28,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: EDGE,
+    overflow: 'hidden',
+    backgroundColor: '#161513',
+    // A warm light from the top right, the brand's champagne instead of a flat card.
+    backgroundImage:
+      'radial-gradient(80% 70% at 100% 0%, rgba(217,208,174,0.20), rgba(217,208,174,0) 70%), radial-gradient(70% 60% at 0% 0%, rgba(118,96,120,0.22), rgba(118,96,120,0) 70%), linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0) 60%)',
+  },
+  labelRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  label: { fontFamily: fonts.semibold, fontSize: 15, color: colors.body },
+  earlier: { marginLeft: 'auto', fontFamily: fonts.semibold, fontSize: 12.5, color: colors.goldSoft },
+  amount: { marginTop: 6, fontFamily: fonts.extrabold, fontSize: 42, lineHeight: 50, letterSpacing: tracking(-3, 42), color: '#FFFFFF', fontVariant: ['tabular-nums'] },
+  cents: { fontFamily: fonts.bold, fontSize: 22, letterSpacing: tracking(-1.5, 22), color: 'rgba(255,255,255,0.4)', fontVariant: ['tabular-nums'] },
+  changeRow: { marginTop: 4, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  change: { flex: 1, fontFamily: fonts.semibold, fontSize: 14.5, color: colors.body, fontVariant: ['tabular-nums'] },
+  allTime: { fontFamily: fonts.medium, fontSize: 13, color: colors.mute },
   range: { fontFamily: fonts.bold, fontSize: 10.5, letterSpacing: tracking(8, 10.5), color: colors.dim },
+
+  chart: { marginTop: 18 },
+  tip: {
+    position: 'absolute',
+    top: -14,
+    width: TIP_W,
+    height: 26,
+    paddingHorizontal: 8,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(30,29,27,0.92)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.18)',
+  },
+  tipText: { fontFamily: fonts.bold, fontSize: 12, color: colors.fg, fontVariant: ['tabular-nums'] },
+  subline: { marginTop: 14, fontFamily: fonts.medium, fontSize: 13, color: colors.mute, fontVariant: ['tabular-nums'] },
+
+  actions: { marginTop: 14, marginHorizontal: PAD, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  action: {
+    flex: 1,
+    height: 52,
+    borderRadius: 26,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+  },
+  actionText: { fontFamily: fonts.bold, fontSize: 15.5, letterSpacing: tracking(-1, 15.5), color: colors.fg },
+  moreBtn: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
+  pressed: { opacity: 0.85, transform: [{ scale: 0.98 }] },
 });

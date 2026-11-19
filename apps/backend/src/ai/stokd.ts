@@ -79,9 +79,19 @@ export function catalogueText(stocks: CatalogueStock[]) {
     .join('\n');
 }
 
+/**
+ * Text a person wrote, made safe to put between our own <tags> in a prompt: it can't close or open one,
+ * so it can't pose as Stokd, the system or another section of the message.
+ */
+export function untrusted(text: string) {
+  return text.replace(/</g, '‹').replace(/>/g, '›');
+}
+
+const clip = (v: string, max: number) => (v.length > max ? `${v.slice(0, max - 1)}…` : v);
+
 /** Null when this server has no ANTHROPIC_API_KEY. */
 export function stokdClient(): Anthropic | null {
-  return env.ANTHROPIC_API_KEY ? new Anthropic({ apiKey: env.ANTHROPIC_API_KEY }) : null;
+  return env.ANTHROPIC_API_KEY ? new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, timeout: 60_000, maxRetries: 2 }) : null;
 }
 
 /**
@@ -93,10 +103,10 @@ export function finishMix(draft: MixDraft, stocks: CatalogueStock[], defaultBudg
   const merged = new Map<string, { address: string; symbol: string; pct: number; reason: string }>();
   for (const line of draft.lines) {
     const s = byAddress.get(line.address.toLowerCase());
-    if (!s) continue;
+    if (!s || !Number.isFinite(line.pct)) continue;
     const prev = merged.get(s.address);
-    if (prev) prev.pct += line.pct;
-    else merged.set(s.address, { address: s.address, symbol: s.symbol, pct: Math.max(0, line.pct), reason: line.reason });
+    if (prev) prev.pct += Math.max(0, line.pct);
+    else merged.set(s.address, { address: s.address, symbol: s.symbol, pct: Math.max(0, line.pct), reason: clip(line.reason, 160) });
   }
   const lines = [...merged.values()].filter((l) => l.pct > 0).slice(0, MAX_LINES);
   if (lines.length === 0) return null;
@@ -107,15 +117,16 @@ export function finishMix(draft: MixDraft, stocks: CatalogueStock[], defaultBudg
     acc += l.pct;
   });
 
-  const budgetUsd = Math.min(MAX_BUDGET, Math.max(MIN_BUDGET, Math.round(draft.budgetUsd || defaultBudget)));
+  const budgetUsd = Math.min(MAX_BUDGET, Math.max(MIN_BUDGET, Math.round((Number.isFinite(draft.budgetUsd) && draft.budgetUsd) || defaultBudget)));
+  // The model's words are shown to people and stored: keep them to the sizes the app expects.
   return {
-    title: draft.title,
-    summary: draft.summary,
+    title: clip(draft.title, 80),
+    summary: clip(draft.summary, 500),
     budgetUsd,
     lines: lines.map((l) => {
       const s = byAddress.get(l.address)!;
       return { ...l, name: s.name, price: s.price, change24hPct: s.change24hPct };
     }),
-    suggestions: draft.suggestions.slice(0, 4),
+    suggestions: draft.suggestions.slice(0, 4).map((x) => clip(x, 80)),
   };
 }

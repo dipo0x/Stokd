@@ -1,27 +1,31 @@
-import * as Haptics from 'expo-haptics';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { Icon } from '@/components/Icon';
 import { formatShares } from '@/features/home/numbers';
 import { TickerBadge } from '@/features/home/TickerBadge';
 import type { BoostGrant } from '@/lib/api';
+import { intlTag, useT, type Key } from '@/lib/i18n';
 import { colors, fonts, tracking } from '@/theme';
 
 import { timeLeft } from './format';
+import { GlassChip, GlassGroup } from '@/components/Glass';
+import { useNow } from '@/lib/useNow';
 
 const GOLD = '#FFC857';
 
 const WEEK = 7 * 24 * 3600 * 1000;
 type Tab = 'locked' | 'week' | 'all';
-const TABS: { key: Tab; label: string }[] = [
-  { key: 'locked', label: 'Locked' },
-  { key: 'week', label: 'This week' },
-  { key: 'all', label: 'History' },
+const TABS: { key: Tab; label: Key }[] = [
+  { key: 'locked', label: 'boost.vault.tab.locked' },
+  { key: 'week', label: 'boost.vault.tab.week' },
+  { key: 'all', label: 'boost.vault.tab.all' },
 ];
 
 /** Every boost you've had: still locked (with the countdown), earned this week, and the full history. Hidden when there are none. */
 export function BoostVault({ boosts }: { boosts: BoostGrant[] }) {
+  const t = useT();
+  const now = useNow();
   const [tab, setTab] = useState<Tab>('locked');
   if (boosts.length === 0) return null;
 
@@ -30,38 +34,30 @@ export function BoostVault({ boosts }: { boosts: BoostGrant[] }) {
   const locked = boosts.filter((b) => b.status === 'locked');
   const vested = boosts.filter((b) => b.status === 'vested').length;
   const lost = boosts.filter((b) => b.status === 'forfeited').length;
-  const shown = (tab === 'locked' ? locked : tab === 'week' ? boosts.filter((b) => earnedAt(b) > Date.now() - WEEK) : boosts)
+  const shown = (tab === 'locked' ? locked : tab === 'week' ? boosts.filter((b) => earnedAt(b) > now - WEEK) : boosts)
     .slice()
     .sort((x, y) => earnedAt(y) - earnedAt(x));
 
   return (
     <View>
-      <Text style={styles.h2}>Boost vault</Text>
+      <Text style={styles.h2}>{t('boost.vault.title')}</Text>
       <Text style={styles.sub}>
         {locked.length > 0
-          ? 'Bonus stock unlocks after seven days. Sell before then and it goes to your squadmates.'
-          : `${vested} unlocked${lost ? `, ${lost} given up` : ''}`}
+          ? t('boost.vault.lockedNote')
+          : lost
+            ? t('boost.vault.summaryLost', { vested, lost })
+            : t('boost.vault.summary', { vested })}
       </Text>
-      <View style={styles.tabs}>
-        {TABS.map((t) => (
-          <Pressable
-            key={t.key}
-            accessibilityRole="button"
-            onPress={() => {
-              Haptics.selectionAsync();
-              setTab(t.key);
-            }}
-            style={[styles.tab, tab === t.key && styles.tabOn]}
-          >
-            <Text style={[styles.tabText, { color: tab === t.key ? colors.fg : colors.mute }]}>{t.label}</Text>
-          </Pressable>
+      <GlassGroup style={styles.tabs}>
+        {TABS.map((tb) => (
+          <GlassChip key={tb.key} height={32} label={t(tb.label)} selected={tab === tb.key} onPress={() => setTab(tb.key)} textStyle={{ fontSize: 13.5 }} />
         ))}
-      </View>
+      </GlassGroup>
       <View style={styles.list}>
-        {shown.length === 0 && <Text style={styles.sub}>{tab === 'locked' ? 'Nothing locked right now.' : 'No boosts in this period.'}</Text>}
+        {shown.length === 0 && <Text style={styles.sub}>{tab === 'locked' ? t('boost.vault.emptyLocked') : t('boost.vault.emptyPeriod')}</Text>}
         {shown.map((b) => {
           const ticker = (b.symbol ?? '?').replace(/c$/, '');
-          const state = b.status === 'locked' ? null : b.status === 'vested' ? 'Unlocked' : 'Given up';
+          const state = b.status === 'locked' ? null : b.status === 'vested' ? t('boost.vault.unlocked') : t('boost.vault.givenUp');
           return (
             <View key={`${b.poolId}-${b.squadId}`} style={[styles.row, state && styles.rowDone]}>
               <TickerBadge ticker={ticker} size={44} icon={b.icon} />
@@ -70,7 +66,7 @@ export function BoostVault({ boosts }: { boosts: BoostGrant[] }) {
                   +{formatShares(b.stockAmount, b.decimals)} {ticker}
                 </Text>
                 <Text style={styles.meta}>
-                  Squad #{b.squadId} · {new Date(earnedAt(b)).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                  {t('boost.vault.meta', { id: b.squadId, date: new Date(earnedAt(b)).toLocaleDateString(intlTag(), { month: 'short', day: 'numeric' }) })}
                 </Text>
               </View>
               {state ? (
@@ -105,9 +101,6 @@ const styles = StyleSheet.create({
   },
   rowDone: { backgroundImage: 'none', backgroundColor: colors.card, borderColor: 'rgba(255,255,255,0.08)' },
   tabs: { marginHorizontal: 20, marginTop: 12, flexDirection: 'row', gap: 8 },
-  tab: { paddingHorizontal: 14, height: 32, alignItems: 'center', justifyContent: 'center', borderRadius: 16 },
-  tabOn: { backgroundColor: 'rgba(255,255,255,0.09)' },
-  tabText: { fontFamily: fonts.bold, fontSize: 13.5 },
   state: { fontFamily: fonts.bold, fontSize: 13.5 },
   text: { flex: 1, gap: 2 },
   amount: { fontFamily: fonts.extrabold, fontSize: 17, color: colors.fg },

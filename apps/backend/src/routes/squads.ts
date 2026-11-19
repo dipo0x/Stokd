@@ -2,7 +2,7 @@
  * Read side of the indexed chain data: squad feeds, squad detail, boost vault,
  * sponsor console numbers and the marketing site's live counter.
  */
-import { and, asc, desc, eq, inArray, lt, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, lt, or, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import type { Address } from 'viem';
 import { z } from 'zod';
@@ -15,8 +15,11 @@ import { parseAbi } from 'viem';
 import { shared } from '../cache.js';
 import { dexMarkets } from '../market/dex.js';
 import { db, schema } from '../db/client.js';
+import { requireAuth } from '../auth/session.js';
+import { signFill } from '../chain/quotes.js';
+import { buildSwap } from '../market/swap.js';
 import { env } from '../env.js';
-import { HttpError, addressParam, limitParam, parse, uintString } from '../http.js';
+import { HttpError, addressParam, cursorParam, decodeCursor, encodeCursor, isoTime, limitParam, pageLimit, parse, uintDigits, uintString } from '../http.js';
 import { agentSpender } from './agents.js';
 import { toPublicUser } from './users.js';
 
@@ -28,8 +31,24 @@ const listQuery = z.object({
   stock: addressParam.optional(),
   member: addressParam.optional(),
   creator: addressParam.optional(),
-  /** Pagination: pass the previous page's `nextCursor`. */
-  before: z.coerce.date().optional(),
+  /**
+   * Pagination: pass the previous page's `nextCursor`, `<ISO time>|<squad id>`. A bare ISO time (the old
+   * cursor) still works.
+   */
+  before: z
+    .string()
+    .max(80)
+    .regex(/^[0-9TZ:.+-]{10,40}(\|\d{1,78})?$/, 'must be a nextCursor')
+    .transform((v, ctx) => {
+      const [ts, id] = v.split('|');
+      const at = new Date(ts!);
+      if (Number.isNaN(at.getTime())) {
+        ctx.addIssue({ code: 'custom', message: 'must be a nextCursor' });
+        return z.NEVER;
+      }
+      return { at, id: id ?? null };
+    })
+    .optional(),
   limit: limitParam,
 });
 
@@ -137,15 +156,24 @@ export async function squadRoutes(app: FastifyInstance) {
   // the indexer drops it as soon as squad activity changes.
   app.get('/v1/stocks', () => shared(STOCKS_KEY, STOCKS_TTL, buildStockList));
 
-  app.get('/v1/squads', async (req) => {
+  app.get('/v1/squads', { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (req) => {
     const q = parse(listQuery, req.query);
     // Lists change only when the indexer writes, and it drops these when it does.
-    return shared(`squads:list:${JSON.stringify(q)}`, 15, async () => {
+    const limit = q.status === 'open' ? Math.min(q.limit, 50) : q.limit;
+    const load = async () => {
       const where = [eq(squads.chainId, chainId)];
       if (q.status) where.push(eq(squads.status, q.status));
       if (q.stock) where.push(eq(squads.stock, q.stock));
       if (q.creator) where.push(eq(squads.creator, q.creator));
-      if (q.before) where.push(lt(squads.createdAt, q.before));
+      if (q.before) {
+        // Keyset on (created_at, squad_id), so squads created in the same instant are neither skipped nor repeated.
+        const { at, id } = q.before;
+        where.push(
+          id === null
+            ? lt(squads.createdAt, at)
+            : or(lt(squads.createdAt, at), and(eq(squads.createdAt, at), lt(squads.squadId, id)))!,
+        );
+      }
       if (q.member) {
         where.push(
           inArray(
@@ -167,19 +195,63 @@ export async function squadRoutes(app: FastifyInstance) {
         .orderBy(
           ...(q.status === 'open'
             ? [desc(sql`${squads.seatsTaken}::float / ${squads.seats}`), asc(squads.deadline)]
-            : [desc(squads.createdAt)]),
+            : [desc(squads.createdAt), desc(squads.squadId)]),
         )
-        .limit(q.limit);
+        // The open feed has no cursor (it is ordered by how full each squad is), so it stays one page of at most 50.
+        .limit(limit);
 
       const last = rows.at(-1);
       return {
         squads: rows.map((r) => toSquad(r.squad, r.stock)),
-        nextCursor: rows.length === q.limit && q.status !== 'open' && last ? last.squad.createdAt.toISOString() : null,
+        nextCursor: rows.length === limit && q.status !== 'open' && last ? `${last.squad.createdAt.toISOString()}|${last.squad.squadId}` : null,
       };
-    });
+    };
+    // Only the first pages everyone shares are cached. A filter by wallet or a cursor is a value the caller
+    // picks freely: caching those would let anyone fill the cache with one-off keys.
+    return q.member || q.creator || q.before ? load() : shared(`squads:list:${JSON.stringify(q)}`, 15, load);
   });
 
-  app.get('/v1/squads/:squadId', async (req) => {
+  // What a member hands Squad.fill: the router calldata for the whole pot (the Squad contract swaps, so it is
+  // the router's user and receiver) and the price floor, signed by the quote key. The floor comes from the
+  // router's own quote fetched right here, never from the caller. Mainnet only: that is where the router is.
+  app.get(
+    '/v1/squads/:squadId/fill',
+    { preHandler: requireAuth, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } },
+    async (req) => {
+      const { squadId } = parse(z.object({ squadId: uintString }), req.params);
+      const { slippageBps } = parse(z.object({ slippageBps: z.coerce.number().int().min(10).max(300).default(100) }), req.query);
+      if (chainId !== 8453 || !env.SQUAD_ADDRESS) throw new HttpError(409, 'fill_unavailable', 'Squad buys run on Base mainnet only.');
+
+      const [row] = await db
+        .select({ squad: squads, stock: stocks })
+        .from(squads)
+        .leftJoin(stocks, and(eq(stocks.chainId, MARKET_CHAIN_ID), eq(stocks.address, squads.stock)))
+        .where(and(eq(squads.chainId, chainId), eq(squads.squadId, squadId)));
+      if (!row) throw new HttpError(404, 'not_found', 'Squad not found');
+      if (row.squad.status !== 'open') throw new HttpError(409, 'not_open', 'This squad has already been filled or refunded.');
+      if (row.squad.seatsTaken < row.squad.seats) throw new HttpError(409, 'not_full', 'Every seat has to be taken first.');
+      if (!row.stock) throw new HttpError(409, 'not_tradable', 'This stock has no market on Base yet.');
+      const member = await db.query.seats.findFirst({
+        where: and(eq(seats.chainId, chainId), eq(seats.squadId, squadId), eq(seats.member, req.address)),
+      });
+      if (!member) throw new HttpError(403, 'not_member', 'Only a member of this squad can buy for it.');
+
+      const pot = BigInt(row.squad.seatPrice) * BigInt(row.squad.seats);
+      const { quote, swapData } = await buildSwap({
+        side: 'buy',
+        token: row.stock.address as Address,
+        tokenDecimals: row.stock.decimals,
+        amountIn: pot,
+        slippageBps,
+        taker: req.address,
+        beneficiary: env.SQUAD_ADDRESS,
+      });
+      const signed = await signFill({ chainId, squad: env.SQUAD_ADDRESS, squadId: BigInt(squadId), minStockOut: BigInt(quote.minOut) });
+      return { squadId, quote, swapData, minStockOut: quote.minOut, poolId: '0', ...signed };
+    },
+  );
+
+  app.get('/v1/squads/:squadId', { config: { rateLimit: { max: 240, timeWindow: '1 minute' } } }, async (req) => {
     const { squadId } = parse(z.object({ squadId: uintString }), req.params);
     return shared(`squads:one:${squadId}`, 15, async () => {
       const [row] = await db
@@ -211,8 +283,11 @@ export async function squadRoutes(app: FastifyInstance) {
   });
 
   // Boost vault for any wallet (the "Their portfolio" screen reads this too).
-  app.get('/v1/wallets/:address/boosts', async (req) => {
+  app.get('/v1/wallets/:address/boosts', { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (req) => {
     const { address } = parse(z.object({ address: addressParam }), req.params);
+    const q = parse(z.object({ limit: pageLimit, before: cursorParam }), req.query);
+    // Keyset on (vests_at, pool_id, squad_id), ascending like the list.
+    const cur = decodeCursor(z.tuple([isoTime, uintDigits, uintDigits]), q.before);
     const rows = await db
       .select({ grant: boostGrants, pool: boostPools, symbol: stocks.symbol, decimals: stocks.decimals, icon: stocks.icon })
       .from(boostGrants)
@@ -221,9 +296,19 @@ export async function squadRoutes(app: FastifyInstance) {
         and(eq(boostPools.chainId, boostGrants.chainId), eq(boostPools.poolId, boostGrants.poolId)),
       )
       .leftJoin(stocks, and(eq(stocks.chainId, MARKET_CHAIN_ID), eq(stocks.address, boostPools.stock)))
-      .where(and(eq(boostGrants.chainId, chainId), eq(boostGrants.member, address)))
-      .orderBy(asc(boostGrants.vestsAt));
+      .where(
+        and(
+          eq(boostGrants.chainId, chainId),
+          eq(boostGrants.member, address),
+          cur ? sql`(${boostGrants.vestsAt}, ${boostGrants.poolId}, ${boostGrants.squadId}) > (${cur[0]}::timestamptz, ${cur[1]}::numeric, ${cur[2]}::numeric)` : undefined,
+        ),
+      )
+      .orderBy(asc(boostGrants.vestsAt), asc(boostGrants.poolId), asc(boostGrants.squadId))
+      .limit(q.limit);
+    const lastGrant = rows.at(-1)?.grant;
     return {
+      nextCursor:
+        rows.length === q.limit && lastGrant ? encodeCursor([lastGrant.vestsAt.toISOString(), lastGrant.poolId, lastGrant.squadId]) : null,
       boosts: rows.map(({ grant, pool, symbol, decimals, icon }) => ({
         poolId: grant.poolId,
         squadId: grant.squadId,
@@ -241,8 +326,11 @@ export async function squadRoutes(app: FastifyInstance) {
   });
 
   // Sponsor console: spend, buyers and cost per real buyer, per pool.
-  app.get('/v1/sponsors/:address/pools', async (req) => {
+  app.get('/v1/sponsors/:address/pools', { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (req) => {
     const { address } = parse(z.object({ address: addressParam }), req.params);
+    const q = parse(z.object({ limit: pageLimit, before: cursorParam }), req.query);
+    // Keyset on (created_at, pool_id), newest first.
+    const cur = decodeCursor(z.tuple([isoTime, uintDigits]), q.before);
     const pools = await db
       .select({
         pool: boostPools,
@@ -255,11 +343,20 @@ export async function squadRoutes(app: FastifyInstance) {
         boostGrants,
         and(eq(boostGrants.chainId, boostPools.chainId), eq(boostGrants.poolId, boostPools.poolId)),
       )
-      .where(and(eq(boostPools.chainId, chainId), eq(boostPools.sponsor, address)))
+      .where(
+        and(
+          eq(boostPools.chainId, chainId),
+          eq(boostPools.sponsor, address),
+          cur ? sql`(${boostPools.createdAt}, ${boostPools.poolId}) < (${cur[0]}::timestamptz, ${cur[1]}::numeric)` : undefined,
+        ),
+      )
       .groupBy(boostPools.chainId, boostPools.poolId)
-      .orderBy(desc(boostPools.createdAt));
+      .orderBy(desc(boostPools.createdAt), desc(boostPools.poolId))
+      .limit(q.limit);
+    const lastPool = pools.at(-1)?.pool;
 
     return {
+      nextCursor: pools.length === q.limit && lastPool ? encodeCursor([lastPool.createdAt.toISOString(), lastPool.poolId]) : null,
       pools: pools.map(({ pool, buyers, stayed }) => ({
         poolId: pool.poolId,
         stock: pool.stock,

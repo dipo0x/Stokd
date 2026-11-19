@@ -12,6 +12,8 @@ import {Squad} from "../src/Squad.sol";
  *   DEPLOYER_KEY   private key that pays gas and does the linking (never committed)
  *   OWNER          address that ends up owning Squad (pause and seat ceiling only). Use a safe or a
  *                  hardware wallet, not the deployer. Boost's ownership is renounced: it has no powers left.
+ *   QUOTE_SIGNER   address of Stokd's quote key: the backend's QUOTE_SIGNER_KEY. Only buys whose minimum
+ *                  output it signed can spend other people's money (see SwapBase). The owner can rotate it.
  *
  *   forge script script/Deploy.s.sol --rpc-url https://mainnet.base.org --broadcast
  *
@@ -28,9 +30,10 @@ contract Deploy is Script {
         uint256 key = vm.envUint("DEPLOYER_KEY");
         address deployer = vm.addr(key);
         address owner = vm.envOr("OWNER", deployer);
+        address quoteSigner = vm.envAddress("QUOTE_SIGNER");
 
         vm.startBroadcast(key);
-        squad = new Squad(ROUTER, USDC, deployer);
+        squad = new Squad(ROUTER, USDC, deployer, quoteSigner);
         boost = new Boost(ROUTER, USDC, deployer);
         squad.setBoost(address(boost));
         boost.setSquad(address(squad));
@@ -41,5 +44,6 @@ contract Deploy is Script {
         console.log("Squad", address(squad));
         console.log("Boost", address(boost));
         console.log("Squad owner", owner);
+        console.log("Quote signer", quoteSigner);
     }
 }

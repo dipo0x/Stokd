@@ -3,6 +3,7 @@ import { and, desc, eq, inArray, isNotNull, lte } from 'drizzle-orm';
 import type { Logger } from 'pino';
 
 import { db, schema } from '../db/client.js';
+import { env } from '../env.js';
 import { emailEnabled, emailUsers } from './send.js';
 import { weeklyDigest } from './templates.js';
 
@@ -23,31 +24,54 @@ export async function sendWeeklyDigests(log: Logger, now = new Date(), force = f
   });
   const weekAgo = new Date(now.getTime() - 7 * 864e5);
   let sent = 0;
+  if (people.length === 0) return;
+  const ids = people.map((u) => u.id);
+  const snaps = schema.portfolioSnapshots;
+
+  // Loaded once for everyone: each person's newest snapshot, their newest one from a week or more ago
+  // (DISTINCT ON user_id), and the stock symbols.
+  const [latestRows, beforeRows, stockRows] = await Promise.all([
+    db
+      .selectDistinctOn([snaps.userId])
+      .from(snaps)
+      .where(inArray(snaps.userId, ids))
+      .orderBy(snaps.userId, desc(snaps.at)),
+    db
+      .selectDistinctOn([snaps.userId])
+      .from(snaps)
+      .where(and(inArray(snaps.userId, ids), lte(snaps.at, weekAgo)))
+      .orderBy(snaps.userId, desc(snaps.at)),
+    db.select({ address: schema.stocks.address, symbol: schema.stocks.symbol }).from(schema.stocks),
+  ]);
+  const latestBy = new Map(latestRows.map((r) => [r.userId, r]));
+  const beforeBy = new Map(beforeRows.map((r) => [r.userId, r]));
+  const symbols = new Map(stockRows.map((s) => [s.address, s.symbol]));
 
   for (const u of people) {
     try {
-      const [latest] = await db.select().from(schema.portfolioSnapshots).where(eq(schema.portfolioSnapshots.userId, u.id)).orderBy(desc(schema.portfolioSnapshots.at)).limit(1);
+      const latest = latestBy.get(u.id);
       if (!latest) continue; // nothing real to report
-      const [before] = await db
-        .select()
-        .from(schema.portfolioSnapshots)
-        .where(and(eq(schema.portfolioSnapshots.userId, u.id), lte(schema.portfolioSnapshots.at, weekAgo)))
-        .orderBy(desc(schema.portfolioSnapshots.at))
-        .limit(1);
+      const before = beforeBy.get(u.id);
       const v = Number(latest.value);
       const b = before ? Number(before.value) : 0;
       const changePct = before && b > 0 ? ((v - b) / b) * 100 : null;
 
-      const mine = await db.select({ squadId: schema.seats.squadId, chainId: schema.seats.chainId }).from(schema.seats).where(eq(schema.seats.member, u.address));
+      const mine = await db
+        .select({ squadId: schema.seats.squadId })
+        .from(schema.seats)
+        .where(and(eq(schema.seats.chainId, env.SQUAD_CHAIN_ID), eq(schema.seats.member, u.address)));
       const open = mine.length
         ? await db
             .select()
             .from(schema.squads)
-            .where(and(eq(schema.squads.status, 'open'), inArray(schema.squads.squadId, mine.map((m) => m.squadId))))
+            .where(
+              and(
+                eq(schema.squads.chainId, env.SQUAD_CHAIN_ID),
+                eq(schema.squads.status, 'open'),
+                inArray(schema.squads.squadId, mine.map((m) => m.squadId)),
+              ),
+            )
         : [];
-      const symbols = new Map(
-        (await db.select({ address: schema.stocks.address, symbol: schema.stocks.symbol }).from(schema.stocks)).map((s) => [s.address, s.symbol]),
-      );
 
       sent += await emailUsers(`digest:${isoWeek(now)}`, [u.id], (ctx) =>
         weeklyDigest(ctx, {

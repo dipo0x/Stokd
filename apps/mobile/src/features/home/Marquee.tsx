@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, PanResponder, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 
@@ -22,24 +22,27 @@ export function Marquee({ children, speed = 38, gap = 8 }: { children: ReactNode
   /** Keep sliding from wherever it is now, so a drag hands control back smoothly. */
   const run = useCallback(() => {
     if (!copy || still) return;
-    const from = wrap(x.value);
-    x.value = from;
-    x.value = withTiming(-copy, { duration: ((copy + from) / speed) * 1000, easing: Easing.linear }, (done) => {
-      if (done) {
-        x.value = 0;
-        x.value = withRepeat(withTiming(-copy, { duration: (copy / speed) * 1000, easing: Easing.linear }), -1, false);
-      }
-    });
+    const from = wrap(x.get());
+    x.set(from);
+    x.set(
+      withTiming(-copy, { duration: ((copy + from) / speed) * 1000, easing: Easing.linear }, (done) => {
+        if (done) {
+          x.set(0);
+          x.set(withRepeat(withTiming(-copy, { duration: (copy / speed) * 1000, easing: Easing.linear }), -1, false));
+        }
+      }),
+    );
   }, [copy, speed, still, wrap, x]);
 
   useEffect(() => {
     cancelAnimation(x);
-    x.value = 0;
+    x.set(0);
     run();
     return () => cancelAnimation(x);
   }, [run, x]);
 
-  const start = useRef(0);
+  // A shared value, not a ref: the pan handlers are built during render and read it later.
+  const start = useSharedValue(0);
   const pan = useMemo(
     () =>
       PanResponder.create({
@@ -47,15 +50,15 @@ export function Marquee({ children, speed = 38, gap = 8 }: { children: ReactNode
         onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 6 && Math.abs(g.dx) > Math.abs(g.dy),
         onPanResponderGrant: () => {
           cancelAnimation(x);
-          start.current = x.value;
+          start.set(x.get());
         },
         onPanResponderMove: (_, g) => {
-          x.value = wrap(start.current + g.dx);
+          x.set(wrap(start.get() + g.dx));
         },
         onPanResponderRelease: () => run(),
         onPanResponderTerminate: () => run(),
       }),
-    [run, wrap, x],
+    [run, start, wrap, x],
   );
 
   const style = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));

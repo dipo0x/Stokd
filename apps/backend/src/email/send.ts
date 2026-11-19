@@ -99,6 +99,15 @@ export async function emailStatement(to: string, mail: Mail, csv: { filename: st
   await post(to, mail, env.APP_URL, key, [{ filename: csv.filename, content: Buffer.from(csv.content, 'utf8').toString('base64') }]);
 }
 
+/**
+ * A transactional message to one address, sent whatever the person's newsletter choice (it is about their
+ * own account). `idempotencyKey` makes Resend drop a repeat of the same send for 24 h.
+ */
+export async function emailOnce(to: string, mail: Mail, idempotencyKey: string) {
+  if (!emailEnabled) throw new Error('RESEND_API_KEY is not set');
+  await post(to, mail, env.APP_URL, idempotencyKey);
+}
+
 /** One-off message to an address that is not necessarily a user (used by the test script). */
 export async function emailAddress(to: string, mail: Mail) {
   if (!emailEnabled) throw new Error('RESEND_API_KEY is not set');

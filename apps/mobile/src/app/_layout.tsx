@@ -11,6 +11,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 
 import { cacheReady } from '@/lib/cache';
+import { i18nReady } from '@/lib/i18n';
 import { lockPortrait } from '@/lib/orientation';
 import { usePushTaps } from '@/lib/push';
 import { colors } from '@/theme';
@@ -36,7 +37,7 @@ export default function RootLayout() {
   usePushTaps((loaded || !!error) && cached);
 
   useEffect(() => {
-    cacheReady.then(() => setCached(true));
+    Promise.all([cacheReady, i18nReady]).then(() => setCached(true));
   }, []);
 
   useEffect(() => {

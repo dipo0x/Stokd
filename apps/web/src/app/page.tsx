@@ -13,7 +13,7 @@ export default async function Landing() {
     <main className="o" id="top">
       <Nav />
       <Hero />
-      <MarketDemo stocks={d.hot} />
+      <MarketDemo stocks={d.hot} hero />
       <BuiltOn />
       <Features />
       <Demo />

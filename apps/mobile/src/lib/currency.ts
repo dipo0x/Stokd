@@ -119,8 +119,25 @@ export function useCurrency() {
 export function localMoney(usd: number) {
   const rate = state.rates[state.code];
   const code = rate ? state.code : 'USD';
-  return (usd * (rate ?? 1)).toLocaleString('en-US', { style: 'currency', currency: code });
+  const value = usd * (rate ?? 1);
+  let text: string;
+  try {
+    text = value.toLocaleString('en-US', { style: 'currency', currency: code, currencyDisplay: 'narrowSymbol' });
+  } catch {
+    text = value.toLocaleString('en-US', { style: 'currency', currency: code });
+  }
+  // Some engines print the code ("NGN 27,007.40") when they lack a symbol; swap in the sign people know.
+  const sign = SIGNS[code];
+  return sign && text.includes(code) ? text.replace(new RegExp(`${code}\\s?`), sign) : text;
 }
+
+/** Signs for currencies whose symbol en-US formatting may not know. */
+const SIGNS: Record<string, string> = {
+  USD: '$', EUR: '€', GBP: '£', NGN: '₦', GHS: '₵', KES: 'KSh ', ZAR: 'R ', EGP: 'E£', MAD: 'MAD ', TZS: 'TSh ',
+  CAD: 'CA$', AUD: 'A$', NZD: 'NZ$', CHF: 'CHF ', SEK: 'kr ', NOK: 'kr ', DKK: 'kr ', PLN: 'zł ', CZK: 'Kč ',
+  TRY: '₺', UAH: '₴', AED: 'AED ', SAR: 'SAR ', QAR: 'QAR ', ILS: '₪', INR: '₹', PKR: 'Rs ', BDT: '৳', IDR: 'Rp ',
+  MYR: 'RM ', SGD: 'S$', HKD: 'HK$', CNY: '¥', THB: '฿', PHP: '₱', MXN: 'MX$', BRL: 'R$', ARS: 'AR$', COP: 'COL$', PEN: 'S/ ',
+};
 
 /** Same, from 6-decimal USDC base units. */
 export const localMoneyUnits = (units: string | bigint | null) => localMoney(Number(BigInt(units ?? '0')) / 1e6);

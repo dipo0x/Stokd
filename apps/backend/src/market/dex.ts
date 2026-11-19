@@ -7,6 +7,7 @@ import { and, eq } from 'drizzle-orm';
 
 import { shared } from '../cache.js';
 import { db, schema } from '../db/client.js';
+import { requestJson } from './fetch.js';
 import { MARKET_CHAIN_ID } from './sync.js';
 
 export const BASE_USDC = '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913';
@@ -35,13 +36,8 @@ type Pair = {
   priceChange?: { h24?: number };
 };
 
-async function fetchChunk(addresses: string[]): Promise<Pair[]> {
-  const res = await fetch(`https://api.dexscreener.com/tokens/v1/base/${addresses.join(',')}`, {
-    headers: { 'user-agent': 'stokd-backend' },
-    signal: AbortSignal.timeout(10_000),
-  });
-  if (!res.ok) throw new Error(`DexScreener ${res.status}`);
-  return (await res.json()) as Pair[];
+function fetchChunk(addresses: string[]): Promise<Pair[]> {
+  return requestJson<Pair[]>(`https://api.dexscreener.com/tokens/v1/base/${addresses.join(',')}`, { timeoutMs: 10_000 });
 }
 
 /** Every listed stock's best USDC market, keyed by lowercase token address. Cached for a minute. */

@@ -3,11 +3,14 @@ pragma solidity 0.8.28;
 
 import {Test} from "forge-std/Test.sol";
 
+import {Quotes} from "./Quotes.sol";
+
 import {Allowance} from "../src/Allowance.sol";
 import {SwapBase} from "../src/SwapBase.sol";
 import {MockRouter, MockToken} from "./Mocks.sol";
 
-contract AllowanceTest is Test {
+contract AllowanceTest is Quotes {
+    uint256 salt;
     Allowance allowance;
     MockToken usdc;
     MockToken stock;
@@ -30,7 +33,7 @@ contract AllowanceTest is Test {
         stock = new MockToken("NVDAc", 18);
         other = new MockToken("TSLAc", 18);
         router = new MockRouter();
-        allowance = new Allowance(address(router), address(usdc), owner);
+        allowance = new Allowance(address(router), address(usdc), owner, _quoteSigner());
         stock.mint(address(router), 1_000_000e18);
         other.mint(address(router), 1_000_000e18);
         usdc.mint(sponsor, 1_000e6);
@@ -54,8 +57,9 @@ contract AllowanceTest is Test {
     }
 
     function _buy(uint256 amount, uint256 out) internal {
+        salt = _salt();
         vm.prank(member);
-        allowance.buy(id, address(stock), amount, out, _swap(address(stock), amount, out));
+        allowance.buy(id, address(stock), amount, out, _swap(address(stock), amount, out), salt, _dl(), _buySig(address(allowance), id, address(stock), amount, out, salt));
     }
 
     // ---------------------------------------------------------------- open
@@ -178,9 +182,10 @@ contract AllowanceTest is Test {
         _buy(25e6, 1e18);
         _buy(25e6, 1e18);
         assertEq(allowance.remainingThisWeek(id), 0);
+        salt = _salt();
         vm.prank(member);
         vm.expectRevert(Allowance.OverWeeklyCap.selector);
-        allowance.buy(id, address(stock), 1e6, 1, _swap(address(stock), 1e6, 1e17));
+        allowance.buy(id, address(stock), 1e6, 1, _swap(address(stock), 1e6, 1e17), salt, _dl(), _buySig(address(allowance), id, address(stock), 1e6, 1, salt));
 
         vm.warp(block.timestamp + 7 days);
         assertEq(allowance.remainingThisWeek(id), WEEKLY);
@@ -192,62 +197,75 @@ contract AllowanceTest is Test {
     }
 
     function test_buy_overBuyCapReverts() public {
+        salt = _salt();
         vm.prank(member);
         vm.expectRevert(Allowance.OverBuyCap.selector);
-        allowance.buy(id, address(stock), PER_BUY + 1, 1, _swap(address(stock), PER_BUY + 1, 1e18));
+        allowance.buy(id, address(stock), PER_BUY + 1, 1, _swap(address(stock), PER_BUY + 1, 1e18), salt, _dl(), _buySig(address(allowance), id, address(stock), PER_BUY + 1, 1, salt));
     }
 
     function test_buy_stockNotAllowedReverts() public {
+        salt = _salt();
         vm.prank(member);
         vm.expectRevert(Allowance.StockNotAllowed.selector);
-        allowance.buy(id, address(other), 10e6, 1, _swap(address(other), 10e6, 1e18));
+        allowance.buy(id, address(other), 10e6, 1, _swap(address(other), 10e6, 1e18), salt, _dl(), _buySig(address(allowance), id, address(other), 10e6, 1, salt));
     }
 
     function test_buy_insufficientBalanceReverts() public {
         vm.prank(sponsor);
         uint256 g2 = allowance.open(member, 5e6, 0, 0, none);
+        salt = _salt();
         vm.prank(member);
         vm.expectRevert(Allowance.InsufficientBalance.selector);
-        allowance.buy(g2, address(stock), 6e6, 1, _swap(address(stock), 6e6, 1e18));
+        allowance.buy(g2, address(stock), 6e6, 1, _swap(address(stock), 6e6, 1e18), salt, _dl(), _buySig(address(allowance), g2, address(stock), 6e6, 1, salt));
     }
 
     function test_buy_zeroCapsMeanUnlimited() public {
         vm.prank(sponsor);
         uint256 g2 = allowance.open(member, 500e6, 0, 0, none);
+        salt = _salt();
         vm.prank(member);
-        allowance.buy(g2, address(other), 500e6, 1, _swap(address(other), 500e6, 50e18));
+        allowance.buy(g2, address(other), 500e6, 1, _swap(address(other), 500e6, 50e18), salt, _dl(), _buySig(address(allowance), g2, address(other), 500e6, 1, salt));
         assertEq(other.balanceOf(member), 50e18);
         assertEq(allowance.getGrant(g2).balance, 0);
     }
 
     function test_buy_validatesCallerAndStock() public {
+        salt = _salt();
         vm.prank(stranger);
         vm.expectRevert(Allowance.NotMember.selector);
-        allowance.buy(id, address(stock), 1e6, 1, "");
+        allowance.buy(id, address(stock), 1e6, 1, "", salt, _dl(), _buySig(address(allowance), id, address(stock), 1e6, 1, salt));
+        salt = _salt();
         vm.startPrank(member);
         vm.expectRevert(Allowance.NoSuchGrant.selector);
-        allowance.buy(99, address(stock), 1e6, 1, "");
+        allowance.buy(99, address(stock), 1e6, 1, "", salt, _dl(), _buySig(address(allowance), 99, address(stock), 1e6, 1, salt));
+        salt = _salt();
         vm.expectRevert(Allowance.BadParams.selector);
-        allowance.buy(id, address(0xBEEF), 1e6, 1, ""); // not a contract
+        allowance.buy(id, address(0xBEEF), 1e6, 1, "", salt, _dl(), _buySig(address(allowance), id, address(0xBEEF), 1e6, 1, salt)); // not a contract
+        salt = _salt();
         vm.expectRevert(Allowance.BadParams.selector);
-        allowance.buy(id, address(usdc), 1e6, 1, ""); // can't buy USDC with USDC
+        allowance.buy(id, address(usdc), 1e6, 1, "", salt, _dl(), _buySig(address(allowance), id, address(usdc), 1e6, 1, salt)); // can't buy USDC with USDC
+        salt = _salt();
         vm.expectRevert(Allowance.BadParams.selector);
-        allowance.buy(id, address(stock), 0, 1, "");
+        allowance.buy(id, address(stock), 0, 1, "", salt, _dl(), _buySig(address(allowance), id, address(stock), 0, 1, salt));
         vm.stopPrank();
     }
 
     function test_buy_swapGuards() public {
+        salt = _salt();
         vm.startPrank(member);
         vm.expectRevert(SwapBase.SwapTooLittleOut.selector);
-        allowance.buy(id, address(stock), 10e6, 0, _swap(address(stock), 10e6, 1e18));
+        allowance.buy(id, address(stock), 10e6, 0, _swap(address(stock), 10e6, 1e18), salt, _dl(), _buySig(address(allowance), id, address(stock), 10e6, 0, salt));
+        salt = _salt();
         vm.expectRevert(SwapBase.SwapTooLittleOut.selector);
-        allowance.buy(id, address(stock), 10e6, 2e18, _swap(address(stock), 10e6, 1e18));
+        allowance.buy(id, address(stock), 10e6, 2e18, _swap(address(stock), 10e6, 1e18), salt, _dl(), _buySig(address(allowance), id, address(stock), 10e6, 2e18, salt));
+        salt = _salt();
         vm.expectRevert(SwapBase.SwapSpentWrongAmount.selector);
-        allowance.buy(id, address(stock), 10e6, 1, _swap(address(stock), 9e6, 1e18));
+        allowance.buy(id, address(stock), 10e6, 1, _swap(address(stock), 9e6, 1e18), salt, _dl(), _buySig(address(allowance), id, address(stock), 10e6, 1, salt));
         bytes memory thief =
             abi.encodeCall(MockRouter.swap, (address(usdc), 10e6, address(stock), 1e18, makeAddr("thief")));
+        salt = _salt();
         vm.expectRevert(SwapBase.SwapTooLittleOut.selector);
-        allowance.buy(id, address(stock), 10e6, 1, thief);
+        allowance.buy(id, address(stock), 10e6, 1, thief, salt, _dl(), _buySig(address(allowance), id, address(stock), 10e6, 1, salt));
         vm.stopPrank();
         // nothing half done
         assertEq(allowance.getGrant(id).balance, DEPOSIT);
@@ -415,9 +433,10 @@ contract AllowanceTest is Test {
         assertEq(g.balance, 0);
 
         // closed: no buy, no approve, no top-up, no second close
+        salt = _salt();
         vm.prank(member);
         vm.expectRevert(Allowance.GrantIsClosed.selector);
-        allowance.buy(id, address(stock), 1e6, 1, _swap(address(stock), 1e6, 1e17));
+        allowance.buy(id, address(stock), 1e6, 1, _swap(address(stock), 1e6, 1e17), salt, _dl(), _buySig(address(allowance), id, address(stock), 1e6, 1, salt));
         vm.prank(member);
         vm.expectRevert(Allowance.GrantIsClosed.selector);
         allowance.request(id, address(stock), 1e6);
@@ -459,9 +478,10 @@ contract AllowanceTest is Test {
         vm.expectRevert(Allowance.IsPaused.selector);
         allowance.approve(rid, 1, _swap(address(other), 10e6, 1e18));
         vm.stopPrank();
+        salt = _salt();
         vm.startPrank(member);
         vm.expectRevert(Allowance.IsPaused.selector);
-        allowance.buy(id, address(stock), 1e6, 1, _swap(address(stock), 1e6, 1e17));
+        allowance.buy(id, address(stock), 1e6, 1, _swap(address(stock), 1e6, 1e17), salt, _dl(), _buySig(address(allowance), id, address(stock), 1e6, 1, salt));
         vm.expectRevert(Allowance.IsPaused.selector);
         allowance.request(id, address(stock), 1e6);
         vm.stopPrank();
@@ -494,9 +514,34 @@ contract AllowanceTest is Test {
         if (amount > PER_BUY) {
             vm.expectRevert(Allowance.OverBuyCap.selector);
         }
-        allowance.buy(id, address(stock), amount, 1, _swap(address(stock), amount, 1e18));
+        salt = _salt();
+        allowance.buy(id, address(stock), amount, 1, _swap(address(stock), amount, 1e18), salt, _dl(), _buySig(address(allowance), id, address(stock), amount, 1, salt));
         Allowance.Grant memory g = allowance.getGrant(id);
         assertEq(g.balance + g.spentThisWeek, DEPOSIT);
         assertLe(g.spentThisWeek, WEEKLY);
+    }
+
+    // ---------------------------------------------------------------- signed price floor
+
+    /// The member spends the sponsor's money, so they can't set the price: a buy with a floor the quote key
+    /// didn't sign is refused.
+    function test_buy_memberCannotPickTheirOwnFloor() public {
+        salt = _salt();
+        bytes memory honest = _buySig(address(allowance), id, address(stock), 10e6, 1e18, salt);
+        uint64 dl = _dl();
+        vm.prank(member);
+        vm.expectRevert(SwapBase.BadQuote.selector);
+        allowance.buy(id, address(stock), 10e6, 1, _swap(address(stock), 10e6, 1), salt, dl, honest);
+    }
+
+    function test_buy_quoteWorksOnce() public {
+        salt = _salt();
+        bytes memory sig = _buySig(address(allowance), id, address(stock), 1e6, 1, salt);
+        uint64 dl = _dl();
+        vm.prank(member);
+        allowance.buy(id, address(stock), 1e6, 1, _swap(address(stock), 1e6, 1e17), salt, dl, sig);
+        vm.prank(member);
+        vm.expectRevert(Allowance.QuoteUsed.selector);
+        allowance.buy(id, address(stock), 1e6, 1, _swap(address(stock), 1e6, 1e17), salt, dl, sig);
     }
 }

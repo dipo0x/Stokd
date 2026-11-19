@@ -14,14 +14,16 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { and, desc, eq, gt, isNull, lt } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { jwtVerify, SignJWT } from 'jose';
-import type { Address } from 'viem';
+import type { Address, Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { z } from 'zod';
 
 import { requireAuth } from '../auth/session.js';
+import { publicClient } from '../chain/client.js';
+import { verifySpendPermission } from '../chain/spendPermission.js';
 import { db, schema } from '../db/client.js';
 import { env } from '../env.js';
-import { HttpError, parse } from '../http.js';
+import { addressString, HttpError, parse } from '../http.js';
 
 const API = env.API_PUBLIC_URL.replace(/\/$/, '');
 export const MCP_RESOURCE = `${API}/mcp`;
@@ -31,6 +33,21 @@ const CODE_TTL_MS = 5 * 60 * 1000;
 const ACCESS_TTL = '1h';
 const ACCESS_TTL_S = 3600;
 const secret = new TextEncoder().encode(env.JWT_SECRET);
+
+/** PKCE S256 challenges are base64url SHA-256 (43 chars); RFC 7636 allows 43-128 of these characters. */
+const pkceChallenge = z.string().regex(/^[A-Za-z0-9_-]{43,128}$/);
+const tokenField = z.string().min(1).max(512);
+const tokenBody = z.discriminatedUnion('grant_type', [
+  z.object({
+    grant_type: z.literal('authorization_code'),
+    code: tokenField,
+    code_verifier: z.string().regex(/^[A-Za-z0-9._~-]{43,128}$/),
+    redirect_uri: z.string().max(500),
+    client_id: z.string().max(80),
+  }),
+  z.object({ grant_type: z.literal('refresh_token'), refresh_token: tokenField, client_id: z.string().max(80).optional() }),
+]);
+
 
 const sha = (v: string) => createHash('sha256').update(v).digest('hex');
 const token = (bytes = 32) => randomBytes(bytes).toString('base64url');
@@ -98,6 +115,60 @@ export async function readAgent(req: FastifyRequest): Promise<AgentAuth | null> 
   }
 }
 
+const usdcUnits = z.string().regex(/^\d{1,20}$/, 'must be USDC base units');
+const hexText = (max: number) => z.string().max(max).regex(/^0x[0-9a-fA-F]*$/, 'must be hex');
+const uint48 = z.number().int().min(0).max(2 ** 48 - 1);
+
+/** PUT /v1/me/agent-limits: the caps and the spend permission the wallet signed for them. */
+export const agentLimitsBody = z.object({
+  perTrade: usdcUnits,
+  daily: usdcUnits,
+  permission: z.object({
+    signature: hexText(20_000).refine((v) => v.length > 2 && v.length % 2 === 0, 'must be a signature'),
+    permissionHash: z.string().regex(/^0x[0-9a-fA-F]{64}$/, 'must be a 32-byte hash'),
+    chainId: z.number().int(),
+    permission: z.object({
+      account: addressString,
+      spender: addressString,
+      token: addressString,
+      allowance: usdcUnits,
+      period: uint48,
+      start: uint48,
+      end: uint48,
+      salt: z.string().regex(/^(0x[0-9a-fA-F]{1,64}|\d{1,78})$/),
+      extraData: hexText(2_000).refine((v) => v.length % 2 === 0, 'must be whole bytes'),
+    }),
+  }),
+});
+export type AgentLimitsBody = z.infer<typeof agentLimitsBody>;
+
+/**
+ * What is wrong with these limits before any chain call, or null. The permission must be this person's,
+ * for Stokd's spender, in USDC, per day, matching the daily cap, on the squad chain, and live now.
+ */
+export function limitsProblem(
+  b: AgentLimitsBody,
+  ctx: { address: string; spender: string; usdc: string; squadChainId: number; rpcChainId: number; nowS: number },
+): HttpError | null {
+  const p = b.permission.permission;
+  const bad = (message: string) => new HttpError(422, 'bad_permission', message);
+  if (p.account.toLowerCase() !== ctx.address.toLowerCase()) return bad('That permission is for another wallet.');
+  if (p.spender.toLowerCase() !== ctx.spender.toLowerCase()) return bad('That permission is not for Stokd.');
+  if (p.token.toLowerCase() !== ctx.usdc.toLowerCase()) return bad('That permission is not in USDC.');
+  if (p.period !== 86_400) return bad('The cap must reset daily.');
+  if (p.allowance !== b.daily) return bad('The signed daily cap doesn’t match.');
+  // Agents spend inside squads, so the permission lives on the squad chain, and the RPC it's verified against
+  // must be that same chain. (Base mainnet; Base Sepolia only while squads are being tested.)
+  if (b.permission.chainId !== ctx.squadChainId || ctx.rpcChainId !== ctx.squadChainId) return bad('That permission is for another network.');
+  if (p.end <= p.start || p.end <= ctx.nowS) return bad('That permission has already ended.');
+  if (p.start > ctx.nowS + 3600) return bad('That permission doesn’t start yet.');
+  if (BigInt(b.perTrade) <= 0n || BigInt(b.perTrade) > BigInt(b.daily)) {
+    return new HttpError(422, 'bad_limits', 'Per buy must be above $0 and no more than the daily cap.');
+  }
+  if (BigInt(p.allowance) >= 2n ** 160n) return bad('That permission’s cap is out of range.');
+  return null;
+}
+
 /** The 401 that tells an MCP client where to sign in. */
 export function challenge(reply: FastifyReply, error?: 'invalid_token') {
   const extra = error ? `, error="${error}"` : '';
@@ -151,7 +222,14 @@ export async function agentRoutes(app: FastifyInstance) {
     const bad = body.data.redirect_uris.find((u) => !allowedRedirect(u));
     if (bad) return oauthError(reply, 400, 'invalid_redirect_uri', `Not an allowed redirect: ${bad}`);
     const id = `stk_${token(18)}`;
-    const name = body.data.client_name || 'AI app';
+    // Shown on the consent page ("{name} wants to use your Stokd"). No control, zero-width or direction-flipping
+    // characters, which exist in a name only to disguise it.
+    const name =
+      (body.data.client_name ?? '')
+        .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 60) || 'AI app';
     await db.insert(schema.oauthClients).values({ id, name, redirectUris: body.data.redirect_uris });
     return reply.code(201).send({
       client_id: id,
@@ -170,7 +248,7 @@ export async function agentRoutes(app: FastifyInstance) {
     response_type: z.literal('code'),
     client_id: z.string().max(80),
     redirect_uri: z.string().max(500),
-    code_challenge: z.string().min(43).max(128),
+    code_challenge: pkceChallenge,
     code_challenge_method: z.literal('S256'),
     state: z.string().max(500).optional(),
     scope: z.string().max(200).optional(),
@@ -184,7 +262,7 @@ export async function agentRoutes(app: FastifyInstance) {
     return { client, error: null };
   }
 
-  app.get('/oauth/authorize', async (req, reply) => {
+  app.get('/oauth/authorize', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
     const q = authorizeQuery.safeParse(req.query);
     if (!q.success) return reply.code(400).type('text/plain').send('This connect link is incomplete or uses an unsupported method.');
     const found = await checkClient(q.data.client_id, q.data.redirect_uri);
@@ -200,7 +278,7 @@ export async function agentRoutes(app: FastifyInstance) {
   });
 
   // The /connect page asks what it is approving (the app's name), then approves while signed in.
-  app.get('/v1/oauth/client', async (req) => {
+  app.get('/v1/oauth/client', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
     const q = parse(z.object({ client_id: z.string().max(80), redirect_uri: z.string().max(500) }), req.query);
     const found = await checkClient(q.client_id, q.redirect_uri);
     if (!found.client) throw new HttpError(400, 'bad_client', found.error);
@@ -209,7 +287,7 @@ export async function agentRoutes(app: FastifyInstance) {
 
   app.post('/v1/oauth/approve', { preHandler: requireAuth, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
     const b = parse(
-      z.object({ client_id: z.string().max(80), redirect_uri: z.string().max(500), code_challenge: z.string().min(43).max(128), state: z.string().max(500).optional() }),
+      z.object({ client_id: z.string().max(80), redirect_uri: z.string().max(500), code_challenge: pkceChallenge, state: z.string().max(500).optional() }),
       req.body,
     );
     const found = await checkClient(b.client_id, b.redirect_uri);
@@ -234,11 +312,17 @@ export async function agentRoutes(app: FastifyInstance) {
   // ------------------------------------------------------------------ token
 
   app.post('/oauth/token', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
-    const body = (req.body ?? {}) as Record<string, string>;
+    const grant = (req.body as { grant_type?: unknown } | undefined)?.grant_type;
+    if (grant !== 'authorization_code' && grant !== 'refresh_token') {
+      return oauthError(reply, 400, 'unsupported_grant_type', 'Use authorization_code or refresh_token');
+    }
+    // Every field a plain string of sane length: a JSON body could otherwise hand us arrays or objects.
+    const parsed = tokenBody.safeParse(req.body);
+    if (!parsed.success) return oauthError(reply, 400, 'invalid_request', 'Missing or malformed parameters');
+    const body = parsed.data;
 
     if (body.grant_type === 'authorization_code') {
       const { code, code_verifier: verifier, redirect_uri: redirectUri, client_id: clientId } = body;
-      if (!code || !verifier || !redirectUri || !clientId) return oauthError(reply, 400, 'invalid_request', 'Missing parameters');
       // Single use: take it out first so a replay finds nothing.
       const [row] = await db
         .delete(schema.oauthCodes)
@@ -267,14 +351,21 @@ export async function agentRoutes(app: FastifyInstance) {
 
     if (body.grant_type === 'refresh_token') {
       const { refresh_token: refresh, client_id: clientId } = body;
-      if (!refresh) return oauthError(reply, 400, 'invalid_request', 'Missing refresh_token');
-      const conn = await db.query.agentConnections.findFirst({
-        where: and(eq(schema.agentConnections.refreshHash, sha(refresh)), isNull(schema.agentConnections.revokedAt)),
-      });
-      if (!conn || (clientId && conn.clientId !== clientId)) return oauthError(reply, 400, 'invalid_grant', 'This connection was removed. Connect Stokd again.');
-      // Rotate: the old refresh token stops working.
+      // Rotate in one conditional update: the old refresh token stops working, and two requests racing
+      // with the same token can't both mint a live one.
       const next = token();
-      await db.update(schema.agentConnections).set({ refreshHash: sha(next), lastUsedAt: new Date() }).where(eq(schema.agentConnections.id, conn.id));
+      const [conn] = await db
+        .update(schema.agentConnections)
+        .set({ refreshHash: sha(next), lastUsedAt: new Date() })
+        .where(
+          and(
+            eq(schema.agentConnections.refreshHash, sha(refresh)),
+            isNull(schema.agentConnections.revokedAt),
+            ...(clientId ? [eq(schema.agentConnections.clientId, clientId)] : []),
+          ),
+        )
+        .returning();
+      if (!conn) return oauthError(reply, 400, 'invalid_grant', 'This connection was removed. Connect Stokd again.');
       return reply.header('cache-control', 'no-store').send({
         access_token: await issueAccess(conn.address, conn.id),
         token_type: 'Bearer',
@@ -284,7 +375,6 @@ export async function agentRoutes(app: FastifyInstance) {
       });
     }
 
-    return oauthError(reply, 400, 'unsupported_grant_type', 'Use authorization_code or refresh_token');
   });
 
   // ------------------------------------------------------------------ the person's Agents page
@@ -330,44 +420,53 @@ export async function agentRoutes(app: FastifyInstance) {
     // Saves the limits after the person signed the spend permission in their wallet.
     authed.put('/v1/me/agent-limits', async (req) => {
       if (!agentSpender) throw new HttpError(503, 'agents_off', 'Agent buying isn’t switched on for this server yet.');
-      const b = parse(
-        z.object({
-          perTrade: z.string().regex(/^\d+$/),
-          daily: z.string().regex(/^\d+$/),
-          permission: z.object({
-            signature: z.string(),
-            permissionHash: z.string().optional(),
-            chainId: z.number().optional(),
-            permission: z.object({
-              account: z.string(),
-              spender: z.string(),
-              token: z.string(),
-              allowance: z.string(),
-              period: z.number(),
-              start: z.number(),
-              end: z.number(),
-              salt: z.string(),
-              extraData: z.string(),
-            }),
-          }),
-        }),
-        req.body,
-      );
+      const b = parse(agentLimitsBody, req.body);
       const p = b.permission.permission;
-      // The permission must be this person's, for Stokd's spender, in USDC, per day, matching the daily cap.
-      if (p.account.toLowerCase() !== req.address.toLowerCase()) throw new HttpError(422, 'bad_permission', 'That permission is for another wallet.');
-      if (p.spender.toLowerCase() !== agentSpender.toLowerCase()) throw new HttpError(422, 'bad_permission', 'That permission is not for Stokd.');
-      if (p.token.toLowerCase() !== agentUsdc().toLowerCase()) throw new HttpError(422, 'bad_permission', 'That permission is not in USDC.');
-      if (p.period !== 86_400) throw new HttpError(422, 'bad_permission', 'The cap must reset daily.');
-      if (p.allowance !== b.daily) throw new HttpError(422, 'bad_permission', 'The signed daily cap doesn’t match.');
-      if (BigInt(b.perTrade) <= 0n || BigInt(b.perTrade) > BigInt(b.daily)) throw new HttpError(422, 'bad_limits', 'Per buy must be above $0 and no more than the daily cap.');
+      const problem = limitsProblem(b, {
+        address: req.address,
+        spender: agentSpender,
+        usdc: agentUsdc(),
+        squadChainId: env.SQUAD_CHAIN_ID,
+        rpcChainId: publicClient.chain.id,
+        nowS: Math.floor(Date.now() / 1000),
+      });
+      if (problem) throw problem;
+
+      // Rebuild the struct the wallet signed, recompute its EIP-712 hash (checked against the client's
+      // permissionHash and SpendPermissionManager.getHash), and check the signature is the account's.
+      let check: Awaited<ReturnType<typeof verifySpendPermission>>;
+      try {
+        check = await verifySpendPermission({
+          permission: {
+            account: p.account as Address,
+            spender: p.spender as Address,
+            token: p.token as Address,
+            allowance: BigInt(p.allowance),
+            period: p.period,
+            start: p.start,
+            end: p.end,
+            salt: BigInt(p.salt),
+            extraData: p.extraData as Hex,
+          },
+          signature: b.permission.signature as Hex,
+          claimedHash: b.permission.permissionHash as Hex,
+        });
+      } catch (err) {
+        req.log.warn({ err }, 'spend permission check failed');
+        throw new HttpError(503, 'chain_unavailable', 'Couldn’t check that permission on Base right now. Try again.');
+      }
+      if (!check.ok) {
+        if (check.reason === 'invalid_signature') throw new HttpError(400, 'invalid_signature', 'That permission wasn’t signed by this wallet.');
+        if (check.reason === 'revoked') throw new HttpError(422, 'bad_permission', 'That permission was revoked.');
+        throw new HttpError(400, 'invalid_signature', 'That permission doesn’t match what was signed.');
+      }
 
       const row = {
         perTrade: b.perTrade,
         daily: b.daily,
         chainId: env.SQUAD_CHAIN_ID,
         permission: b.permission as unknown as Record<string, unknown>,
-        permissionHash: b.permission.permissionHash ?? null,
+        permissionHash: check.hash,
         updatedAt: new Date(),
       };
       await db.insert(schema.agentLimits).values({ address: req.address, ...row }).onConflictDoUpdate({ target: schema.agentLimits.address, set: row });

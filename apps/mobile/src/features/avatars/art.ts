@@ -97,10 +97,11 @@ function earring(g: Grid, c = GOLD) {
 // ---------------------------------------------------------------- the collection
 
 type Character = {
+  /** Translation key of the character's name (src/lib/i18n/en/onboarding.ts). */
   name: string;
   /** Flat backdrop colour, also used for the glow behind the big preview. */
   bg: string;
-  /** Traits shown as chips in the picker. */
+  /** Traits shown as chips in the picker, as translation keys. */
   traits: readonly string[];
   draw: (g: Grid) => void;
   /** Background decoration painted after the outline (stars, sparkles). */
@@ -109,9 +110,9 @@ type Character = {
 
 export const avatars = {
   'pfp-01': {
-    name: 'Degen',
+    name: 'avatars.name.degen',
     bg: '#6FA8DC',
-    traits: ['Red beanie', 'Shades', 'Gold chain'],
+    traits: ['avatars.trait.redBeanie', 'avatars.trait.shades', 'avatars.trait.goldChain'],
     draw: (g) => {
       bust(g, '#C68B5E', '#A8714A', '#1F2A44');
       eyes(g);
@@ -129,9 +130,9 @@ export const avatars = {
   },
 
   'pfp-02': {
-    name: 'Bull',
+    name: 'avatars.name.bull',
     bg: '#3FA96B',
-    traits: ['Ivory horns', 'Nose ring', 'Green tee'],
+    traits: ['avatars.trait.ivoryHorns', 'avatars.trait.noseRing', 'avatars.trait.greenTee'],
     draw: (g) => {
       bust(g, '#6B3E26', '#55301D', '#E9F5EC', { ears: false });
       // Ears out sideways, horns curling up.
@@ -151,9 +152,9 @@ export const avatars = {
   },
 
   'pfp-03': {
-    name: 'Ape',
+    name: 'avatars.name.ape',
     bg: '#F2A93B',
-    traits: ['Teal snapback', 'Sleepy eyes', 'Gold hoop'],
+    traits: ['avatars.trait.tealSnapback', 'avatars.trait.sleepyEyes', 'avatars.trait.goldHoop'],
     draw: (g) => {
       bust(g, '#5A3B26', '#4A3020', '#F4EFE6', { ears: false });
       // Big ears with light insides.
@@ -179,9 +180,9 @@ export const avatars = {
   },
 
   'pfp-04': {
-    name: 'Bot',
+    name: 'avatars.name.bot',
     bg: '#F28DB2',
-    traits: ['Antenna', 'Cyan visor', 'Rivets'],
+    traits: ['avatars.trait.antenna', 'avatars.trait.cyanVisor', 'avatars.trait.rivets'],
     draw: (g) => {
       bust(g, '#AEB6C2', '#8C95A3', '#3A3F4B', { square: true, ears: false });
       // Bolt ears.
@@ -203,9 +204,9 @@ export const avatars = {
   },
 
   'pfp-05': {
-    name: 'Kitty',
+    name: 'avatars.name.kitty',
     bg: '#8E6BD8',
-    traits: ['Ginger fur', 'Heart shades', 'Whiskers'],
+    traits: ['avatars.trait.gingerFur', 'avatars.trait.heartShades', 'avatars.trait.whiskers'],
     draw: (g) => {
       bust(g, '#F09A3E', '#D47F2A', '#F6E2A0', { ears: false });
       // Pointy ears.
@@ -229,9 +230,9 @@ export const avatars = {
   },
 
   'pfp-06': {
-    name: 'Vibes',
+    name: 'avatars.name.vibes',
     bg: '#F6E2A0',
-    traits: ['Big afro', 'Gold cans', 'Hoop'],
+    traits: ['avatars.trait.bigAfro', 'avatars.trait.goldCans', 'avatars.trait.hoop'],
     draw: (g) => {
       ellipse(g, 11.5, 7.5, 8.5, 6.5, '#2A1E18');
       bust(g, '#7B4B2E', '#663C24', '#E84A5F');
@@ -252,9 +253,9 @@ export const avatars = {
   },
 
   'pfp-07': {
-    name: 'Moon',
+    name: 'avatars.name.moon',
     bg: '#1E2A5A',
-    traits: ['Space helmet', 'Freckles', 'To the moon'],
+    traits: ['avatars.trait.spaceHelmet', 'avatars.trait.freckles', 'avatars.trait.toTheMoon'],
     draw: (g) => {
       // Helmet glass behind the head, collar ring at the neck.
       ellipse(g, 11.5, 11, 9.5, 9.5, '#3A5A9E');

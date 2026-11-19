@@ -4,6 +4,7 @@
  * render reliably; colours match the app (warm black, gold).
  */
 import { env } from '../env.js';
+import { formatUsdc } from '../money.js';
 
 export type Mail = { subject: string; html: string; text: string };
 
@@ -11,10 +12,10 @@ const C = { bg: '#0c0b0a', card: '#1a1917', line: '#2a2825', fg: '#edebe6', mute
 const FONT = `-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif`;
 
 export const esc = (v: string) =>
-  v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
-export const usd = (baseUnits: string | bigint) =>
-  (Number(baseUnits) / 1e6).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+/** "$1,234.56" from USDC base units, exactly (no float rounding). */
+export const usd = (baseUnits: string | bigint) => formatUsdc(baseUnits);
 
 type Layout = { preheader: string; title: string; body: string; cta?: { label: string; url: string }; unsubscribeUrl?: string };
 

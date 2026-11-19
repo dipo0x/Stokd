@@ -82,7 +82,7 @@ export default function StockPage({ params }: { params: Promise<{ address: strin
         <div className="tm-a-chart">
           {d ? (
             <ChartCard address={address} detail={d} tradable={tradable} live={live} onHover={setHover} hover={hover} />
-          ) : (
+          ) : q.detail.isError ? null : (
             <section className="tm-card"><div className="skel" style={{ height: 420 }} /></section>
           )}
         </div>
@@ -97,7 +97,7 @@ export default function StockPage({ params }: { params: Promise<{ address: strin
               squads={{ data: q.squads.data, loading: q.squads.isLoading }}
               holders={{ data: q.holders.data, loading: q.holders.isLoading }}
             />
-          ) : (
+          ) : q.detail.isError ? null : (
             <section className="tm-card"><div className="skel" style={{ height: 260 }} /></section>
           )}
         </div>

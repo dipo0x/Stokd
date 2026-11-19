@@ -14,11 +14,13 @@ import { SponsorCards } from '@/features/sponsor/SponsorCards';
 import { useStocks } from '@/features/stocks/useStocks';
 import { ApiError, signOut } from '@/lib/api';
 import { useQuery } from '@/lib/cache';
+import { useT, type Key } from '@/lib/i18n';
 import { queries } from '@/lib/queries';
 import { ease, useKeyframes } from '@/motion';
 import { colors, fonts, tracking } from '@/theme';
 
 import { useCash } from '@/lib/network';
+import { usePushRegistration } from '@/lib/push';
 import { useShake } from '@/lib/shake';
 import { useNetWorthSeries } from '@/lib/netWorthLog';
 import { ASK_STARTERS } from '@/features/ask/AskScreen';
@@ -29,6 +31,8 @@ import { ExploreRow } from './ExploreRow';
 import { localMoneyUnits, useCurrency } from '@/lib/currency';
 import { marketStatus } from './numbers';
 import { HOT_CARD_WIDTH, HotStockCard, StockRow, TickerChip } from './StockCards';
+import { GlassChip, GlassGroup } from '@/components/Glass';
+import { Liquid } from '@/components/Liquid';
 
 /** Fades a section up into place, staggered by `delay` seconds. */
 function Reveal({ delay, children }: { delay: number; children: ReactNode }) {
@@ -40,9 +44,11 @@ function Reveal({ delay, children }: { delay: number; children: ReactNode }) {
 
 const TABS = ['Stocks', 'Squads', 'Watchlist'] as const;
 type Tab = (typeof TABS)[number];
+const TAB_LABEL: Record<Tab, Key> = { Stocks: 'home.tab.stocks', Squads: 'home.tab.squads', Watchlist: 'home.tab.watchlist' };
 
 export function HomeScreen() {
   useCurrency();
+  const t = useT();
   const insets = useSafeAreaInsets();
   const me = useQuery(queries.me());
   const user = me.data ?? null;
@@ -60,9 +66,12 @@ export function HomeScreen() {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     setHidden((h) => !h);
   });
+  // Signed in: keep this phone's push token registered (asks nothing; the prompt comes later).
+  usePushRegistration();
   const [copied, setCopied] = useState(false);
   const { stocks, error: stocksError, load: loadStocks, watch, toggleWatch } = useStocks();
-  const market = useMemo(() => marketStatus(), []);
+  // Rebuilt on a language switch, since the words come back translated.
+  const market = useMemo(() => marketStatus(), [t]);
 
   useEffect(() => {
     const err = me.error;
@@ -113,12 +122,11 @@ export function HomeScreen() {
       >
         <Reveal delay={0}>
           <View style={styles.top}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Settings" onPress={() => router.push('/settings')}>
-              <Person avatar={user?.avatar} size={42} />
+            <Pressable accessibilityRole="button" accessibilityLabel={t('home.settings')} onPress={() => router.push('/settings')} style={({ pressed }) => [styles.me, pressed && { opacity: 0.8 }]}>
+              <Person avatar={user?.avatar} size={44} />
             </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Copy wallet address"
+            <Liquid
+              accessibilityLabel={t('home.copyAddress')}
               disabled={!user?.address}
               onPress={() => {
                 if (!user?.address) return;
@@ -127,14 +135,14 @@ export function HomeScreen() {
                 setCopied(true);
                 setTimeout(() => setCopied(false), 1400);
               }}
-              style={({ pressed }) => [styles.addrPill, pressed && { opacity: 0.6 }]}
+              style={styles.addrPill}
             >
-              <Text style={styles.addrText}>{copied ? 'Copied' : user?.address ? `${user.address.slice(0, 6)}…${user.address.slice(-4)}` : '—'}</Text>
-              <Icon name={copied ? 'check' : 'copy'} size={14} color={copied ? colors.up : colors.dim} strokeWidth={1.8} />
-            </Pressable>
+              <Icon name={copied ? 'check' : 'wallet'} size={16} color={copied ? colors.up : colors.goldSoft} strokeWidth={1.9} />
+              <Text style={styles.addrText}>{copied ? t('home.copied') : user?.address ? `${user.address.slice(0, 6)}…${user.address.slice(-4)}` : '—'}</Text>
+            </Liquid>
             <View style={styles.topRight}>
-              <GlassIconButton icon="search" accessibilityLabel="Search" onPress={() => router.push('/search')} />
-              <GlassIconButton icon="bell" accessibilityLabel="Notifications" onPress={() => router.push('/activity')} />
+              <GlassIconButton icon="search" size={44} accessibilityLabel={t('home.search')} onPress={() => router.push('/search')} />
+              <GlassIconButton icon="bell" size={44} accessibilityLabel={t('home.notifications')} onPress={() => router.push('/activity')} />
             </View>
           </View>
         </Reveal>
@@ -153,38 +161,38 @@ export function HomeScreen() {
             marks={worth.marks}
             onDeposit={() => router.push('/add-money')}
             onReceive={() => router.push('/add-money/receive')}
-            subline={`${localMoneyUnits(cash)} to invest  ·  ${localMoneyUnits(invested)} in stocks`}
+            onMore={() => router.push('/settings')}
+            subline={t('home.balance.subline', { cash: localMoneyUnits(cash), invested: localMoneyUnits(invested) })}
           />
           <SponsorCards />
         </Reveal>
 
         <Reveal delay={0.12}>
-          <Pressable accessibilityRole="button" onPress={() => router.push('/ask')} style={({ pressed }) => [styles.ask, pressed && { opacity: 0.8 }]}>
+          <Liquid accessibilityLabel={t('home.ask')} onPress={() => router.push('/ask')} style={styles.ask}>
             <View style={styles.askIcon}>
               <Icon name="sparkles" size={18} color={colors.goldSoft} strokeWidth={1.8} />
             </View>
-            <Text style={styles.askText}>Ask Stokd for a mix…</Text>
+            <Text style={styles.askText}>{t('home.ask')}</Text>
             <Icon name="arrowRight" size={16} color={colors.dim} strokeWidth={2} />
-          </Pressable>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.askChips}>
-            {ASK_STARTERS.map((q) => (
-              <Pressable key={q} accessibilityRole="button" onPress={() => router.push({ pathname: '/ask', params: { q } })} style={({ pressed }) => [styles.askChip, pressed && { opacity: 0.7 }]}>
-                <Text style={styles.askChipText}>{q}</Text>
-              </Pressable>
-            ))}
-          </ScrollView>
+          </Liquid>
         </Reveal>
+        {/* Outside the fade-in: native glass inside a horizontal scroller doesn't come back after a fade. */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.askChips}>
+          {ASK_STARTERS.map((q) => (
+            <GlassChip key={q} height={34} label={t(q)} onPress={() => router.push({ pathname: '/ask', params: { q: t(q) } })} style={{ paddingHorizontal: 0 }} textStyle={styles.askChipText} />
+          ))}
+        </ScrollView>
 
         <Reveal delay={0.16}>
           <View style={styles.sectionHead}>
             <View>
-              <Text style={styles.h2}>Hot stocks</Text>
-              <Text style={styles.sub}>Biggest moves today</Text>
+              <Text style={styles.h2}>{t('home.hot.title')}</Text>
+              <Text style={styles.sub}>{t('home.hot.sub')}</Text>
             </View>
             <View style={styles.marketStatus}>
               <View style={[styles.marketDot, { backgroundColor: market.open ? colors.up : colors.mute }]} />
               <Text style={styles.marketText} numberOfLines={1}>
-                {market.detail.split('.')[0]!.replace(/ today/, '').replace(/^Closes in /, 'Closes in ')}
+                {market.short}
               </Text>
             </View>
           </View>
@@ -202,7 +210,7 @@ export function HomeScreen() {
             </ScrollView>
           ) : (
             <Text style={styles.empty}>
-              {stocks === null ? 'Loading stocks…' : stocksError ? 'Can’t reach Stokd. Pull down to retry.' : 'No live prices right now.'}
+              {stocks === null ? t('home.loadingStocks') : stocksError ? t('home.offline') : t('home.noPrices')}
             </Text>
           )}
 
@@ -224,29 +232,18 @@ export function HomeScreen() {
         <Reveal delay={0.24}>
           <View style={styles.sectionHead}>
             <View>
-              <Text style={styles.h2}>Explore</Text>
-              <Text style={styles.sub}>Stocks, squads and your watchlist</Text>
+              <Text style={styles.h2}>{t('home.explore.title')}</Text>
+              <Text style={styles.sub}>{t('home.explore.sub')}</Text>
             </View>
             <Text accessibilityRole="button" onPress={() => router.navigate('/stocks')} style={styles.seeAll}>
-              See all
+              {t('home.seeAll')}
             </Text>
           </View>
-          <View style={styles.tabs}>
-            {TABS.map((t) => (
-              <Text
-                key={t}
-                accessibilityRole="button"
-                accessibilityState={{ selected: tab === t }}
-                onPress={() => {
-                  Haptics.selectionAsync();
-                  setTab(t);
-                }}
-                style={[styles.tabChip, tab === t ? styles.tabOn : styles.tabOff]}
-              >
-                {t}
-              </Text>
+          <GlassGroup style={styles.tabs}>
+            {TABS.map((id) => (
+              <GlassChip key={id} label={t(TAB_LABEL[id])} selected={tab === id} onPress={() => setTab(id)} textStyle={{ fontSize: 14.5 }} />
             ))}
-          </View>
+          </GlassGroup>
 
           <View style={styles.list}>
             {tab === 'Squads' ? (
@@ -255,7 +252,7 @@ export function HomeScreen() {
                   <ExploreRow key={s.id} squad={s} onPress={() => router.push({ pathname: '/squad/[id]', params: { id: s.id } })} />
                 ))}
                 {squads !== null && squads.length === 0 && (
-                  <Text style={styles.emptyInline}>No open squads yet. Start one from any stock.</Text>
+                  <Text style={styles.emptyInline}>{t('home.noSquads')}</Text>
                 )}
               </>
             ) : (
@@ -271,7 +268,7 @@ export function HomeScreen() {
                 ))}
                 {stocks !== null && list.length === 0 && (
                   <Text style={styles.emptyInline}>
-                    {tab === 'Watchlist' ? 'Star a stock on its page to watch it here.' : 'Nothing to show.'}
+                    {tab === 'Watchlist' ? t('home.watchEmpty') : t('home.nothing')}
                   </Text>
                 )}
               </>
@@ -312,9 +309,18 @@ const styles = StyleSheet.create({
     backgroundImage:
       'radial-gradient(90% 55% at 55% 0%, rgba(118,96,120,0.55), rgba(118,96,120,0) 75%), radial-gradient(60% 40% at 0% 10%, rgba(150,120,80,0.28), rgba(150,120,80,0) 70%), linear-gradient(180deg, rgba(44,36,40,0.55), rgba(12,11,10,0) 90%)',
   },
-  top: { marginHorizontal: 20, marginTop: 4, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  addrPill: { flex: 1, marginRight: 'auto', alignSelf: 'center', height: 32, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  addrText: { fontFamily: fonts.semibold, fontSize: 13, letterSpacing: tracking(0.2, 13), color: colors.mute },
+  top: { marginHorizontal: 20, marginTop: 4, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  addrPill: {
+    marginRight: 'auto',
+    height: 44,
+    paddingHorizontal: 16,
+    borderRadius: 22,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  addrText: { fontFamily: fonts.semibold, fontSize: 14, letterSpacing: tracking(0.2, 14), color: colors.fg },
+  me: { width: 44, height: 44, borderRadius: 22, overflow: 'hidden' },
   topRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
 
   hero: { marginHorizontal: 20, marginTop: 20, gap: 6 },
@@ -329,11 +335,10 @@ const styles = StyleSheet.create({
   marketText: { fontFamily: fonts.medium, fontSize: 12.5, color: colors.mute },
   marketDetail: { fontFamily: fonts.medium, color: colors.mute },
 
-  ask: { marginHorizontal: 20, marginTop: 26, height: 52, paddingLeft: 8, paddingRight: 16, borderRadius: 26, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.08)' },
+  ask: { marginHorizontal: 20, marginTop: 26, height: 52, paddingLeft: 8, paddingRight: 16, borderRadius: 26, flexDirection: 'row', alignItems: 'center', gap: 10 },
   askIcon: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(217,208,174,0.12)' },
   askText: { flex: 1, fontFamily: fonts.semibold, fontSize: 15, color: colors.mute },
   askChips: { paddingHorizontal: 20, paddingTop: 10, gap: 8 },
-  askChip: { height: 34, paddingHorizontal: 13, borderRadius: 17, justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.05)' },
   askChipText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.subtle },
   sectionHead: { marginHorizontal: 20, marginTop: 30, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
   h2: { fontFamily: fonts.extrabold, fontSize: 24, letterSpacing: tracking(-2.5, 24), color: colors.fg },
@@ -344,9 +349,6 @@ const styles = StyleSheet.create({
   strip: { paddingTop: 30 },
 
   tabs: { marginHorizontal: 20, marginTop: 16, flexDirection: 'row', gap: 8 },
-  tabChip: { overflow: 'hidden', height: 40, lineHeight: 40, paddingHorizontal: 18, borderRadius: 20, fontFamily: fonts.bold, fontSize: 14.5 },
-  tabOn: { backgroundColor: colors.pill, color: colors.ink },
-  tabOff: { backgroundColor: 'rgba(255,255,255,0.06)', color: colors.fg },
 
   list: { marginHorizontal: 20, marginTop: 8, minHeight: 560 },
   empty: { marginHorizontal: 20, marginTop: 14, fontFamily: fonts.medium, fontSize: 14, color: colors.mute },

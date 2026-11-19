@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/Icon';
 import { flagOf } from '@/lib/countries';
 import { CURRENCIES, type Currency } from '@/lib/currency';
+import { useT } from '@/lib/i18n';
 import { colors, fonts, tracking } from '@/theme';
 
 type Props = {
@@ -16,6 +17,7 @@ type Props = {
 
 /** Full-height sheet of currencies with their flags, searchable by name or code. Same look as the country picker. */
 export function CurrencyPicker({ visible, selected, onSelect, onClose }: Props) {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const [query, setQuery] = useState('');
 
@@ -31,19 +33,19 @@ export function CurrencyPicker({ visible, selected, onSelect, onClose }: Props) 
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose} onDismiss={() => setQuery('')}>
       <View style={[styles.sheet, { paddingTop: top }]}>
         <View style={styles.header}>
-          <Text style={styles.title}>Currency</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={10} onPress={onClose} style={styles.close}>
+          <Text style={styles.title}>{t('settings.currency')}</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('settings.close')} hitSlop={10} onPress={onClose} style={styles.close}>
             <Icon name="close" size={18} color={colors.subtle} />
           </Pressable>
         </View>
-        <Text style={styles.note}>Balances and totals show in this currency. Your money stays in USDC.</Text>
+        <Text style={styles.note}>{t('settings.currencyPicker.note')}</Text>
 
         <View style={styles.search}>
           <Icon name="search" size={18} color={colors.mute} />
           <TextInput
             value={query}
             onChangeText={setQuery}
-            placeholder="Search currencies"
+            placeholder={t('settings.currencyPicker.search')}
             placeholderTextColor={colors.dim}
             autoCorrect={false}
             autoCapitalize="none"
@@ -75,7 +77,7 @@ export function CurrencyPicker({ visible, selected, onSelect, onClose }: Props) 
               </Pressable>
             );
           }}
-          ListEmptyComponent={<Text style={styles.empty}>No currency matches “{query.trim()}”</Text>}
+          ListEmptyComponent={<Text style={styles.empty}>{t('settings.currencyPicker.empty', { query: query.trim() })}</Text>}
         />
       </View>
     </Modal>

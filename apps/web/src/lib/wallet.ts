@@ -11,12 +11,26 @@ let provider: Awaited<ReturnType<Awaited<ReturnType<typeof load>>['getProvider']
 async function load() {
   const { createBaseAccountSDK } = await import('@base-org/account');
   // Base Sepolia too: squads (and the agents' spend permission) run there while testing.
-  return createBaseAccountSDK({ appName: 'Stokd', appChainIds: [8453, 84532] });
+  // Telemetry off: the SDK runs it by injecting an inline <script>, which the site's CSP blocks by design.
+  return createBaseAccountSDK({ appName: 'Stokd', appChainIds: [8453, 84532], preference: { telemetry: false } });
 }
 
 export async function walletProvider() {
   if (!provider) provider = (await load()).getProvider();
   return provider;
+}
+
+/**
+ * Stokd's Base Builder Code as an ERC-8021 data suffix (codes, their length, schema 0, the marker), so Base
+ * credits the app for what people do through it. Contracts ignore the extra calldata. Public by design.
+ */
+const BUILDER_CODE = process.env.NEXT_PUBLIC_BUILDER_CODE ?? 'bc_rncudwr8';
+const ERC_8021_MARKER = '80218021802180218021802180218021';
+export function builderSuffix(): Hex | null {
+  if (!BUILDER_CODE) return null;
+  const codes = new TextEncoder().encode(BUILDER_CODE);
+  const hex = Array.from(codes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `0x${hex}${codes.length.toString(16).padStart(2, '0')}00${ERC_8021_MARKER}` as Hex;
 }
 
 export const isUserCancel = (err: unknown) => {
@@ -31,18 +45,30 @@ export const isUserCancel = (err: unknown) => {
 export async function sendCalls(from: string, calls: Call[]): Promise<string> {
   const p = await walletProvider();
   const normalised = calls.map((c) => ({ to: c.to as Hex, data: c.data as Hex, value: (c.value && c.value !== '0' ? `0x${BigInt(c.value).toString(16)}` : '0x0') as Hex }));
+  const suffix = builderSuffix();
   try {
     const res = (await p.request({
       method: 'wallet_sendCalls',
-      params: [{ version: '2.0.0', chainId: BASE_HEX, from, atomicRequired: false, calls: normalised }],
+      params: [
+        {
+          version: '2.0.0',
+          chainId: BASE_HEX,
+          from,
+          atomicRequired: false,
+          calls: normalised,
+          // Wallets that don't know this capability ignore it (optional), so it can never block a send.
+          ...(suffix ? { capabilities: { dataSuffix: { value: suffix, optional: true } } } : {}),
+        },
+      ],
     })) as { id?: string } | string;
     return typeof res === 'string' ? res : (res.id ?? '');
   } catch (err) {
     if (isUserCancel(err)) throw err;
-    // Older wallets: send them one by one.
+    // Older wallets: send them one by one, with the code on the last one (the one that carries the trade).
     let last = '';
-    for (const c of normalised) {
-      last = (await p.request({ method: 'eth_sendTransaction', params: [{ from, to: c.to, data: c.data, value: c.value }] })) as string;
+    for (const [i, c] of normalised.entries()) {
+      const data = suffix && i === normalised.length - 1 ? (`${c.data}${suffix.slice(2)}` as Hex) : c.data;
+      last = (await p.request({ method: 'eth_sendTransaction', params: [{ from, to: c.to, data, value: c.value }] })) as string;
     }
     return last;
   }

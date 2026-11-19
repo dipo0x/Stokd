@@ -9,6 +9,7 @@ import { OptionSheet } from '@/components/OptionSheet';
 import { TickerBadge } from '@/features/home/TickerBadge';
 import { BaseLogo } from './BaseLogo';
 import { localMoney } from '@/lib/currency';
+import { intlTag, useT, type Key } from '@/lib/i18n';
 import { colors, fonts, tracking } from '@/theme';
 
 import { CATEGORIES, flow, monthKey, monthName, STATUSES } from './shared';
@@ -25,10 +26,11 @@ const KIND: Record<ActivityItem['kind'], { icon: IconName; tone: string }> = {
   refund: { icon: 'undo', tone: colors.body },
 };
 
-const STATUS_LABEL: Record<ActivityItem['status'], string> = { completed: 'Completed', pending: 'Pending', reversed: 'Reversed' };
+const STATUS_LABEL: Record<ActivityItem['status'], Key> = { completed: 'activity.status.completed', pending: 'activity.status.pending', reversed: 'activity.status.reversed' };
 
 /** Every move of the person's money and stock: filter by category, status and month, and email a statement. */
 export function ActivityScreen() {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const { items: all } = useActivity();
   const [category, setCategory] = useState('all');
@@ -58,31 +60,31 @@ export function ActivityScreen() {
   return (
     <View style={styles.root}>
       <ScreenHeader
-        title="Activity"
+        title={t('activity.title')}
         right={
-          <Pressable accessibilityRole="button" accessibilityLabel="Statements" hitSlop={8} onPress={() => router.push('/statement')} style={styles.statementBtn}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('activity.statements')} hitSlop={8} onPress={() => router.push('/statement')} style={styles.statementBtn}>
             <Icon name="receipt" size={16} color={colors.fg} strokeWidth={2} />
-            <Text style={styles.statementText}>Statements</Text>
+            <Text style={styles.statementText}>{t('activity.statements')}</Text>
           </Pressable>
         }
       />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 32 }}>
         <View style={styles.summary}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.kicker}>MONEY IN</Text>
+            <Text style={styles.kicker}>{t('activity.moneyIn')}</Text>
             <Text style={[styles.big, { color: colors.up }]}>{localMoney(totals.inn)}</Text>
           </View>
           <View style={styles.rule} />
           <View style={{ flex: 1, paddingLeft: 18 }}>
-            <Text style={styles.kicker}>MONEY OUT</Text>
+            <Text style={styles.kicker}>{t('activity.moneyOut')}</Text>
             <Text style={styles.big}>{localMoney(totals.out)}</Text>
           </View>
         </View>
 
         <View style={styles.selects}>
-          <Select label={CATEGORIES.find((c) => c.id === category)!.label} on={category !== 'all'} onPress={() => setOpen('category')} />
-          <Select label={STATUSES.find((x) => x.id === status)!.label} on={status !== 'all'} onPress={() => setOpen('status')} />
-          <Select label={month === 'all' ? 'All time' : monthName(month)} on={month !== 'all'} onPress={() => setOpen('month')} />
+          <Select label={t(CATEGORIES.find((c) => c.id === category)!.label)} on={category !== 'all'} onPress={() => setOpen('category')} />
+          <Select label={t(STATUSES.find((x) => x.id === status)!.label)} on={status !== 'all'} onPress={() => setOpen('status')} />
+          <Select label={month === 'all' ? t('activity.allTime') : monthName(month)} on={month !== 'all'} onPress={() => setOpen('month')} />
         </View>
 
         {groups.map(([key, rows]) => (
@@ -111,14 +113,14 @@ export function ActivityScreen() {
                   <View style={{ flex: 1 }}>
                     <Text style={styles.rowTitle}>{it.title}</Text>
                     <Text style={styles.rowSub}>
-                      {new Date(it.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} · {it.subtitle}
+                      {new Date(it.at).toLocaleDateString(intlTag(), { month: 'short', day: 'numeric' })} · {it.subtitle}
                     </Text>
                   </View>
                   <View style={{ alignItems: 'flex-end', gap: 2 }}>
                     <Text style={[styles.amount, (it.kind === 'filled' || it.kind === 'deposit' || it.kind === 'refund') && { color: colors.up }, it.status === 'reversed' && { color: colors.mute, textDecorationLine: 'line-through' }]}>
                       {it.amount}
                     </Text>
-                    <Text style={[styles.status, it.status === 'pending' && { color: colors.goldSoft }]}>{STATUS_LABEL[it.status]}</Text>
+                    <Text style={[styles.status, it.status === 'pending' && { color: colors.goldSoft }]}>{t(STATUS_LABEL[it.status])}</Text>
                   </View>
                 </View>
               );
@@ -127,36 +129,31 @@ export function ActivityScreen() {
         ))}
         {items.length === 0 && (
           <Text style={styles.empty}>
-            {all === null ? 'Loading…' : all.length === 0 ? 'Nothing yet. Money you add and squads you join show up here.' : 'Nothing matches these filters.'}
+            {all === null ? t('common.loading') : all.length === 0 ? t('activity.empty') : t('activity.noMatch')}
           </Text>
         )}
       </ScrollView>
 
       <OptionSheet
         visible={open === 'category'}
-        title="Category"
-        options={CATEGORIES.map((c) => ({ id: c.id, label: c.label }))}
+        title={t('activity.category')}
+        options={CATEGORIES.map((c) => ({ id: c.id, label: t(c.label) }))}
         selected={category}
         onSelect={setCategory}
         onClose={() => setOpen(null)}
       />
       <OptionSheet
         visible={open === 'status'}
-        title="Status"
-        options={[
-          { id: 'all', label: 'All statuses' },
-          { id: 'completed', label: 'Completed' },
-          { id: 'pending', label: 'Pending' },
-          { id: 'reversed', label: 'Reversed' },
-        ]}
+        title={t('activity.status')}
+        options={STATUSES.map((x) => ({ id: x.id, label: t(x.label) }))}
         selected={status}
         onSelect={setStatus}
         onClose={() => setOpen(null)}
       />
       <OptionSheet
         visible={open === 'month'}
-        title="Month"
-        options={[{ id: 'all', label: 'All time' }, ...months.map((m) => ({ id: m, label: monthName(m) }))]}
+        title={t('activity.month')}
+        options={[{ id: 'all', label: t('activity.allTime') }, ...months.map((m) => ({ id: m, label: monthName(m) }))]}
         selected={month}
         onSelect={setMonth}
         onClose={() => setOpen(null)}

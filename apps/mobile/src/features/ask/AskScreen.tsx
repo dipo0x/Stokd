@@ -9,14 +9,16 @@ import { GlassIconButton } from '@/components/GlassIconButton';
 import { TickerBadge } from '@/features/home/TickerBadge';
 import { ApiError, askStokd, type Mix } from '@/lib/api';
 import { useQuery } from '@/lib/cache';
+import { t as tr, useT, type Key } from '@/lib/i18n';
 import { queries } from '@/lib/queries';
 import { colors, fonts, tracking } from '@/theme';
 
 import { ReviewMix } from './ReviewMix';
 
 /** Prompts worth tapping before you have typed anything. */
-export const ASK_STARTERS = ['$50 across the chip makers', 'A calm mix for a first buy', 'Equal weight on the big five', 'Whatever moved most today'];
-const FIXED_TWEAKS = ['Make it equal', 'Use $25', 'Use $100'];
+/** Translation keys; translate them where they are drawn or sent. */
+export const ASK_STARTERS: Key[] = ['ask.starter.chips', 'ask.starter.calm', 'ask.starter.bigFive', 'ask.starter.moved'];
+const FIXED_TWEAKS: Key[] = ['ask.tweak.equal', 'ask.tweak.25', 'ask.tweak.100'];
 
 type Turn = { id: number; prompt: string; mix: Mix | null; error: string | null };
 
@@ -25,6 +27,7 @@ type Turn = { id: number; prompt: string; mix: Mix | null; error: string | null 
  * a tap, then review every line and let your wallet approve. The agent only proposes.
  */
 export function AskScreen() {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ q?: string }>();
   const stocks = useQuery(queries.stocks()).data ?? null;
@@ -34,7 +37,7 @@ export function AskScreen() {
   const [reviewing, setReviewing] = useState<Mix | null>(null);
   const scroll = useRef<ScrollViewInstance>(null);
   const nextId = useRef(1);
-  const latest = [...turns].reverse().find((t) => t.mix)?.mix ?? null;
+  const latest = [...turns].reverse().find((x) => x.mix)?.mix ?? null;
 
   const ask = async (prompt: string) => {
     const clean = prompt.trim();
@@ -42,7 +45,7 @@ export function AskScreen() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setText('');
     const id = nextId.current++;
-    setTurns((t) => [...t, { id, prompt: clean, mix: null, error: null }]);
+    setTurns((ts) => [...ts, { id, prompt: clean, mix: null, error: null }]);
     setBusy(true);
     try {
       const { mix } = await askStokd({
@@ -50,17 +53,17 @@ export function AskScreen() {
         budgetUsd: latest?.budgetUsd,
         current: latest?.lines.map((l) => ({ address: l.address, pct: l.pct })),
       });
-      setTurns((t) => t.map((x) => (x.id === id ? { ...x, mix } : x)));
+      setTurns((ts) => ts.map((x) => (x.id === id ? { ...x, mix } : x)));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (err) {
       // A server without Ask Stokd answers 404 (route missing) or 503 (no AI key): say so plainly, never the raw route.
       const msg =
         err instanceof ApiError
           ? err.status === 404 || err.code === 'ask_unavailable'
-            ? 'Ask Stokd isn’t switched on yet. Try again soon.'
+            ? tr('ask.unavailable')
             : err.message
-          : 'Couldn’t reach Ask Stokd. Check your connection.';
-      setTurns((t) => t.map((x) => (x.id === id ? { ...x, error: msg } : x)));
+          : tr('ask.offline');
+      setTurns((ts) => ts.map((x) => (x.id === id ? { ...x, error: msg } : x)));
     } finally {
       setBusy(false);
     }
@@ -77,8 +80,8 @@ export function AskScreen() {
   }, [params.q]);
 
   useEffect(() => {
-    const t = setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 60);
-    return () => clearTimeout(t);
+    const id = setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 60);
+    return () => clearTimeout(id);
   }, [turns.length, busy]);
 
   const iconOf = (address: string) => stocks?.find((s) => s.address.toLowerCase() === address.toLowerCase())?.icon ?? null;
@@ -87,8 +90,8 @@ export function AskScreen() {
     <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={styles.grabber} />
       <View style={styles.header}>
-        <GlassIconButton icon="close" size={40} accessibilityLabel="Close" onPress={() => router.back()} />
-        <Text style={styles.headerTitle}>Ask Stokd</Text>
+        <GlassIconButton icon="close" size={40} accessibilityLabel={t('common.close')} onPress={() => router.back()} />
+        <Text style={styles.headerTitle}>{t('ask.title')}</Text>
         <View style={{ width: 40 }} />
       </View>
 
@@ -98,37 +101,37 @@ export function AskScreen() {
             <View style={styles.spark}>
               <Icon name="sparkles" size={26} color={colors.goldSoft} strokeWidth={1.7} />
             </View>
-            <Text style={styles.introTitle}>Say what you want.{'\n'}Get a mix you can buy in one go.</Text>
-            <Text style={styles.introNote}>Stokd proposes. You review every line. Your wallet approves. Real stocks on Base, live prices, no advice.</Text>
+            <Text style={styles.introTitle}>{t('ask.intro.title')}</Text>
+            <Text style={styles.introNote}>{t('ask.intro.note')}</Text>
             <View style={styles.starters}>
               {ASK_STARTERS.map((s) => (
-                <Pressable key={s} accessibilityRole="button" onPress={() => ask(s)} style={({ pressed }) => [styles.starter, pressed && { opacity: 0.7 }]}>
-                  <Text style={styles.starterText}>{s}</Text>
+                <Pressable key={s} accessibilityRole="button" onPress={() => ask(t(s))} style={({ pressed }) => [styles.starter, pressed && { opacity: 0.7 }]}>
+                  <Text style={styles.starterText}>{t(s)}</Text>
                 </Pressable>
               ))}
             </View>
           </View>
         )}
 
-        {turns.map((t, i) => {
+        {turns.map((turn, i) => {
           const isLatest = i === turns.length - 1;
           return (
-            <View key={t.id} style={styles.turn}>
-              <Text style={styles.you}>{t.prompt}</Text>
-              {t.mix ? (
-                <MixCard mix={t.mix} iconOf={iconOf} dim={!isLatest} />
-              ) : t.error ? (
-                <Text style={styles.error}>{t.error}</Text>
+            <View key={turn.id} style={styles.turn}>
+              <Text style={styles.you}>{turn.prompt}</Text>
+              {turn.mix ? (
+                <MixCard mix={turn.mix} iconOf={iconOf} dim={!isLatest} />
+              ) : turn.error ? (
+                <Text style={styles.error}>{turn.error}</Text>
               ) : (
                 <View style={styles.thinking}>
                   <ActivityIndicator size="small" color={colors.mute} />
-                  <Text style={styles.thinkingText}>Reading today’s prices…</Text>
+                  <Text style={styles.thinkingText}>{t('ask.thinking')}</Text>
                 </View>
               )}
-              {t.mix && isLatest && !busy && (
+              {turn.mix && isLatest && !busy && (
                 <>
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tweaks}>
-                    {[...t.mix.suggestions, ...FIXED_TWEAKS.filter((f) => !t.mix!.suggestions.includes(f))].map((s) => (
+                    {[...turn.mix.suggestions, ...FIXED_TWEAKS.map((f) => t(f)).filter((f) => !turn.mix!.suggestions.includes(f))].map((s) => (
                       <Pressable key={s} accessibilityRole="button" onPress={() => ask(s)} style={({ pressed }) => [styles.tweak, pressed && { opacity: 0.7 }]}>
                         <Text style={styles.tweakText}>{s}</Text>
                       </Pressable>
@@ -138,24 +141,24 @@ export function AskScreen() {
                     accessibilityRole="button"
                     onPress={() => {
                       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                      setReviewing(t.mix);
+                      setReviewing(turn.mix);
                     }}
                     style={({ pressed }) => [styles.review, pressed && { opacity: 0.85, transform: [{ scale: 0.99 }] }]}
                   >
-                    <Text style={styles.reviewText}>Review and buy · ${t.mix.budgetUsd}</Text>
+                    <Text style={styles.reviewText}>{t('ask.reviewBuy', { amount: `$${turn.mix.budgetUsd}` })}</Text>
                     <Icon name="arrowRight" size={18} color={colors.ink} strokeWidth={2.2} />
                   </Pressable>
                   <Pressable
                     accessibilityRole="button"
                     onPress={() => {
-                      const top = [...t.mix!.lines].sort((a, b) => b.pct - a.pct)[0]!;
+                      const top = [...turn.mix!.lines].sort((a, b) => b.pct - a.pct)[0]!;
                       Haptics.selectionAsync();
                       router.push({ pathname: '/squad/new', params: { stock: top.address } });
                     }}
                     style={({ pressed }) => [styles.squad, pressed && { opacity: 0.7 }]}
                   >
                     <Icon name="users" size={16} color={colors.fg} strokeWidth={1.9} />
-                    <Text style={styles.squadText}>Buy {[...t.mix.lines].sort((a, b) => b.pct - a.pct)[0]!.symbol} with your people instead</Text>
+                    <Text style={styles.squadText}>{t('ask.squadInstead', { symbol: [...turn.mix.lines].sort((a, b) => b.pct - a.pct)[0]!.symbol })}</Text>
                   </Pressable>
                 </>
               )}
@@ -168,7 +171,7 @@ export function AskScreen() {
         <TextInput
           value={text}
           onChangeText={setText}
-          placeholder={latest ? 'Change something…' : 'Ask for a mix…'}
+          placeholder={latest ? t('ask.placeholder.change') : t('ask.placeholder.new')}
           placeholderTextColor={colors.dim}
           returnKeyType="send"
           onSubmitEditing={() => ask(text)}
@@ -178,7 +181,7 @@ export function AskScreen() {
         />
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Send"
+          accessibilityLabel={t('ask.send')}
           disabled={busy || !text.trim()}
           onPress={() => ask(text)}
           style={({ pressed }) => [styles.send, (busy || !text.trim()) && { opacity: 0.35 }, pressed && { opacity: 0.7 }]}

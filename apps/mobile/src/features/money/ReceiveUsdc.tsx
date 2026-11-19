@@ -1,7 +1,7 @@
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import Animated, { type SharedValue, Easing, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import QR from 'qrcode';
@@ -14,6 +14,7 @@ import { Icon } from '@/components/Icon';
 import { Person } from '@/features/avatars/Person';
 import { dollars } from '@/features/home/numbers';
 import { useQuery } from '@/lib/cache';
+import { useT } from '@/lib/i18n';
 import { queries } from '@/lib/queries';
 import { colors, fonts, tracking } from '@/theme';
 
@@ -79,8 +80,10 @@ function Spread({ expand, by }: { expand: SharedValue<number>; by: number }) {
 }
 
 /** The QR grows a little at full screen. */
-function useQrScale(expand: SharedValue<number>) {
-  return useAnimatedStyle(() => ({ transform: [{ scale: 1 + expand.value * 0.22 }], marginVertical: expand.value * 22 }));
+/** Grows the QR as the sheet is pulled up. A component, since the sheet's content is a render callback. */
+function QrScale({ expand, children }: { expand: SharedValue<number>; children: ReactNode }) {
+  const style = useAnimatedStyle(() => ({ transform: [{ scale: 1 + expand.value * 0.22 }], marginVertical: expand.value * 22 }));
+  return <Animated.View style={style}>{children}</Animated.View>;
 }
 
 const QR_SIZE = 188;
@@ -88,6 +91,7 @@ const HOLE = 46;
 
 /** Deposit sheet: your wallet address as a QR with your avatar in the middle, live watch for the money, one-tap copy. */
 export function ReceiveUsdc() {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const me = useQuery(queries.me()).data;
   const address = me?.address ?? null;
@@ -98,8 +102,8 @@ export function ReceiveUsdc() {
 
   // Watch the balance while this sheet is open, so a deposit shows up the moment it lands.
   useEffect(() => {
-    const t = setInterval(() => balance.refresh(), 6000);
-    return () => clearInterval(t);
+    const id = setInterval(() => balance.refresh(), 6000);
+    return () => clearInterval(id);
   }, [balance]);
   useEffect(() => {
     if (balance.data == null) return;
@@ -122,6 +126,8 @@ export function ReceiveUsdc() {
 
   const cut = address ? Math.ceil(address.length / 2) : 0;
   const network = 'Base';
+  // The bold asset sits inside the sentence, so translators can move it.
+  const [noteBefore, noteAfter = ''] = t('money.receive.note').split('{asset}');
 
   return (
     <DragSheet
@@ -129,7 +135,7 @@ export function ReceiveUsdc() {
         <View style={[styles.footer, { paddingBottom: insets.bottom + 16 }]}>
         <Pressable accessibilityRole="button" onPress={copy} style={({ pressed }) => [styles.copy, pressed && { opacity: 0.88 }]}>
             <Icon name={copied ? 'check' : 'copy'} size={19} color={INK} />
-            <Text style={styles.copyText}>{copied ? 'Copied' : 'Copy address'}</Text>
+            <Text style={styles.copyText}>{copied ? t('money.receive.copied') : t('money.receive.copy')}</Text>
           </Pressable>
         </View>
       )}
@@ -139,19 +145,19 @@ export function ReceiveUsdc() {
         <View pointerEvents="none" style={styles.glow} />
 
         <View style={styles.head}>
-          <GlassIconButton icon="chevronLeft" size={42} accessibilityLabel="Back" onPress={close} />
+          <GlassIconButton icon="chevronLeft" size={42} accessibilityLabel={t('common.back')} onPress={close} />
           <View style={{ alignItems: 'center' }}>
-            <Text style={styles.title}>Deposit USDC</Text>
+            <Text style={styles.title}>{t('money.receive.title')}</Text>
             <View style={styles.netPill}>
               <View style={styles.netDot} />
               <Text style={styles.netText}>{network}</Text>
             </View>
           </View>
-          <GlassIconButton icon="share" size={42} accessibilityLabel="Share address" onPress={() => address && Share.share({ message: address })} />
+          <GlassIconButton icon="share" size={42} accessibilityLabel={t('money.receive.share')} onPress={() => address && Share.share({ message: address })} />
         </View>
 
         <Spread expand={expand} by={extra * 0.16} />
-        <Animated.View style={useQrScale(expand)}>
+        <QrScale expand={expand}>
         <View style={styles.qrCard}>
           {address ? (
             <View style={{ width: QR_SIZE, height: QR_SIZE }}>
@@ -164,16 +170,16 @@ export function ReceiveUsdc() {
             <View style={{ width: QR_SIZE, height: QR_SIZE }} />
           )}
         </View>
-        </Animated.View>
+        </QrScale>
         <Spread expand={expand} by={extra * 0.1} />
         {me?.handle && <Text style={styles.handle}>@{me.handle}</Text>}
         <Spread expand={expand} by={extra * 0.1} />
 
         <Pressable onPress={copy} style={styles.addressCard}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.addressLabel}>YOUR STOKD WALLET</Text>
+            <Text style={styles.addressLabel}>{t('money.receive.wallet')}</Text>
             <Text selectable style={styles.address}>
-              {address ? `${address.slice(0, cut)}\n${address.slice(cut)}` : 'Loading…'}
+              {address ? `${address.slice(0, cut)}\n${address.slice(cut)}` : t('common.loading')}
             </Text>
           </View>
           <Icon name={copied ? 'check' : 'copy'} size={20} color={copied ? colors.up : colors.mute} />
@@ -183,19 +189,20 @@ export function ReceiveUsdc() {
         {received ? (
           <View style={[styles.status, styles.statusOk]}>
             <Icon name="check" size={16} color={colors.up} />
-            <Text style={[styles.statusText, { color: colors.up }]}>{received} received</Text>
+            <Text style={[styles.statusText, { color: colors.up }]}>{t('money.receive.received', { amount: received })}</Text>
           </View>
         ) : (
           <View style={styles.status}>
             <Pulse color={colors.up} />
-            <Text style={styles.statusText}>Waiting for your deposit</Text>
+            <Text style={styles.statusText}>{t('money.receive.waiting')}</Text>
           </View>
         )}
 
         <Spread expand={expand} by={extra * 0.12} />
         <Text style={styles.note}>
-          Only send <Text style={styles.strong}>USDC on {network}</Text>.{' '}
-          Other networks can’t be recovered.
+          {noteBefore}
+          <Text style={styles.strong}>{t('money.receive.asset', { network })}</Text>
+          {noteAfter}
         </Text>
 
       </View>

@@ -5,6 +5,7 @@ import type { StockDetail } from '@/lib/api';
 import { useI18n, useT } from '@/lib/i18n';
 import { basescan, bigUsd, longDate, short } from './fmt';
 import { SIcon } from './icons';
+import { safeHref } from '@/lib/safeUrl';
 
 function Row({ k, children }: { k: string; children: React.ReactNode }) {
   return <div className="tm-kvrow"><dt>{k}</dt><dd>{children}</dd></div>;
@@ -47,8 +48,8 @@ export function About({ detail }: { detail: StockDetail }) {
             <Row k={t('stock.about.hq')}>{company?.headquarters ?? '—'}</Row>
             <Row k={t('stock.about.employees')}><span className="num">{company?.employees != null ? company.employees.toLocaleString('en-US') : '—'}</span></Row>
             <Row k={t('stock.about.industry')}>{company?.industry ? company.industry.replace(/^./, (c) => c.toUpperCase()) : '—'}</Row>
-            <Row k={t('stock.about.website')}>{company?.website ? <a className="tm-hl" href={company.website} target="_blank" rel="noreferrer">{site}</a> : '—'}</Row>
-            {company?.wikipediaUrl && <Row k={t('stock.about.moreLink')}><a className="tm-hl" href={company.wikipediaUrl} target="_blank" rel="noreferrer">Wikipedia</a></Row>}
+            <Row k={t('stock.about.website')}>{safeHref(company?.website) ? <a className="tm-hl" href={safeHref(company?.website)} target="_blank" rel="noreferrer">{site}</a> : '—'}</Row>
+            {safeHref(company?.wikipediaUrl) && <Row k={t('stock.about.moreLink')}><a className="tm-hl" href={safeHref(company?.wikipediaUrl)} target="_blank" rel="noreferrer">Wikipedia</a></Row>}
           </dl>
         </div>
         <div>
@@ -78,10 +79,10 @@ export function About({ detail }: { detail: StockDetail }) {
       <div className="tm-sources">
         <p className="tm-fine">{t('stock.about.sources')}</p>
         <div className="tm-sourcelinks">
-          {sources.price && <a href={sources.price} target="_blank" rel="noreferrer">{t('stock.about.priceFeed')} <SIcon name="external" size={11} /></a>}
-          {sources.financials && <a href={sources.financials} target="_blank" rel="noreferrer">{t('stock.about.secFilings')} <SIcon name="external" size={11} /></a>}
-          {sources.company && <a href={sources.company} target="_blank" rel="noreferrer">{t('stock.about.company')} <SIcon name="external" size={11} /></a>}
-          <a href={sources.token} target="_blank" rel="noreferrer">{t('stock.about.tokenApi')} <SIcon name="external" size={11} /></a>
+          {safeHref(sources.price) && <a href={safeHref(sources.price)} target="_blank" rel="noreferrer">{t('stock.about.priceFeed')} <SIcon name="external" size={11} /></a>}
+          {safeHref(sources.financials) && <a href={safeHref(sources.financials)} target="_blank" rel="noreferrer">{t('stock.about.secFilings')} <SIcon name="external" size={11} /></a>}
+          {safeHref(sources.company) && <a href={safeHref(sources.company)} target="_blank" rel="noreferrer">{t('stock.about.company')} <SIcon name="external" size={11} /></a>}
+          {safeHref(sources.token) && <a href={safeHref(sources.token)} target="_blank" rel="noreferrer">{t('stock.about.tokenApi')} <SIcon name="external" size={11} /></a>}
         </div>
       </div>
     </div>

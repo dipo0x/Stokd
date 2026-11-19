@@ -1,11 +1,12 @@
 import * as Haptics from 'expo-haptics';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/Icon';
 import { ScreenHeader } from '@/components/ScreenHeader';
+import { GlassChip } from '@/components/Glass';
 import { MixCard } from '@/features/ask/AskScreen';
 import { ReviewMix } from '@/features/ask/ReviewMix';
 import { Person } from '@/features/avatars/Person';
@@ -13,8 +14,10 @@ import { tickerOf } from '@/features/home/format';
 import { useStockIcons } from '@/features/stocks/useStockIcons';
 import { ApiError, fetchSquadChat, postSquadChat, type ChatMessage, type Mix, type PublicUser, type SquadDetail, type User } from '@/lib/api';
 import { getCached, setCached, useQuery } from '@/lib/cache';
+import { t as tr, useT } from '@/lib/i18n';
 import { queries } from '@/lib/queries';
 import { colors, fonts, tracking } from '@/theme';
+import { useNow } from '@/lib/useNow';
 
 const POLL_MS = 4_000;
 /** Messages kept on the phone per squad. */
@@ -56,7 +59,9 @@ export function useSquadChat(squadId: string | undefined, enabled: boolean) {
   const [state, setState] = useState<ChatState | null>(() => (squadId ? (getCached<ChatState>(keyOf(squadId)) ?? null) : null));
   const [error, setError] = useState<ApiError | null>(null);
   const latest = useRef(state);
-  latest.current = state;
+  useLayoutEffect(() => {
+    latest.current = state;
+  });
 
   const apply = useCallback(
     (messages: ChatMessage[], members?: PublicUser[], polled?: boolean) => {
@@ -128,6 +133,7 @@ export function useSquadChat(squadId: string | undefined, enabled: boolean) {
 
 /** "Squad chat" on the squad screen: the last few messages and a way into the full thread. Members only. */
 export function SquadChatSection({ data }: { data: SquadDetail }) {
+  const t = useT();
   const me = useQuery(queries.me()).data as User | undefined;
   const member = inSquad(data, me?.address);
   const chat = useSquadChat(data.squad.id, member);
@@ -141,20 +147,20 @@ export function SquadChatSection({ data }: { data: SquadDetail }) {
 
   return (
     <>
-      <Text style={styles.h2}>Squad chat</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel="Open squad chat" onPress={open} style={({ pressed }) => [styles.preview, pressed && { opacity: 0.85 }]}>
+      <Text style={styles.h2}>{t('squads.chat.title')}</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel={t('squads.chat.openA11y')} onPress={open} style={({ pressed }) => [styles.preview, pressed && { opacity: 0.85 }]}>
         {recent.length === 0 ? (
           <View style={styles.previewEmpty}>
             <View style={styles.markSmall}>
               <Icon name="sparkles" size={15} color={colors.goldSoft} strokeWidth={1.8} />
             </View>
-            <Text style={styles.previewEmptyText}>{chat.loaded ? 'Nothing here yet. Ask Stokd about this squad, or say hello.' : 'Loading the thread…'}</Text>
+            <Text style={styles.previewEmptyText}>{chat.loaded ? t('squads.chat.previewEmpty') : t('squads.chat.loadingThread')}</Text>
           </View>
         ) : (
           recent.map((m) => <PreviewRow key={m.id} m={m} mine={!!me && m.author?.address.toLowerCase() === me.address.toLowerCase()} />)
         )}
         <View style={styles.openRow}>
-          <Text style={styles.openText}>Open chat</Text>
+          <Text style={styles.openText}>{t('squads.chat.open')}</Text>
           <Icon name="arrowRight" size={16} color={colors.ink} strokeWidth={2.2} />
         </View>
       </Pressable>
@@ -163,6 +169,7 @@ export function SquadChatSection({ data }: { data: SquadDetail }) {
 }
 
 function PreviewRow({ m, mine }: { m: ChatMessage; mine: boolean }) {
+  const t = useT();
   if (m.kind === 'system') {
     return (
       <Text style={styles.previewSystem} numberOfLines={1}>
@@ -181,7 +188,7 @@ function PreviewRow({ m, mine }: { m: ChatMessage; mine: boolean }) {
         <Person avatar={m.author?.avatar} size={26} />
       )}
       <Text style={styles.previewText} numberOfLines={2}>
-        <Text style={[styles.previewName, stokd && { color: colors.goldSoft }]}>{stokd ? 'Stokd' : mine ? 'You' : nameOf(m.author)} </Text>
+        <Text style={[styles.previewName, stokd && { color: colors.goldSoft }]}>{stokd ? 'Stokd' : mine ? t('squads.chat.you') : nameOf(m.author)} </Text>
         {m.mix ? `${m.body} · ${m.mix.title}` : m.body}
       </Text>
     </View>
@@ -190,7 +197,7 @@ function PreviewRow({ m, mine }: { m: ChatMessage; mine: boolean }) {
 
 // ---------------------------------------------------------------- full screen
 
-const nameOf = (u: PublicUser | null) => (u?.handle ? `@${u.handle}` : u ? `${u.address.slice(0, 6)}…` : 'Someone');
+const nameOf = (u: PublicUser | null) => (u?.handle ? `@${u.handle}` : u ? `${u.address.slice(0, 6)}…` : tr('squads.chat.someone'));
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
 type Pending = { text: string; ask: boolean };
@@ -200,6 +207,8 @@ type Pending = { text: string; ask: boolean };
  * mix Stokd proposes. Stokd only talks; "Review and buy" goes through the person's own wallet.
  */
 export function SquadChatScreen() {
+  const t = useT();
+  const now = useNow(15_000);
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
   const squadId = String(id);
@@ -219,16 +228,17 @@ export function SquadChatScreen() {
   const myAddress = me?.address.toLowerCase() ?? null;
   const isClosed = closed || (!!squad && !chatOpen(squad));
   const busy = !!pending;
+  const lastMixId = [...chat.messages].reverse().find((m) => m.mix)?.id ?? null;
   const starters = [
-    'Is now a good time for this squad?',
-    `What moved ${ticker ?? 'this stock'} today?`,
-    'Suggest a mix for the rest of our budget',
+    t('squads.chat.starter.timing'),
+    ticker ? t('squads.chat.starter.moved', { ticker }) : t('squads.chat.starter.movedAny'),
+    t('squads.chat.starter.mix'),
   ];
 
   const last = chat.messages[chat.messages.length - 1]?.id;
   useEffect(() => {
-    const t = setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 60);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 60);
+    return () => clearTimeout(timer);
   }, [last, pending]);
 
   const send = async (raw: string, askStokd: boolean) => {
@@ -237,51 +247,60 @@ export function SquadChatScreen() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setText('');
     setProblem(null);
-    setPending({ text: clean, ask: askStokd });
+    // A message that starts with @stokd asks Stokd even with the Ask switch off (the server reads the prefix too).
+    setPending({ text: clean, ask: askStokd || /^@stokd\b/i.test(clean) });
     try {
       await chat.send(clean, askStokd);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (err) {
       if (err instanceof ApiError && err.code === 'chat_closed') setClosed(true);
       else setText(clean);
-      setProblem(err instanceof ApiError ? (err.code === 'offline' ? 'Couldn’t send. Check your connection.' : err.message) : 'Couldn’t send just now.');
+      setProblem(
+        err instanceof ApiError
+          ? err.code === 'offline'
+            ? tr('squads.chat.sendOffline')
+            : err.status === 429
+              ? tr('squads.chat.rateLimited')
+              : err.message
+          : tr('squads.chat.sendFail'),
+      );
     } finally {
       setPending(null);
     }
   };
 
   // Our own post shows as soon as it is stored (a poll may bring it back before Stokd has answered).
-  const pendingShown = pending && !chat.messages.some((m) => m.kind === 'text' && m.author?.address.toLowerCase() === myAddress && m.body === pending.text && Date.now() - new Date(m.createdAt).getTime() < 120_000);
+  const pendingShown = pending && !chat.messages.some((m) => m.kind === 'text' && m.author?.address.toLowerCase() === myAddress && m.body === pending.text && now - new Date(m.createdAt).getTime() < 120_000);
 
   if (chat.denied) {
     return (
       <View style={styles.root}>
-        <ScreenHeader title="Squad chat" />
-        <Text style={styles.center}>Only people in this squad can see its chat.</Text>
+        <ScreenHeader title={t('squads.chat.title')} />
+        <Text style={styles.center}>{t('squads.chat.denied')}</Text>
       </View>
     );
   }
 
   return (
     <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScreenHeader title={ticker ? `${ticker} squad chat` : 'Squad chat'} />
+      <ScreenHeader title={ticker ? t('squads.chat.titleTicker', { ticker }) : t('squads.chat.title')} />
 
       <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         {!chat.loaded && !chat.error && (
           <View style={styles.thinking}>
             <ActivityIndicator size="small" color={colors.mute} />
-            <Text style={styles.thinkingText}>Loading the thread…</Text>
+            <Text style={styles.thinkingText}>{t('squads.chat.loadingThread')}</Text>
           </View>
         )}
-        {!chat.loaded && chat.error && <Text style={styles.center}>{chat.error.code === 'offline' ? 'Can’t reach Stokd right now.' : chat.error.message}</Text>}
+        {!chat.loaded && chat.error && <Text style={styles.center}>{chat.error.code === 'offline' ? t('squads.chat.offline') : chat.error.message}</Text>}
 
         {chat.loaded && chat.messages.length === 0 && !pending && (
           <View style={styles.intro}>
             <View style={styles.spark}>
               <Icon name="sparkles" size={26} color={colors.goldSoft} strokeWidth={1.7} />
             </View>
-            <Text style={styles.introTitle}>One thread for the squad,{'\n'}with Stokd in it.</Text>
-            <Text style={styles.introNote}>Everyone in the squad sees what’s asked here and what Stokd answers. Stokd only talks; any buy goes through your own wallet. Not advice.</Text>
+            <Text style={styles.introTitle}>{t('squads.chat.introTitle')}</Text>
+            <Text style={styles.introNote}>{t('squads.chat.introNote')}</Text>
             {!isClosed && (
               <View style={styles.starters}>
                 {starters.map((s) => (
@@ -297,6 +316,7 @@ export function SquadChatScreen() {
 
         {chat.messages.map((m, i) => {
           const prev = chat.messages[i - 1];
+          const latestMix = m.id === lastMixId;
           const sameRun = !!prev && prev.kind === m.kind && prev.author?.address === m.author?.address && m.kind !== 'system';
           return (
             <Bubble
@@ -309,6 +329,10 @@ export function SquadChatScreen() {
                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
                 setReviewing(mix);
               }}
+              // Follow-ups under the newest mix only, like the web: tapping one asks Stokd to tweak it.
+              suggestions={latestMix && !isClosed ? m.mix?.suggestions ?? [] : []}
+              onSuggest={(s) => send(s, true)}
+              suggestDisabled={busy}
             />
           );
         })}
@@ -323,14 +347,14 @@ export function SquadChatScreen() {
             <View style={styles.markSmall}>
               <Icon name="sparkles" size={13} color={colors.goldSoft} strokeWidth={1.8} />
             </View>
-            <Text style={styles.thinkingText}>Stokd is reading the squad and today’s prices…</Text>
+            <Text style={styles.thinkingText}>{t('squads.chat.thinking')}</Text>
           </View>
         )}
       </ScrollView>
 
       {isClosed ? (
         <View style={[styles.closed, { paddingBottom: insets.bottom + 14 }]}>
-          <Text style={styles.closedText}>This chat is closed. You can still read it.</Text>
+          <Text style={styles.closedText}>{t('squads.chat.closed')}</Text>
         </View>
       ) : (
         <View style={[styles.composer, { paddingBottom: insets.bottom + 10 }]}>
@@ -339,7 +363,7 @@ export function SquadChatScreen() {
             <Pressable
               accessibilityRole="switch"
               accessibilityState={{ checked: ask }}
-              accessibilityLabel="Ask Stokd"
+              accessibilityLabel={t('squads.chat.ask')}
               onPress={() => {
                 Haptics.selectionAsync();
                 setAsk((a) => !a);
@@ -347,14 +371,14 @@ export function SquadChatScreen() {
               style={({ pressed }) => [styles.askChip, ask && styles.askChipOn, pressed && { opacity: 0.75 }]}
             >
               <Icon name="sparkles" size={14} color={ask ? colors.ink : colors.goldSoft} strokeWidth={1.9} />
-              <Text style={[styles.askChipText, ask && { color: colors.ink }]}>Ask Stokd</Text>
+              <Text style={[styles.askChipText, ask && { color: colors.ink }]}>{t('squads.chat.ask')}</Text>
             </Pressable>
           </View>
           <View style={styles.inputRow}>
             <TextInput
               value={text}
               onChangeText={setText}
-              placeholder={ask ? 'Ask Stokd, the squad will see it…' : 'Message the squad…'}
+              placeholder={ask ? t('squads.chat.placeholderAsk') : t('squads.chat.placeholder')}
               placeholderTextColor={colors.dim}
               multiline
               editable={!busy}
@@ -363,7 +387,7 @@ export function SquadChatScreen() {
             />
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Send"
+              accessibilityLabel={t('squads.chat.send')}
               disabled={busy || !text.trim()}
               onPress={() => send(text, ask)}
               style={({ pressed }) => [styles.send, ask && { backgroundColor: colors.goldSoft }, (busy || !text.trim()) && { opacity: 0.35 }, pressed && { opacity: 0.7 }]}
@@ -385,13 +409,20 @@ function Bubble({
   showHead,
   iconOf,
   onReview,
+  suggestions,
+  onSuggest,
+  suggestDisabled,
 }: {
   m: ChatMessage;
   mine: boolean;
   showHead: boolean;
   iconOf: (a: string) => string | null;
   onReview: (mix: Mix) => void;
+  suggestions: string[];
+  onSuggest: (s: string) => void;
+  suggestDisabled: boolean;
 }) {
+  const t = useT();
   if (m.kind === 'system') {
     return <Text style={styles.system}>{m.body}</Text>;
   }
@@ -428,12 +459,19 @@ function Bubble({
         {m.mix && (
           <View style={styles.mixWrap}>
             <MixCard mix={m.mix} iconOf={iconOf} dim={false} />
+            {suggestions.length > 0 && (
+              <View style={styles.suggestions}>
+                {suggestions.map((s) => (
+                  <GlassChip key={s} label={s} height={34} onPress={suggestDisabled ? undefined : () => onSuggest(s)} textStyle={styles.suggestionText} leading={<Icon name="sparkles" size={13} color={colors.goldSoft} strokeWidth={1.8} />} />
+                ))}
+              </View>
+            )}
             <Pressable
               accessibilityRole="button"
               onPress={() => onReview(m.mix!)}
               style={({ pressed }) => [styles.review, pressed && { opacity: 0.85, transform: [{ scale: 0.99 }] }]}
             >
-              <Text style={styles.reviewText}>Review and buy · ${m.mix.budgetUsd}</Text>
+              <Text style={styles.reviewText}>{t('squads.chat.review', { amount: m.mix.budgetUsd })}</Text>
               <Icon name="arrowRight" size={18} color={colors.ink} strokeWidth={2.2} />
             </Pressable>
           </View>
@@ -476,6 +514,8 @@ const styles = StyleSheet.create({
   system: { marginTop: 14, alignSelf: 'center', textAlign: 'center', maxWidth: '86%', fontFamily: fonts.medium, fontSize: 13, lineHeight: 18, color: colors.mute },
 
   mixWrap: { alignSelf: 'stretch', gap: 10, marginTop: 4 },
+  suggestions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  suggestionText: { fontSize: 13, maxWidth: 240 },
   review: { height: 50, borderRadius: 25, paddingHorizontal: 22, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: colors.pill },
   reviewText: { fontFamily: fonts.bold, fontSize: 15.5, letterSpacing: tracking(-0.5, 15.5), color: colors.ink },
 

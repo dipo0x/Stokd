@@ -6,6 +6,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Icon, type IconName } from '@/components/Icon';
 import { ScreenHeader } from '@/components/ScreenHeader';
+import { useT } from '@/lib/i18n';
 import { colors, fonts, tracking } from '@/theme';
 
 type Props = {
@@ -24,6 +25,7 @@ type Props = {
  * that works, and remembers whether the person wants to hear when this one goes live.
  */
 export function NotifyMe({ title, icon, from, to, headline, body, storageKey }: Props) {
+  const t = useT();
   const [wanted, setWanted] = useState(false);
 
   useEffect(() => {
@@ -58,11 +60,11 @@ export function NotifyMe({ title, icon, from, to, headline, body, storageKey }: 
           style={({ pressed }) => [styles.notify, wanted && styles.notifyOn, pressed && { opacity: 0.88 }]}
         >
           <Icon name={wanted ? 'check' : 'bell'} size={18} color={wanted ? colors.ink : colors.fg} />
-          <Text style={[styles.notifyText, wanted && { color: colors.ink }]}>{wanted ? 'We’ll tell you when it’s live' : 'Tell me when it’s live'}</Text>
+          <Text style={[styles.notifyText, wanted && { color: colors.ink }]}>{wanted ? t('money.notify.on') : t('money.notify.off')}</Text>
         </Pressable>
 
         <Pressable accessibilityRole="button" onPress={() => router.replace('/add-money/receive')} style={styles.alt}>
-          <Text style={styles.altText}>Add money with USDC now</Text>
+          <Text style={styles.altText}>{t('money.notify.usdcNow')}</Text>
           <Icon name="chevronRight" size={18} color="#9B8CFF" />
         </Pressable>
       </View>

@@ -5,8 +5,21 @@
  * tx hash + log index), each newly seen log updates the read model, and the cursor
  * advances. A crash mid-batch rolls back cleanly and the batch is retried.
  *
+ * Delivery is at-least-once: a batch that fails is retried from the same cursor, and a log
+ * already in `chain_events` is never applied twice, so replays are harmless.
+ *
+ * Poison events: each log is applied inside its own savepoint. A log whose handler throws a
+ * non-transient error is rolled back on its own, recorded in `chain_events` as `dead:<EventName>`
+ * with the error (the dead-letter record), logged at error level, and skipped, so one bad event
+ * can never wedge the indexer. To replay one after a fix: delete its `dead:` row and set the
+ * cursor back below its block; everything already applied is skipped.
+ *
  * Reorgs: Base has a single sequencer and reorgs past a couple of blocks are not
- * expected, so we simply trail the head by INDEXER_CONFIRMATIONS blocks.
+ * expected, so we trail the head by INDEXER_CONFIRMATIONS blocks, and a batch whose logs
+ * no longer match the canonical block hashes is thrown away and fetched again.
+ *
+ * Only one worker indexes at a time: each batch takes a transaction-scoped advisory lock and
+ * re-reads the cursor under it.
  */
 import { and, eq, sql } from 'drizzle-orm';
 import type { Logger } from 'pino';
@@ -19,11 +32,19 @@ import { db, schema, type Tx } from '../db/client.js';
 import { env } from '../env.js';
 import { emailSquad, type SquadMailKind } from '../email/squadMail.js';
 import { MARKET_CHAIN_ID } from '../market/sync.js';
-import { notifyUsers, type PushMessage } from '../push/expo.js';
+import { notifyUsers, retryPushes, type PushMessage } from '../push/expo.js';
 
 const CURSOR = 'stokd-core';
-const MAX_RANGE = 200n; // blocks per getLogs call; the public Base Sepolia RPC rejects anything wider
+const MAX_RANGE = 200n; // blocks per getLogs call; public RPCs reject much wider ranges
+const MIN_RANGE = 1n;
 const IDLE_MS = 2_000; // Base produces a block every 2s
+/** Block headers fetched at once for timestamps: backpressure on the RPC. */
+const BLOCK_CONCURRENCY = 8;
+/** A batch with more logs than this shrinks the next range, so one batch never grows unbounded. */
+const MAX_LOGS_PER_BATCH = 500;
+
+/** Blocks per getLogs call right now: halved when the RPC refuses a range or a batch is too big, grown back on success. */
+let range = MAX_RANGE;
 
 const abi = [...squadAbi, ...boostAbi, ...allowanceAbi];
 
@@ -37,7 +58,6 @@ type IndexedLog = Awaited<ReturnType<typeof fetchLogs>>[number];
 type Push = { key: string; addresses: string[]; message: PushMessage; email?: { kind: SquadMailKind; squadId: string } };
 
 const { squads, seats, boostPools, boostGrants, allowances, allowanceStocks, allowanceRequests, allowanceBuys, users, stocks } = schema;
-const WEEK_MS = 7 * 24 * 3600 * 1000;
 const chainId = env.SQUAD_CHAIN_ID;
 const ts = (seconds: bigint) => new Date(Number(seconds) * 1000);
 const lower = (a: Address) => a.toLowerCase();
@@ -322,20 +342,20 @@ async function apply(tx: Tx, log: IndexedLog, blockTime: Date): Promise<Push[]> 
         requestId: direct ? null : a.requestId.toString(),
         at: blockTime,
       });
-      const grant = await tx.query.allowances.findFirst({ where: allowanceKey(a.grantId) });
-      if (!grant) return [];
-      const balance = BigInt(grant.balance) - a.usdcIn;
+      // Worked out in SQL, in exact numeric, against the row as it is now (no read-modify-write in JS).
       // Only a direct buy counts against the week. The contract resets its window before checking the
       // caps; that reset is not an event, so it is worked out again here from the block time.
-      const rolled = blockTime.getTime() >= grant.weekStart.getTime() + WEEK_MS;
+      const usdcIn = a.usdcIn.toString();
+      const rolled = sql`${blockTime.toISOString()}::timestamptz >= ${allowances.weekStart} + interval '7 days'`;
       const week = !direct
         ? {}
-        : rolled
-          ? { weekStart: blockTime, spentThisWeek: a.usdcIn.toString() }
-          : { spentThisWeek: (BigInt(grant.spentThisWeek) + a.usdcIn).toString() };
+        : {
+            spentThisWeek: sql`case when ${rolled} then ${usdcIn}::numeric else ${allowances.spentThisWeek} + ${usdcIn}::numeric end`,
+            weekStart: sql`case when ${rolled} then ${blockTime.toISOString()}::timestamptz else ${allowances.weekStart} end`,
+          };
       await tx
         .update(allowances)
-        .set({ balance: (balance < 0n ? 0n : balance).toString(), ...week, updatedAt: blockTime })
+        .set({ balance: sql`greatest(${allowances.balance} - ${usdcIn}::numeric, 0)`, ...week, updatedAt: blockTime })
         .where(allowanceKey(a.grantId));
       return [];
     }
@@ -483,34 +503,74 @@ async function squadAddresses(tx: Tx, squadId: string, creator: string) {
   return [...new Set([creator, ...rows.map((r) => r.member)])];
 }
 
+/** Pushes that failed for a transient reason are retried from the outbox, at most this often. */
+const RETRY_EVERY_MS = 30_000;
+let lastRetry = 0;
+
 async function sendPushes(pushes: Push[], log: Logger) {
+  if (Date.now() - lastRetry >= RETRY_EVERY_MS) {
+    lastRetry = Date.now();
+    try {
+      const retried = await retryPushes();
+      if (retried > 0) log.info({ retried }, 'retried pushes');
+    } catch (err) {
+      log.warn({ err }, 'push retry pass failed');
+    }
+  }
   for (const push of pushes) {
+    let userIds: string[];
     try {
       const users = await db.query.users.findMany({
         columns: { id: true },
         where: (u, { inArray }) => inArray(u.address, push.addresses),
       });
-      await notifyUsers(
-        push.key,
-        users.map((u) => u.id),
-        push.message,
-      );
+      userIds = users.map((u) => u.id);
+    } catch (err) {
+      log.warn({ err, key: push.key }, 'push recipients lookup failed');
+      continue;
+    }
+    try {
+      // Sends first and marks delivered after; a failed send is queued for retryPushes, not lost.
+      await notifyUsers(push.key, userIds, push.message);
     } catch (err) {
       log.warn({ err, key: push.key }, 'push failed');
     }
     if (push.email) {
       try {
-        const users = await db.query.users.findMany({
-          columns: { id: true },
-          where: (u, { inArray }) => inArray(u.address, push.addresses),
-        });
-        await emailSquad(push.email.kind, chainId, push.email.squadId, users.map((u) => u.id));
+        await emailSquad(push.email.kind, chainId, push.email.squadId, userIds);
       } catch (err) {
         log.warn({ err, key: push.key }, 'email failed');
       }
     }
   }
 }
+
+/** Postgres error classes that mean "try again", not "this event is bad": connection, resources, conflicts, cancel. */
+function isTransient(err: unknown): boolean {
+  for (let e = err as { code?: unknown; cause?: unknown } | undefined, i = 0; e && i < 4; e = e.cause as typeof e, i++) {
+    const code = typeof e.code === 'string' ? e.code : '';
+    // 55P03 is lock_timeout: someone else held the row; try again, the event itself is fine.
+    if (/^(08|53|57|58|40)/.test(code) || code === '55P03' || code === 'ECONNRESET' || code === 'ETIMEDOUT' || code === 'CONNECTION_CLOSED') return true;
+  }
+  return false;
+}
+
+/** Runs `fn` over `items` with at most `limit` in flight. */
+async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  const lane = async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i]!);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, lane));
+  return out;
+}
+
+/** The RPC refused the range as too wide or too many results. */
+const rangeTooBig = (err: unknown) => /range|too many|limit|exceed|10000|block range|response size/i.test(String((err as Error)?.message ?? err));
 
 async function readCursor(): Promise<bigint> {
   const row = await db.query.indexerCursors.findFirst({ where: eq(schema.indexerCursors.name, CURSOR) });
@@ -522,50 +582,106 @@ async function readCursor(): Promise<bigint> {
 
 /** Indexes one batch. Returns true when it caught up with the head. */
 async function step(contracts: Address[], log: Logger): Promise<boolean> {
-  const from = (await readCursor()) + 1n;
+  const cursor = await readCursor();
+  const from = cursor + 1n;
   const head = (await publicClient.getBlockNumber()) - env.INDEXER_CONFIRMATIONS;
   if (from > head) return true;
-  const to = from + MAX_RANGE - 1n < head ? from + MAX_RANGE - 1n : head;
+  const to = from + range - 1n < head ? from + range - 1n : head;
 
-  const logs = await fetchLogs(contracts, from, to);
+  let logs: IndexedLog[];
+  try {
+    logs = await fetchLogs(contracts, from, to);
+  } catch (err) {
+    if (rangeTooBig(err) && range > MIN_RANGE) {
+      range = range / 2n > MIN_RANGE ? range / 2n : MIN_RANGE;
+      log.warn({ from, to, range }, 'RPC refused the log range; narrowing');
+      return false;
+    }
+    throw err;
+  }
+  // Removed logs only show up on a reorg while we were reading: drop the batch and read it again.
+  if (logs.some((l) => l.removed)) throw new Error(`reorg while reading ${from}-${to}: removed logs`);
 
   const blockNumbers = [...new Set(logs.map((l) => l.blockNumber))];
-  const blocks = await Promise.all(blockNumbers.map((n) => publicClient.getBlock({ blockNumber: n })));
+  const blocks = await mapLimit(blockNumbers, BLOCK_CONCURRENCY, (n) => publicClient.getBlock({ blockNumber: n }));
+  const blockByNumber = new Map(blocks.map((b) => [b.number, b]));
+  // Every log must sit in the block the chain has now at that height; if not, the chain moved under us.
+  for (const l of logs) {
+    if (blockByNumber.get(l.blockNumber)?.hash !== l.blockHash) {
+      throw new Error(`reorg at block ${l.blockNumber}: log block hash no longer canonical`);
+    }
+  }
   const blockTimes = new Map(blocks.map((b) => [b.number, ts(b.timestamp)]));
 
-  const pushes = await db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
+    // One indexer at a time, across every worker replica; held until this transaction ends.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${CURSOR}))`);
+    const [current] = await tx
+      .select({ lastBlock: schema.indexerCursors.lastBlock })
+      .from(schema.indexerCursors)
+      .where(eq(schema.indexerCursors.name, CURSOR));
+    // Another worker moved the cursor while we were reading the chain: start over from where it is.
+    if ((current?.lastBlock ?? env.INDEXER_START_BLOCK - 1n) !== cursor) return null;
+
     const out: Push[] = [];
+    let dead = 0;
     for (const l of logs) {
       const blockTime = blockTimes.get(l.blockNumber)!;
-      const inserted = await tx
-        .insert(schema.chainEvents)
-        .values({
-          chainId,
-          blockNumber: l.blockNumber,
-          blockTime,
-          txHash: l.transactionHash,
-          logIndex: l.logIndex,
-          contract: lower(l.address),
-          eventName: l.eventName,
-          args: toJson(l.args as Record<string, unknown>),
-        })
-        .onConflictDoNothing()
-        .returning({ txHash: schema.chainEvents.txHash });
-      if (inserted.length > 0) out.push(...(await apply(tx, l, blockTime)));
+      const event = {
+        chainId,
+        blockNumber: l.blockNumber,
+        blockTime,
+        txHash: l.transactionHash,
+        logIndex: l.logIndex,
+        contract: lower(l.address),
+        eventName: l.eventName as string,
+        args: toJson(l.args as Record<string, unknown>),
+      };
+      try {
+        // Savepoint per log: a handler that throws undoes only its own writes.
+        const pushes = await tx.transaction(async (sp) => {
+          const inserted = await sp
+            .insert(schema.chainEvents)
+            .values(event)
+            .onConflictDoNothing()
+            .returning({ txHash: schema.chainEvents.txHash });
+          return inserted.length > 0 ? await apply(sp, l, blockTime) : [];
+        });
+        out.push(...pushes);
+      } catch (err) {
+        if (isTransient(err)) throw err; // the whole batch is retried
+        dead++;
+        const reason = err instanceof Error ? err.message.slice(0, 500) : String(err).slice(0, 500);
+        log.error(
+          { err, block: l.blockNumber, tx: l.transactionHash, logIndex: l.logIndex, event: l.eventName },
+          'poison event: dead-lettered and skipped',
+        );
+        // The dead-letter record: same key, so it is never retried by accident; the raw args are kept for a replay.
+        await tx
+          .insert(schema.chainEvents)
+          .values({ ...event, eventName: `dead:${l.eventName}`, args: { ...event.args, _error: reason, _deadAt: new Date().toISOString() } })
+          .onConflictDoNothing();
+      }
     }
     await tx
       .insert(schema.indexerCursors)
       .values({ name: CURSOR, chainId, lastBlock: to })
       .onConflictDoUpdate({ target: schema.indexerCursors.name, set: { lastBlock: to, updatedAt: new Date() } });
-    return out;
+    return { pushes: out, dead };
   });
+  if (!result) return false;
+
+  // Adapt the window: shrink after a heavy batch, grow back slowly while it's light.
+  if (logs.length > MAX_LOGS_PER_BATCH && range > MIN_RANGE) range = range / 2n > MIN_RANGE ? range / 2n : MIN_RANGE;
+  else if (range < MAX_RANGE) range = range * 2n < MAX_RANGE ? range * 2n : MAX_RANGE;
 
   if (logs.length > 0) {
-    log.info({ from, to, logs: logs.length }, 'indexed');
+    log.info({ from, to, logs: logs.length, dead: result.dead }, 'indexed');
     // Squads, the stock list's activity counts and member rankings just changed, for every API instance.
     await forget('squads:', 'stocks:list', 'users:recommended:', 'allowances:');
   }
-  await sendPushes(pushes, log);
+  // Sent before the next batch is read: notification delivery paces the indexer instead of piling up.
+  await sendPushes(result.pushes, log);
   return to === head;
 }
 
@@ -577,15 +693,23 @@ export async function runIndexer(log: Logger, signal: AbortSignal) {
   }
   log.info({ chainId, contracts, from: (await readCursor()) + 1n }, 'indexer starting');
 
+  // The abort signal is only checked between batches: a batch in flight always finishes (commit or
+  // rollback) before the worker shuts down.
+  let failures = 0;
   while (!signal.aborted) {
     try {
       const caughtUp = await step(contracts, log);
+      failures = 0;
       if (caughtUp) await sleep(IDLE_MS, signal);
     } catch (err) {
-      log.error({ err }, 'indexer step failed; retrying');
-      await sleep(5_000, signal);
+      failures++;
+      // Exponential backoff with jitter, capped at a minute, so a down RPC or database isn't hammered.
+      const wait = Math.round(Math.min(60_000, 2_000 * 2 ** Math.min(failures - 1, 5)) * (0.5 + Math.random() / 2));
+      log.error({ err, failures, retryInMs: wait }, 'indexer step failed; retrying');
+      await sleep(wait, signal);
     }
   }
+  log.info('indexer stopped');
 }
 
 function sleep(ms: number, signal: AbortSignal) {

@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Icon } from '@/components/Icon';
 import type { Stock } from '@/lib/api';
+import { useT } from '@/lib/i18n';
 import { colors, fonts, tracking } from '@/theme';
 
 import { pctLabel } from './Change';
@@ -33,12 +34,13 @@ export const HOT_CARD_WIDTH = 264;
 
 /** Hot card, Desk-style: logo, ticker and price on top, the 24h move as a pill, squad activity below. */
 export function HotStockCard({ stock, onPress }: { stock: Stock; onPress: () => void }) {
+  const t = useT();
   const ticker = tickerOfStock(stock);
   const pct = stock.price?.change24hPct;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${stock.name}, ${priceLabel(stock)}, ${pctLabel(pct)} today`}
+      accessibilityLabel={t('home.hot.a11y', { name: stock.name, price: priceLabel(stock), move: pctLabel(pct) })}
       onPress={() => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         onPress();
@@ -60,7 +62,7 @@ export function HotStockCard({ stock, onPress }: { stock: Stock; onPress: () => 
       <View style={styles.hotFoot}>
         <View style={[styles.liveDot, { backgroundColor: toneOf(pct) }]} />
         <Text style={styles.hotMeta} numberOfLines={1}>
-          {stock.openSquads > 0 ? `${stock.openSquads} open · ${compactDollars(BigInt(stock.stacked))} stacked` : stock.name}
+          {stock.openSquads > 0 ? t('home.hot.meta', { count: stock.openSquads, amount: compactDollars(BigInt(stock.stacked)) }) : stock.name}
         </Text>
         {stock.price?.spark && <Sparkline data={stock.price.spark} width={72} height={26} fill={false} />}
       </View>
@@ -110,6 +112,7 @@ export function StockRow({
   onToggleWatch?: () => void;
   onPress: () => void;
 }) {
+  const t = useT();
   const ticker = tickerOfStock(stock);
   const pct = stock.price?.change24hPct;
   return (
@@ -128,7 +131,7 @@ export function StockRow({
           <Text style={styles.rowTitle}>{ticker}</Text>
           {stock.openSquads > 0 && (
             <View style={styles.tag}>
-              <Text style={styles.tagText}>{stock.openSquads} open</Text>
+              <Text style={styles.tagText}>{t('home.row.open', { count: stock.openSquads })}</Text>
             </View>
           )}
         </View>
@@ -148,7 +151,7 @@ export function StockRow({
       {onToggleWatch && (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={watched ? 'Remove from watchlist' : 'Add to watchlist'}
+          accessibilityLabel={watched ? t('home.watch.remove') : t('home.watch.add')}
           hitSlop={10}
           onPress={() => {
             Haptics.selectionAsync();

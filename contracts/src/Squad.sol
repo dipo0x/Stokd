@@ -18,8 +18,9 @@ import {SwapBase} from "./SwapBase.sol";
  *   refund       if it never fills, every seat is paid back, callable by anyone
  *
  * What this contract never does: let anyone, including its owner, move escrowed USDC or stock anywhere
- * but to the members who paid. The owner can only pause new squads and seats, and set a ceiling on
- * the seat price while the contracts are young. Fill and refund can never be paused.
+ * but to the members who paid. The owner can only pause new squads and seats, set a ceiling on the seat
+ * price while the contracts are young, and rotate the quote key (see SwapBase). Fill and refund can never
+ * be paused.
  */
 contract Squad is SwapBase, Ownable, ReentrancyGuard {
     using SafeERC20 for IERC20;
@@ -103,7 +104,16 @@ contract Squad is SwapBase, Ownable, ReentrancyGuard {
     error BoostNotSet();
     error TooManySeatsForBoost();
 
-    constructor(address router_, address usdc_, address owner_) SwapBase(router_, usdc_) Ownable(owner_) {}
+    /// What the quote key signs for a fill: the least stock the pot (and the boost) must buy, until `deadline`.
+    bytes32 public constant FILL_TYPEHASH =
+        keccak256("Fill(uint256 squadId,uint256 minStockOut,uint256 poolId,uint256 boostMinOut,uint64 deadline)");
+
+    constructor(address router_, address usdc_, address owner_, address quoteSigner_)
+        SwapBase(router_, usdc_)
+        Ownable(owner_)
+    {
+        _setQuoteSigner(quoteSigner_);
+    }
 
     // ------------------------------------------------------------------ admin (cannot touch funds)
 
@@ -117,6 +127,11 @@ contract Squad is SwapBase, Ownable, ReentrancyGuard {
     function setPaused(bool paused_) external onlyOwner {
         paused = paused_;
         emit PausedSet(paused_);
+    }
+
+    /// Replaces the quote key, for a key that leaked or was lost.
+    function setQuoteSigner(address signer) external onlyOwner {
+        _setQuoteSigner(signer);
     }
 
     function setMaxSeatPrice(uint256 value) external onlyOwner {
@@ -188,10 +203,12 @@ contract Squad is SwapBase, Ownable, ReentrancyGuard {
      * Buys the stock with everyone's USDC in one swap and sends each member their share.
      *
      * @param swapData      Router calldata from Velora's API, with this contract as the beneficiary.
-     * @param minStockOut   The swap must return at least this much (the 1% price guard, set by the app).
+     * @param minStockOut   The swap must return at least this much: an honest quote less 1%, signed by the quote key.
      * @param poolId        A Boost pool to claim bonus stock from, or 0 for none.
      * @param boostSwapData Router calldata for the bonus buy (ignored when poolId is 0).
-     * @param boostMinOut   Minimum bonus stock from that swap.
+     * @param boostMinOut   Minimum bonus stock from that swap (signed with the rest).
+     * @param deadline      When the signed quote stops being valid.
+     * @param signature     The quote key's EIP-712 signature over Fill(squadId, minStockOut, poolId, boostMinOut, deadline).
      */
     function fill(
         uint256 squadId,
@@ -199,8 +216,24 @@ contract Squad is SwapBase, Ownable, ReentrancyGuard {
         uint256 minStockOut,
         uint256 poolId,
         bytes calldata boostSwapData,
-        uint256 boostMinOut
+        uint256 boostMinOut,
+        uint64 deadline,
+        bytes calldata signature
     ) external nonReentrant {
+        _checkQuote(_fillHash(squadId, minStockOut, poolId, boostMinOut, deadline), deadline, signature);
+        _fillMain(squadId, swapData, minStockOut);
+        if (poolId != 0) _claimBoost(squadId, poolId, boostSwapData, boostMinOut);
+    }
+
+    function _fillHash(uint256 squadId, uint256 minStockOut, uint256 poolId, uint256 boostMinOut, uint64 deadline)
+        private
+        pure
+        returns (bytes32)
+    {
+        return keccak256(abi.encode(FILL_TYPEHASH, squadId, minStockOut, poolId, boostMinOut, deadline));
+    }
+
+    function _fillMain(uint256 squadId, bytes calldata swapData, uint256 minStockOut) private {
         SquadData storage s = _squads[squadId];
         if (s.seats == 0) revert NoSuchSquad();
         if (s.status != Status.Open) revert NotOpen();
@@ -219,8 +252,6 @@ contract Squad is SwapBase, Ownable, ReentrancyGuard {
         emit SquadFilled(squadId, total, out);
 
         _split(squadId, s.stock, out, total);
-
-        if (poolId != 0) _claimBoost(squadId, poolId, boostSwapData, boostMinOut);
     }
 
     function _claimBoost(uint256 squadId, uint256 poolId, bytes calldata swapData, uint256 minOut) private {

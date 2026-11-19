@@ -12,6 +12,7 @@ import Animated, {
 
 import { Icon } from '@/components/Icon';
 import { LogoMark } from '@/components/LogoMark';
+import { useT } from '@/lib/i18n';
 import { ease, useKeyframes } from '@/motion';
 import { colors, fonts, tracking } from '@/theme';
 
@@ -95,6 +96,7 @@ function StackCard({
 
 /** The passkey "member card" that drops in, glints and floats. Tap or swipe to flip. */
 export function MemberCard({ active, handle }: { active: boolean; handle: string }) {
+  const t = useT();
   // Intro: the back card rises in, the member card drops in with a tilt.
   const backOpacity = useKeyframes([[0.1, 0], [0.5, 1]], active);
   const backY = useKeyframes([[0.1, 120], [0.9, 0, ease.outBack]], active);
@@ -115,24 +117,26 @@ export function MemberCard({ active, handle }: { active: boolean; handle: string
   // Leaving the screen puts the member card back in front.
   useEffect(() => {
     if (active) return;
-    flip.front.value = 0;
-    flip.progress.value = 0;
+    flip.front.set(0);
+    flip.progress.set(0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
 
   const settle = (commit: boolean) => {
     const { front, progress } = flip;
-    const remaining = commit ? 1 - progress.value : progress.value;
-    progress.value = withTiming(
-      commit ? 1 : 0,
-      { duration: Math.max(180, FLIP_MS * remaining), easing: ease.inOut },
-      (finished) => {
-        'worklet';
-        if (finished && commit) {
-          front.value = 1 - front.value;
-          progress.value = 0;
-        }
-      },
+    const remaining = commit ? 1 - progress.get() : progress.get();
+    progress.set(
+      withTiming(
+        commit ? 1 : 0,
+        { duration: Math.max(180, FLIP_MS * remaining), easing: ease.inOut },
+        (finished) => {
+          'worklet';
+          if (finished && commit) {
+            front.set(1 - front.get());
+            progress.set(0);
+          }
+        },
+      ),
     );
     if (commit) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   };
@@ -146,18 +150,18 @@ export function MemberCard({ active, handle }: { active: boolean; handle: string
         onPanResponderTerminationRequest: () => false,
         onPanResponderMove: (_e, g) => {
           if (Math.abs(g.dx) < 6) return;
-          flip.dir.value = g.dx >= 0 ? 1 : -1;
-          flip.progress.value = Math.min(1, Math.abs(g.dx) / DRAG_DISTANCE);
+          flip.dir.set(g.dx >= 0 ? 1 : -1);
+          flip.progress.set(Math.min(1, Math.abs(g.dx) / DRAG_DISTANCE));
         },
         onPanResponderRelease: (_e, g) => {
           const tap = Math.abs(g.dx) < 6 && Math.abs(g.dy) < 6;
           if (tap) {
-            flip.dir.value = 1;
+            flip.dir.set(1);
             settle(true);
             return;
           }
-          const fling = Math.abs(g.vx) > 0.5 && Math.sign(g.vx) === flip.dir.value;
-          settle(fling || flip.progress.value > COMMIT_AT);
+          const fling = Math.abs(g.vx) > 0.5 && Math.sign(g.vx) === flip.dir.get();
+          settle(fling || flip.progress.get() > COMMIT_AT);
         },
         onPanResponderTerminate: () => settle(false),
       }),
@@ -196,8 +200,8 @@ export function MemberCard({ active, handle }: { active: boolean; handle: string
       style={styles.stage}
       accessible
       accessibilityRole="button"
-      accessibilityLabel="Member card"
-      accessibilityHint="Flips the card"
+      accessibilityLabel={t('onboarding.memberCard.label')}
+      accessibilityHint={t('onboarding.memberCard.hint')}
       onAccessibilityTap={() => settle(true)}
       {...pan.panHandlers}
     >
@@ -215,7 +219,7 @@ export function MemberCard({ active, handle }: { active: boolean; handle: string
                 <Icon name="faceId" size={22} color="#E9E1C6" strokeWidth={1.8} />
               </View>
               <Text style={styles.fine}>
-                This card is your passkey. It lives in iCloud Keychain and only opens with your face.
+                {t('onboarding.memberCard.fine')}
               </Text>
               <Text style={styles.backLabel}>BASE ACCOUNT</Text>
             </View>
@@ -234,7 +238,7 @@ export function MemberCard({ active, handle }: { active: boolean; handle: string
                 <Icon name="faceId" size={28} color="#E9E1C6" strokeWidth={1.8} />
               </Animated.View>
               <Text style={styles.handle}>@{handle}</Text>
-              <Text style={styles.since}>MEMBER SINCE NOV 2026</Text>
+              <Text style={styles.since}>{t('onboarding.memberCard.since')}</Text>
               <Animated.View pointerEvents="none" style={[styles.shimmer, shimmerStyle]} />
               {guilloche.map((r) => (
                 <View

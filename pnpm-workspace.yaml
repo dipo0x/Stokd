@@ -11,3 +11,18 @@ patchedDependencies:
 shamefullyHoist: false
 
 strictPeerDependencies: false
+
+# Supply chain: a version must have been public for a day before pnpm will resolve it, so a
+# hijacked release is usually caught and pulled before it can land here (pnpm >= 10.16).
+minimumReleaseAge: 1440
+
+# Known advisories with no safe fix yet; reviewed, and re-checked whenever the lockfile changes.
+auditConfig:
+  ignoreGhsas:
+    # picomatch ReDoS: no patched release. Reached only through the Expo CLI / Metro at build time,
+    # never with untrusted globs, and never shipped in the app.
+    - GHSA-fc5q-39xc-vjpf
+    # zod < 4.6.6 memory exhaustion, via @base-org/account > @coinbase/cdp-sdk (pins zod 3; the fix is
+    # zod 4 only). apps/web does not validate untrusted input with that copy. Drop this once cdp-sdk
+    # moves to zod 4.
+    - GHSA-mrhx-c7xc-m3w5

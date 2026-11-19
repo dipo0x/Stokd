@@ -11,6 +11,7 @@ import { isUserCancel, sendCalls } from '@/lib/wallet';
 import { basescan, fromUnits, price, short, tickerOf, toUnits, tokenAmount, usd, USDC_DECIMALS, venueName } from './fmt';
 import { useWalletFor } from './hooks';
 import { SIcon } from './icons';
+import { logoSrc } from '@/lib/logo';
 
 type Phase = 'edit' | 'sending' | 'waiting' | 'done';
 type Result = { amountOut: number; settled: boolean; requested?: boolean };
@@ -152,7 +153,7 @@ export function TradePanel({ stock, market, unitPrice }: Props) {
           return;
         }
         const swap = await api.allowanceSwap(grant.grantId, stock.address, amountIn.toString());
-        const data = encodeFunctionData({ abi: allowanceAbi, functionName: 'buy', args: [BigInt(grant.grantId), stock.address as Hex, amountIn, BigInt(swap.minOut), swap.swapData as Hex] });
+        const data = encodeFunctionData({ abi: allowanceAbi, functionName: 'buy', args: [BigInt(grant.grantId), stock.address as Hex, amountIn, BigInt(swap.minOut), swap.swapData as Hex, BigInt(swap.salt), BigInt(swap.deadline), swap.signature as Hex] });
         await sendCalls(me, [{ to: cfg.allowance, data }]);
         expectedOut = swap.quote?.amountOut ?? quote?.amountOut ?? '0';
         qc.invalidateQueries({ queryKey: ['allowances'] });
@@ -301,7 +302,7 @@ export function TradePanel({ stock, market, unitPrice }: Props) {
           <span className="unit">
             {buy ? 'USDC' : (
               <>
-                <span className="tm-unit-logo">{stock.icon ? <img src={stock.icon} alt="" /> : null}</span>
+                <span className="tm-unit-logo">{stock.icon ? <img src={logoSrc(stock.icon)} alt="" /> : null}</span>
                 {ticker}
               </>
             )}

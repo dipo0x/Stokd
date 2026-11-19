@@ -7,16 +7,27 @@ import { db, schema } from '../db/client.js';
 import { emailEnabled, emailStatement } from '../email/send.js';
 import { checkEmail } from '../email/validate.js';
 import { statementMail } from '../email/statementMail.js';
-import { HttpError, parse } from '../http.js';
+import { HttpError, keyedLimit, parse } from '../http.js';
 import { loadActivity } from './activity.js';
 
-const csvCell = (v: string) => `"${v.replace(/"/g, '""')}"`;
+/**
+ * Quoted, and defused for spreadsheets: a cell starting with = @ + - (or a tab or CR) can run as a formula in
+ * Excel or Sheets. Amounts like "+$5.00" / "−$5.00" are left alone; anything else gets a leading apostrophe.
+ */
+const csvCell = (v: string) => {
+  const safe = /^[=@\t\r]/.test(v) || (/^[+-]/.test(v) && !/^[+-]\$?\d/.test(v)) ? `'${v}` : v;
+  return `"${safe.replace(/"/g, '""')}"`;
+};
 const money = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const label = (iso: string) =>
   new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 
 /** Emails the person a statement for a period, to the verified address on their profile. */
 export async function statementRoutes(app: FastifyInstance) {
+  // It can go to any address the person types, so cap it per wallet too: a stolen session must not turn
+  // into a mail cannon, and one account can't flood a stranger's inbox.
+  const perWallet = keyedLimit(app, 'statement', { max: 10, timeWindow: '1 hour' }, 'You’ve sent a lot of statements. Try again in an hour.');
+
   app.register(async (authed) => {
     authed.addHook('preHandler', requireAuth);
 
@@ -35,6 +46,7 @@ export async function statementRoutes(app: FastifyInstance) {
         req.body,
       );
       if (!emailEnabled) throw new HttpError(503, 'email_off', 'Email isn’t switched on for this build yet');
+      await perWallet.hit(req, req.address);
 
       const user = await db.query.users.findFirst({
         where: eq(schema.users.address, req.address),

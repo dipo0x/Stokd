@@ -11,12 +11,33 @@ const feedAbi = parseAbi([
 ]);
 
 export type Nav = {
-  /** Latest NAV in dollars. Stops moving when the US market closes. */
+  /** Latest NAV in dollars, for display. Stops moving when the US market closes. */
   value: number;
+  /** The same NAV exactly as the feed reports it (integer string, `decimals` places), for money math in bigint. */
+  answer?: string;
+  decimals?: number;
   updatedAt: string;
   /** The NAV 24 hours before the latest update, or null if the feed has no round that old. */
   dayAgo: number | null;
 };
+
+/**
+ * Backpressure on the RPC: a cold cache (a deploy, a Redis flush) would otherwise start a NAV read and a
+ * history search for every stock at once. At most this many loads run together; the rest queue.
+ */
+const MAX_LOADS = 12;
+let loading = 0;
+const queue: (() => void)[] = [];
+async function limited<T>(fn: () => Promise<T>): Promise<T> {
+  if (loading >= MAX_LOADS) await new Promise<void>((r) => queue.push(r));
+  loading++;
+  try {
+    return await fn();
+  } finally {
+    loading--;
+    queue.shift()?.();
+  }
+}
 
 const PHASE_SHIFT = 64n;
 const ROUND_MASK = (1n << PHASE_SHIFT) - 1n;
@@ -55,7 +76,7 @@ async function priceAt(feed: Address, latestRoundId: bigint, target: bigint, dec
 /** Latest NAV and the one from a day earlier for a stock's Chainlink feed. Cached for a minute. */
 export function readNav(feed: Address): Promise<Nav | null> {
   // A failed read comes back null; that is never kept, so one RPC hiccup cannot leave a stock without a price.
-  return shared(`nav:${feed}`, (v: Nav | null) => (v ? 60 : 0), async () => {
+  return shared(`nav:${feed}`, (v: Nav | null) => (v ? 60 : 0), () => limited(async () => {
     let nav: Nav | null = null;
     try {
       const [decimals, round] = await Promise.all([
@@ -66,6 +87,8 @@ export function readNav(feed: Address): Promise<Nav | null> {
         const dayAgo = await priceAt(feed, round[0], round[3] - 86_400n, decimals).catch(() => null);
         nav = {
           value: Number(round[1]) / 10 ** decimals,
+          answer: round[1].toString(),
+          decimals,
           updatedAt: new Date(Number(round[3]) * 1000).toISOString(),
           dayAgo,
         };
@@ -74,7 +97,7 @@ export function readNav(feed: Address): Promise<Nav | null> {
       nav = null;
     }
     return nav;
-  });
+  }));
 }
 
 export type Point = { t: number; v: number };
@@ -88,7 +111,7 @@ export type Point = { t: number; v: number };
  */
 export function readHistory(feed: Address, seconds: number | null, points = 60): Promise<Point[] | null> {
   // As above: only a real chart is kept, never a failed or empty read.
-  return shared(`history:${feed}:${seconds}:${points}`, (v: Point[] | null) => (v ? 5 * 60 : 0), async () => {
+  return shared(`history:${feed}:${seconds}:${points}`, (v: Point[] | null) => (v ? 5 * 60 : 0), () => limited(async () => {
     let out: Point[] | null = null;
     try {
       const [decimals, latest] = await Promise.all([
@@ -140,7 +163,7 @@ export function readHistory(feed: Address, seconds: number | null, points = 60):
       out = null;
     }
     return out;
-  });
+  }));
 }
 
 /** Values only, for the list sparklines: about `points` readings over the last `days` days. */

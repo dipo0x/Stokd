@@ -15,8 +15,10 @@ import { paletteFor } from '@/features/home/TickerBadge';
 import { pickPeople } from '@/features/search/picker';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { useSquadWallet } from '@/features/squads/useSquadWallet';
+import { fetchSquadFill } from '@/lib/api';
 import { useQuery } from '@/lib/cache';
-import { fillCall, refundCall } from '@/lib/squadChain';
+import { t as tr, useT, type Key } from '@/lib/i18n';
+import { fillCall, refundCall, signedFillCall } from '@/lib/squadChain';
 import { isUserCancel, sendBaseCalls } from '@/lib/wallet';
 import { unlockWithBiometrics } from '@/lib/unlock';
 import { queries } from '@/lib/queries';
@@ -25,9 +27,12 @@ import { colors, fonts, tracking } from '@/theme';
 import { SeatRing } from './SeatRing';
 import { SquadChatSection } from './SquadChat';
 import { useCountdown } from './useCountdown';
+import { useNow } from '@/lib/useNow';
 
 export function SquadDetail() {
   useStockNames();
+  const t = useT();
+  const now = useNow();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -47,11 +52,11 @@ export function SquadDetail() {
   if (!data) {
     return (
       <View style={styles.root}>
-        <ScreenHeader title="Squad" />
-        <Text style={styles.center}>{error ? 'Couldn’t load this squad.' : 'Loading…'}</Text>
+        <ScreenHeader title={t('squads.detail.loadingTitle')} />
+        <Text style={styles.center}>{error ? t('squads.detail.loadFail') : t('squads.loading')}</Text>
         {error && (
           <Text accessibilityRole="button" onPress={load} style={styles.retry}>
-            Try again
+            {t('squads.tryAgain')}
           </Text>
         )}
       </View>
@@ -67,7 +72,7 @@ export function SquadDetail() {
   const openSeats = Math.max(0, squad.seats - members.length);
 
   const mine = !!address && members.some((m) => m.address.toLowerCase() === address.toLowerCase());
-  const deadlinePassed = new Date(squad.deadline).getTime() < Date.now();
+  const deadlinePassed = new Date(squad.deadline).getTime() < now;
   const isFull = squad.seatsTaken >= squad.seats;
   const canJoin = squad.status === 'open' && !mine && !isFull && !deadlinePassed;
   const canFill = squad.status === 'open' && isFull && mine;
@@ -81,9 +86,9 @@ export function SquadDetail() {
       await job();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       await load();
-      Alert.alert('Done', done);
+      Alert.alert(tr('squads.done'), done);
     } catch (err) {
-      if (!isUserCancel(err)) Alert.alert('That didn’t go through', err instanceof Error ? err.message : 'Nothing was spent beyond network fees.');
+      if (!isUserCancel(err)) Alert.alert(tr('squads.failTitle'), err instanceof Error ? err.message : tr('squads.failBody'));
     } finally {
       setActing(false);
     }
@@ -91,14 +96,20 @@ export function SquadDetail() {
 
   const fill = () =>
     act(async () => {
+      if (!cfg?.testnet) {
+        // Mainnet: the server fetches a fresh router quote and signs its floor; the contract checks that signature.
+        const signed = await fetchSquadFill(squad.id);
+        await sendBaseCalls([signedFillCall(cfg!, signed)], cfg!.squadChainId);
+        return;
+      }
       // On the testnet each stock is a stand-in token; price it from the real stock with the same symbol.
       const symbol = Object.entries(cfg?.testStocks ?? {}).find(([, a]) => a.toLowerCase() === squad.stock.address.toLowerCase())?.[0];
       const real = (stocksQuery.data ?? []).find((x) => x.symbol === (symbol ?? squad.stock.symbol));
       const price = Number(real?.price?.value);
       await sendBaseCalls([fillCall(cfg!, squad.id, squad.stock.address, pot, squad.stock.decimals ?? 18, price)], cfg!.squadChainId);
-    }, 'The squad bought its stock and sent everyone their share.');
+    }, tr('squads.detail.filledDone'));
 
-  const refund = () => act(() => sendBaseCalls([refundCall(cfg!, squad.id)], cfg!.squadChainId).then(() => undefined), 'Everyone’s seat was paid back.');
+  const refund = () => act(() => sendBaseCalls([refundCall(cfg!, squad.id)], cfg!.squadChainId).then(() => undefined), tr('squads.detail.refundedDone'));
 
   const invite = () => {
     pickPeople((handles) => setInvited(handles), invited);
@@ -106,7 +117,7 @@ export function SquadDetail() {
   };
 
   const step = filled ? 3 : squad.status === 'refunded' ? 0 : isFull ? 2 : 1;
-  const steps = ['Open', 'Full', 'Bought'];
+  const steps: Key[] = ['squads.detail.step.open', 'squads.detail.step.full', 'squads.detail.step.bought'];
 
   return (
     <View style={styles.root}>
@@ -126,13 +137,13 @@ export function SquadDetail() {
         contentContainerStyle={{ paddingBottom: insets.bottom + 130 }}
       >
         <ScreenHeader
-          title={`${ticker} squad`}
+          title={t('squads.card.title', { ticker })}
           right={
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Share squad"
+              accessibilityLabel={t('squads.detail.share')}
               hitSlop={8}
-              onPress={() => Share.share({ message: `Join my ${ticker} squad on Stokd. ${openSeats} seats left.` })}
+              onPress={() => Share.share({ message: t('squads.detail.shareMessage', { ticker, n: openSeats }) })}
               style={styles.iconBtn}
             >
               <Icon name="share" size={20} color={colors.fg} />
@@ -149,18 +160,24 @@ export function SquadDetail() {
             </View>
             <View style={[styles.chip, { backgroundColor: 'rgba(255,255,255,0.08)' }]}>
               <Text style={[styles.chipText, { color: filled ? colors.up : squad.status === 'refunded' ? colors.mute : urgent ? colors.down : colors.subtle }]}>
-                {filled ? 'Filled' : squad.status === 'refunded' ? 'Refunded' : cd.ended ? 'Closed' : `Closes in ${cd.text}`}
+                {filled
+                  ? t('squads.detail.filled')
+                  : squad.status === 'refunded'
+                    ? t('squads.detail.refunded')
+                    : cd.ended
+                      ? t('squads.detail.closed')
+                      : t('squads.detail.closesIn', { time: cd.text })}
               </Text>
             </View>
           </View>
         </View>
 
         <View style={styles.stats}>
-          <Stat value={dollars(squad.seatPrice)} label="per seat" />
+          <Stat value={dollars(squad.seatPrice)} label={t('squads.detail.perSeat')} />
           <View style={styles.rule} />
-          <Stat value={dollars(pot)} label="total buy" />
+          <Stat value={dollars(pot)} label={t('squads.detail.totalBuy')} />
           <View style={styles.rule} />
-          <Stat value={`${openSeats}`} label={openSeats === 1 ? 'seat left' : 'seats left'} />
+          <Stat value={`${openSeats}`} label={openSeats === 1 ? t('squads.detail.seatLeft.one') : t('squads.detail.seatLeft.other')} />
         </View>
 
         {squad.status !== 'refunded' && (
@@ -173,7 +190,7 @@ export function SquadDetail() {
                   <View style={[styles.stepDot, done && { backgroundColor: p.from, borderColor: p.from }, now && { shadowColor: p.from, shadowOpacity: 0.9, shadowRadius: 8, shadowOffset: { width: 0, height: 0 } }]}>
                     {done && <Icon name="check" size={10} color={colors.ink} strokeWidth={3} />}
                   </View>
-                  <Text style={[styles.stepLabel, done && { color: colors.fg }]}>{label}</Text>
+                  <Text style={[styles.stepLabel, done && { color: colors.fg }]}>{t(label)}</Text>
                   {i < steps.length - 1 && <View style={[styles.stepLine, i < step - 1 && { backgroundColor: p.from }]} />}
                 </View>
               );
@@ -181,13 +198,13 @@ export function SquadDetail() {
           </View>
         )}
 
-        <Text style={styles.h2}>The squad</Text>
+        <Text style={styles.h2}>{t('squads.detail.theSquad')}</Text>
         <View style={styles.list}>
           {members.map((m, i) => (
             <Pressable
               key={m.address}
               accessibilityRole="button"
-              accessibilityLabel={`${m.handle ?? 'Member'}'s portfolio`}
+              accessibilityLabel={t('squads.detail.memberA11y', { name: m.handle ?? t('squads.detail.member') })}
               disabled={!m.handle}
               onPress={() => {
                 Haptics.selectionAsync();
@@ -201,16 +218,16 @@ export function SquadDetail() {
               <View style={styles.memberText}>
                 <Text style={styles.memberName} numberOfLines={1}>
                   @{m.handle ?? `${m.address.slice(0, 6)}…`}
-                  {i === 0 && <Text style={styles.host}>  HOST</Text>}
-                  {!!address && m.address.toLowerCase() === address.toLowerCase() && <Text style={styles.you}>  YOU</Text>}
+                  {i === 0 && <Text style={styles.host}>{`  ${t('squads.detail.host')}`}</Text>}
+                  {!!address && m.address.toLowerCase() === address.toLowerCase() && <Text style={styles.you}>{`  ${t('squads.detail.you')}`}</Text>}
                 </Text>
-                <Text style={styles.memberNote}>Paid {dollars(m.amount)}</Text>
+                <Text style={styles.memberNote}>{t('squads.detail.paid', { amount: dollars(m.amount) })}</Text>
               </View>
               <View style={styles.holding}>
                 <Text style={[styles.holdingValue, !filled && { color: colors.subtle }]}>
-                  {filled ? `${formatShares(m.shares, squad.stock.decimals)} ${ticker}` : 'In'}
+                  {filled ? `${formatShares(m.shares, squad.stock.decimals)} ${ticker}` : t('squads.detail.in')}
                 </Text>
-                <Text style={styles.memberNote}>{filled ? 'Holding' : 'Seat paid'}</Text>
+                <Text style={styles.memberNote}>{filled ? t('squads.detail.holding') : t('squads.detail.seatPaid')}</Text>
               </View>
             </Pressable>
           ))}
@@ -222,14 +239,16 @@ export function SquadDetail() {
                   <Icon name="plus" size={16} color={p.from} strokeWidth={2.6} />
                 </View>
                 <View style={styles.memberText}>
-                  <Text style={styles.memberName}>Open seat</Text>
+                  <Text style={styles.memberName}>{t('squads.detail.openSeat')}</Text>
                   <Text style={styles.memberNote}>
-                    {i === 0 && invited.length > 0 ? `${invited.length} invited: @${invited.join(', @')}` : 'Tap to invite a friend'}
+                    {i === 0 && invited.length > 0
+                      ? t('squads.detail.invited', { n: invited.length, handles: `@${invited.join(', @')}` })
+                      : t('squads.detail.tapToInvite')}
                   </Text>
                 </View>
               </Pressable>
             ))}
-          {!filled && openSeats > 5 && <Text style={styles.more}>+ {openSeats - 5} more open seats</Text>}
+          {!filled && openSeats > 5 && <Text style={styles.more}>{t('squads.detail.moreOpen', { n: openSeats - 5 })}</Text>}
         </View>
 
         <SquadChatSection data={data} />
@@ -240,12 +259,12 @@ export function SquadDetail() {
           {canJoin && (
             <PrimaryButton
               layout="center"
-              label={`Take a seat · ${dollars(squad.seatPrice)}`}
+              label={t('squads.detail.takeSeat', { price: dollars(squad.seatPrice) })}
               onPress={() => router.push({ pathname: '/squad/join/[id]', params: { id: squad.id } })}
             />
           )}
-          {canFill && <PrimaryButton layout="center" label="Buy now for the squad" loading={acting} onPress={fill} />}
-          {canRefund && !canFill && <PrimaryButton layout="center" label="Pay everyone back" loading={acting} onPress={refund} />}
+          {canFill && <PrimaryButton layout="center" label={t('squads.detail.buyNow')} loading={acting} onPress={fill} />}
+          {canRefund && !canFill && <PrimaryButton layout="center" label={t('squads.detail.payBack')} loading={acting} onPress={refund} />}
         </View>
       )}
     </View>

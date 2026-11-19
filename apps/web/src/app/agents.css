@@ -95,10 +95,17 @@
 .o-closing { text-align: center; padding: 110px 16px; background: var(--band2); }
 .o-closing h2 { margin: 0 0 32px; font-size: clamp(34px, 5vw, 58px); line-height: 1.05; }
 
-.o-foot { padding: 40px max(16px, calc((100vw - 1040px) / 2)) 56px; }
-.o-foot-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
-.o-foot nav { display: flex; gap: 22px; font-size: 13.5px; color: var(--mute); }
-.o-foot p { margin-top: 22px; font-size: 12px; max-width: 640px; }
+.o-foot { padding: 56px max(16px, calc((100vw - 1040px) / 2)) 0; overflow: hidden; }
+.o-foot-rule { height: 1px; background: var(--line); margin-bottom: 30px; }
+.o-foot-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+.o-foot nav { display: flex; gap: 28px; font-size: 14px; color: var(--mute); flex-wrap: wrap; }
+.o-foot nav a:hover, .o-socials a:hover { color: var(--fg); }
+.o-socials { display: flex; gap: 18px; color: var(--mute); }
+.o-foot p { margin-top: 14px; font-size: 12px; max-width: 640px; }
+.o-foot .o-copy { margin-top: 28px; font-size: 13px; color: var(--mute); }
+.o-mark { padding: 0 2vw; line-height: 0; overflow: hidden; }
+.o-mark svg { display: block; width: 100%; height: auto; }
+.o-mark-text { font-family: var(--font), system-ui, sans-serif; font-weight: 700; font-size: 330px; letter-spacing: -0.02em; }
 
 @media (max-width: 900px) {
   .o-links { display: none; }
@@ -114,8 +121,33 @@
 /* Nav: "Works with" agent chips beside Open app. Painted backdrops behind the chat demo and the closing. */
 .o-nav-end { display: flex; align-items: center; gap: 14px; }
 .o-works { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--mute); }
-.o-works b { font-weight: 500; color: var(--fg); padding: 5px 9px; border-radius: 99px; border: 1px solid var(--line); background: var(--card); }
+.o-works { gap: 12px; }
+.o-works b { display: inline-flex; align-items: center; gap: 5px; font-weight: 500; color: var(--fg); }
+.o-works b svg { flex: none; }
+.o-works { padding-right: 14px; margin-right: 2px; border-right: 1px solid var(--line); }
 @media (max-width: 1080px) { .o-works { display: none; } }
+
+/*
+ * Agent logos in the nav. Hover (or keyboard focus) springs a bubble up from behind the logo, and the logo
+ * turns by its own shape: Claude's star a quarter turn, the OpenAI knot one petal, Grok's ring a short tilt.
+ * The other two step back so the one under the pointer reads clearly.
+ */
+.o-works { gap: 2px; }
+.o-agent { --spring: cubic-bezier(.34, 1.56, .64, 1); --turn: 0deg; position: relative; display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 999px; color: var(--fg); transition: opacity .25s ease; }
+.o-agent::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--card); border: 1px solid var(--line); box-shadow: 0 6px 16px -8px rgba(29,28,25,.28); opacity: 0; transform: scale(.35); transition: transform .38s var(--spring), opacity .2s ease; }
+.o-agent svg { position: relative; transition: transform .45s var(--spring); }
+.o-agent-claude { --turn: 90deg; }
+.o-agent-chatgpt { --turn: 60deg; }
+.o-agent-grok { --turn: -24deg; }
+.o-agent:hover::before, .o-agent:focus-visible::before { opacity: 1; transform: scale(1); }
+.o-agent:hover svg, .o-agent:focus-visible svg { transform: rotate(var(--turn)) scale(1.12); }
+.o-agent:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+.o-works:hover .o-agent:not(:hover) { opacity: .4; }
+@media (prefers-reduced-motion: reduce) {
+  .o-agent::before { transform: none; transition: opacity .15s ease; }
+  .o-agent svg { transition: none; }
+  .o-agent:hover svg, .o-agent:focus-visible svg { transform: none; }
+}
 .o-demo { background: var(--band) url(/landing/dusk-hills.webp) center 70% / cover no-repeat; }
 .o-closing { background: var(--band2) url(/landing/meadow-dawn.webp) center 75% / cover no-repeat; position: relative; }
 .o-closing h2, .o-closing .o-btn { position: relative; }
@@ -123,3 +155,30 @@
 
 /* Pinned nav: a hairline once the page scrolls under it, like Oren's. */
 .o-nav { border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent); backdrop-filter: blur(14px) saturate(1.2); }
+
+/* Nav end: "Web app" as a plain link, "Get the app" as the filled pill with the iPhone sheet under it. */
+.o-weblink { font-size: 14px; font-weight: 500; color: var(--fg); padding: 8px 4px; transition: opacity .15s; }
+.o-weblink:hover { opacity: .7; }
+.o-getapp { position: relative; }
+.o-btn-app { gap: 8px; border: 0; cursor: pointer; font-family: inherit; }
+.o-getapp-pop { position: absolute; right: 0; top: calc(100% + 12px); z-index: 40; width: 280px; padding: 18px; border-radius: 18px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 30px 60px -24px rgba(29,28,25,.35); display: flex; flex-direction: column; align-items: flex-start; gap: 10px; animation: o-pop .16s ease-out; }
+.o-getapp-pop b { font-size: 15px; font-weight: 600; }
+.o-getapp-pop p { font-size: 13px; line-height: 1.55; color: var(--mute); margin: 0; }
+.o-getapp-qr { align-self: center; width: 160px; height: 160px; border-radius: 12px; padding: 10px; background: #fff; border: 1px solid var(--line); }
+.o-getapp-pop .o-btn { align-self: stretch; justify-content: center; }
+@keyframes o-pop { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@media (max-width: 1240px) { .o-works { display: none; } }
+@media (max-width: 640px) { .o-weblink { display: none; } }
+
+/* First screen: a short headline, then the product right under it. */
+.o-hero { padding: 56px 16px 0; }
+.o-hero h1 { margin-top: 0; font-size: clamp(38px, 5.4vw, 64px); }
+.o-hero p { margin-top: 18px; }
+.o-hero .o-ctas { margin-top: 26px; }
+
+/* The website is English only, so it stays left to right whatever language the dashboard uses. */
+html:has(main.o) { direction: ltr; }
+.o { direction: ltr; }
+
+.o-app-row span { display: inline-flex; align-items: center; gap: 8px; }
+.o-app-row span svg { flex: none; }

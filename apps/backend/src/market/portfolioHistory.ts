@@ -3,7 +3,7 @@
  * half hour and whenever their portfolio is opened. Value is shares times the live Chainlink price,
  * the same number the portfolio screen shows; a snapshot is skipped if any holding has no price.
  */
-import { and, asc, desc, eq, gte, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, sql } from 'drizzle-orm';
 import type { Address } from 'viem';
 
 import { readNav } from '../chain/nav.js';
@@ -42,13 +42,20 @@ export async function portfolioNow(member: string) {
 
   if (held.length === 0) return null;
   const invested = held.reduce((sum, h) => sum + BigInt(h.invested), 0n);
-  let value = 0;
+  // All in bigint USDC base units: shares (token decimals) x NAV (feed decimals) -> 6 decimals. Floats lose
+  // precision past 2^53, which 18-decimal share balances pass at once.
+  let value = 0n;
   for (const h of held) {
     const nav = h.priceFeed ? await readNav(h.priceFeed as Address) : null;
     if (!nav || h.decimals === null) return { invested, value: null };
-    value += (Number(BigInt(h.shares)) / 10 ** h.decimals) * nav.value;
+    const [answer, navDecimals] =
+      nav.answer !== undefined && nav.decimals !== undefined
+        ? [BigInt(nav.answer), nav.decimals]
+        : // An entry cached before `answer` existed: rebuild it from the dollar value at 8 places.
+          [BigInt(Math.round(nav.value * 1e8)), 8];
+    value += (BigInt(h.shares) * answer * 10n ** 6n) / 10n ** BigInt(h.decimals + navDecimals);
   }
-  return { invested, value: BigInt(Math.round(value * 1e6)) };
+  return { invested, value };
 }
 
 /** Writes a point unless one was written in the last few minutes. */
@@ -95,7 +102,9 @@ export async function historyFor(userId: string, range: keyof typeof RANGES) {
         ? eq(schema.portfolioSnapshots.userId, userId)
         : and(eq(schema.portfolioSnapshots.userId, userId), gte(schema.portfolioSnapshots.at, new Date(Date.now() - span))),
     )
-    .orderBy(asc(schema.portfolioSnapshots.at))
+    // Newest 2000 (not oldest), then back into time order for the chart.
+    .orderBy(desc(schema.portfolioSnapshots.at))
     .limit(2000);
+  rows.reverse();
   return rows.map((r) => ({ t: r.at.getTime(), value: Number(r.value) / 1e6, invested: Number(r.invested) / 1e6 }));
 }

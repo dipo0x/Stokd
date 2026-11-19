@@ -1,4 +1,5 @@
 import type { OpenSquad } from '@/lib/api';
+import { t } from '@/lib/i18n';
 import { testSymbolFor } from '@/lib/stockNames';
 
 const USDC = 1_000_000n;
@@ -21,18 +22,18 @@ export function compactDollars(units: bigint) {
 
 export function timeLeft(deadline: string, now = Date.now()) {
   const ms = new Date(deadline).getTime() - now;
-  if (ms <= 0) return 'ended';
+  if (ms <= 0) return t('home.time.ended');
   const minutes = Math.floor(ms / 60_000);
-  if (minutes < 60) return `${Math.max(1, minutes)}m left`;
+  if (minutes < 60) return t('home.time.minutesLeft', { n: Math.max(1, minutes) });
   const hours = Math.floor(minutes / 60);
-  if (hours < 48) return `${hours}h left`;
-  return `${Math.floor(hours / 24)}d left`;
+  if (hours < 48) return t('home.time.hoursLeft', { n: hours });
+  return t('home.time.daysLeft', { n: Math.floor(hours / 24) });
 }
 
 export const shortAddress = (address: string) => `${address.slice(0, 6)}…${address.slice(-4)}`;
 
 /** The ticker without the tokenized "c" suffix, or a placeholder while the stock is unindexed. */
-export const tickerOf = (squad: OpenSquad) => (squad.stock.symbol ?? testSymbolFor(squad.stock.address))?.replace(/c$/, '') ?? 'Stock';
+export const tickerOf = (squad: OpenSquad) => (squad.stock.symbol ?? testSymbolFor(squad.stock.address))?.replace(/c$/, '') ?? t('home.stockFallback');
 
 export type HotStock = {
   address: string;
@@ -53,7 +54,7 @@ export function hotStocks(squads: OpenSquad[], limit = 5): HotStock[] {
     if (!hot) {
       byStock.set(s.stock.address, {
         address: s.stock.address,
-        symbol: s.stock.symbol ?? 'Stock',
+        symbol: s.stock.symbol ?? t('home.stockFallback'),
         openCount: 1,
         stacked: committed,
         closest: s,

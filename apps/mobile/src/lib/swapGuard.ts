@@ -17,6 +17,8 @@
  */
 import { decodeFunctionData, erc20Abi, parseAbi, type Hex } from 'viem';
 
+import { t } from './i18n';
+
 /** USDC on Base mainnet. */
 const USDC = '0x833589fcd6edb6e08f4c7c32d4f71b54bdA02913'.toLowerCase();
 /**
@@ -40,7 +42,7 @@ export type GuardedQuote = { side: 'buy' | 'sell'; amountIn: string; amountOut: 
 
 export class UnsafeSwapError extends Error {
   constructor(readonly reason: string) {
-    super('This trade was blocked because it did not match what you asked for. Nothing was sent.');
+    super(t('errors.unsafeSwap'));
   }
 }
 
