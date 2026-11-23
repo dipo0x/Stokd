@@ -530,7 +530,7 @@ export type CalendarDay = { date: string; close: number; invested: number; pnl: 
 export type CalendarMonth = { month: string; tz: string; days: CalendarDay[]; monthPnl: number; lastClose: { date: string; value: number } | null };
 export type PushPrefs = { squadAlerts: boolean; boostAlerts: boolean };
 
-// ---------------------------------------------------------------- squad chat (docs/squad-chat.md)
+// ---------------------------------------------------------------- squad chat
 export type ChatMessage = {
   id: string;
   kind: 'text' | 'stokd' | 'system';
@@ -571,7 +571,7 @@ export type RequestView = { requestId: string; grantId: string; stock: StockRef;
 export type BuyView = { tx: string; stock: StockRef; usdcIn: string; stockOut: string; requestId: string | null; at: string };
 export type AllowanceDetail = AllowanceView & { requests: RequestView[]; buys: BuyView[] };
 
-/** Mirrors contracts/src/Allowance.sol (see docs/sponsored-squads.md). */
+/** Mirrors contracts/src/Allowance.sol. */
 export const allowanceAbi = parseAbi([
   'function open(address member, uint256 deposit, uint256 weeklyCap, uint256 perBuyCap, address[] allowed) returns (uint256)',
   'function topUp(uint256 grantId, uint256 amount)',

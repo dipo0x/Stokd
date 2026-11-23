@@ -176,7 +176,7 @@ a.row:hover { background: var(--card2); }
 .ag-dot { width: 8px; height: 8px; border-radius: 4px; background: var(--up); flex: none; }
 @media (max-width: 760px) { .ag-fields, .ag-now { grid-template-columns: 1fr; } .ag-head h1 { font-size: 30px; } .ag-card { padding: 18px; } }
 
-/* ---------------------------------------------------------------- Squad chat (squad page, docs/squad-chat.md)
+/* ---------------------------------------------------------------- Squad chat (squad page)
    Members beside the chat when there is room, the chat below them when there isn't. Theme variables only. */
 .sq-wrap { container-type: inline-size; }
 .sq-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 0 22px; align-items: start; }

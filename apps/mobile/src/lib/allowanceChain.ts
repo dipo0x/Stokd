@@ -4,7 +4,7 @@ import type { AppConfig } from './api';
 import { t } from './i18n';
 import { squadClient, type Call } from './squadChain';
 
-/** The Allowance contract: one person's USDC held for another to invest, under rules. Signatures from docs/sponsored-squads.md. */
+/** The Allowance contract: one person's USDC held for another to invest, under rules. Signatures from contracts/src/Allowance.sol. */
 export const allowanceAbi = parseAbi([
   'function open(address member, uint256 deposit, uint256 weeklyCap, uint256 perBuyCap, address[] allowed) returns (uint256 grantId)',
   'function topUp(uint256 grantId, uint256 amount)',
