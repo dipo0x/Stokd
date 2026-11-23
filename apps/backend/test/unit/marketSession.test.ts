@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
 import { judgeRoute, ROUTE_TOLERANCE } from '../../src/market/routeCheck.js';
-import { CLOSED_TOLERANCE_PCT, OPEN_TOLERANCE_PCT, sharesTrading, tolerancePct } from '../../src/market/session.js';
+import {
+  assertBuyingOpen,
+  buyingPaused,
+  buyingResumesAt,
+  CLOSED_TOLERANCE_PCT,
+  OPEN_TOLERANCE_PCT,
+  sharesTrading,
+  tolerancePct,
+} from '../../src/market/session.js';
 
 describe('US share session and price tolerance', () => {
   it('is 3% while shares trade: pre-market, regular hours, after-hours', () => {
@@ -32,5 +40,39 @@ describe('US share session and price tolerance', () => {
     // Two routers agreeing with each other (no reference) keep the tight check.
     expect(judgeRoute({ kyber: 209, velora: 200 }, null, CLOSED_TOLERANCE_PCT / 100)).toMatchObject({ ok: false, reason: 'routers_disagree' });
     expect(ROUTE_TOLERANCE).toBe(OPEN_TOLERANCE_PCT / 100);
+  });
+
+  it('pauses buying from 7pm New York on Friday until 4am Monday', () => {
+    // EST in late November: New York is UTC-5.
+    expect(buyingPaused(new Date('2026-11-20T23:59:00Z'))).toBe(false); // Friday 6:59pm
+    expect(buyingPaused(new Date('2026-11-21T00:00:00Z'))).toBe(true); // Friday 7pm
+    expect(buyingPaused(new Date('2026-11-21T17:00:00Z'))).toBe(true); // Saturday
+    expect(buyingPaused(new Date('2026-11-23T01:30:00Z'))).toBe(true); // Sunday 8:30pm (Ondo is open, Stokd still waits)
+    expect(buyingPaused(new Date('2026-11-23T08:59:00Z'))).toBe(true); // Monday 3:59am
+    expect(buyingPaused(new Date('2026-11-23T09:00:00Z'))).toBe(false); // Monday 4am
+    expect(buyingResumesAt(new Date('2026-11-21T17:00:00Z'))?.toISOString()).toBe('2026-11-23T09:00:00.000Z');
+  });
+
+  it('keeps buying open on weekday nights', () => {
+    expect(buyingPaused(new Date('2026-11-25T00:30:00Z'))).toBe(false); // Monday 7:30pm, Tuesday is a trading day
+    expect(buyingPaused(new Date('2026-11-24T07:00:00Z'))).toBe(false); // Tuesday 2am
+    expect(buyingResumesAt(new Date('2026-11-24T15:00:00Z'))).toBeNull();
+  });
+
+  it('pauses around NYSE holidays and early closes', () => {
+    expect(buyingPaused(new Date('2026-11-26T00:00:00Z'))).toBe(true); // Wednesday 7pm before Thanksgiving
+    expect(buyingPaused(new Date('2026-11-27T09:00:00Z'))).toBe(false); // Black Friday 4am
+    expect(buyingPaused(new Date('2026-11-27T16:59:00Z'))).toBe(false); // Black Friday 11:59am
+    expect(buyingPaused(new Date('2026-11-27T17:00:00Z'))).toBe(true); // noon, an hour before the 1pm close
+    expect(buyingResumesAt(new Date('2026-11-27T17:00:00Z'))?.toISOString()).toBe('2026-11-30T09:00:00.000Z');
+    // Summer time: New York is UTC-4, and the pause still starts at 7pm there.
+    expect(buyingPaused(new Date('2026-07-02T22:59:00Z'))).toBe(false); // Thursday 6:59pm before July 3rd
+    expect(buyingPaused(new Date('2026-07-02T23:00:00Z'))).toBe(true);
+    expect(buyingResumesAt(new Date('2026-07-03T12:00:00Z'))?.toISOString()).toBe('2026-07-06T08:00:00.000Z');
+  });
+
+  it('refuses a buy with the time it opens again', () => {
+    expect(() => assertBuyingOpen(new Date('2026-11-24T15:00:00Z'))).not.toThrow();
+    expect(() => assertBuyingOpen(new Date('2026-11-21T17:00:00Z'))).toThrow(/Monday 4:00 AM New York time/);
   });
 });

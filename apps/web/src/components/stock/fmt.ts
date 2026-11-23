@@ -147,3 +147,7 @@ export const basescan = {
   address: (a: string) => `https://basescan.org/address/${a}`,
   token: (a: string) => `https://basescan.org/token/${a}`,
 };
+
+/** When buying opens again after a weekend or holiday pause, in the viewer's own time zone ("Monday 10:00 AM"). */
+export const resumeTime = (iso: string | null | undefined) =>
+  iso ? new Date(iso).toLocaleString(undefined, { weekday: 'long', hour: 'numeric', minute: '2-digit' }) : 'Monday 4:00 AM New York time';

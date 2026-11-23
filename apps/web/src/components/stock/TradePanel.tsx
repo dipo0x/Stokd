@@ -10,7 +10,7 @@ import { TradeBlocked } from '@/components/Residence';
 import { useT } from '@/lib/i18n';
 import { assertSafeSwapCalls, UnsafeSwapError } from '@/lib/swapGuard';
 import { isUserCancel, sendCalls } from '@/lib/wallet';
-import { basescan, fromUnits, price, short, tickerOf, toUnits, tokenAmount, usd, USDC_DECIMALS, venueName } from './fmt';
+import { basescan, fromUnits, price, resumeTime, short, tickerOf, toUnits, tokenAmount, usd, USDC_DECIMALS, venueName } from './fmt';
 import { useWalletFor } from './hooks';
 import { SIcon } from './icons';
 import { logoSrc } from '@/lib/logo';
@@ -225,7 +225,9 @@ export function TradePanel({ stock, market, unitPrice, state }: Props) {
           : grant
             ? t('stock.trade.buyWithSponsor', { symbol: ticker, name: sponsorName })
             : t(buy ? 'stock.trade.buySymbol' : 'stock.trade.sellSymbol', { symbol: ticker });
-  const canSubmit = usable && !busy && !short_ && (asking || (!!quote && !quoting));
+  // Stokd doesn't take buys over a weekend or US market holiday; the quote says so, and when it opens again.
+  const paused = buy && !!quote?.buyingPaused;
+  const canSubmit = usable && !busy && !short_ && !paused && (asking || (!!quote && !quoting));
   const spendable = grant ? toInvestNow(grant) : usdc;
 
   const copyAddress = async () => {
@@ -378,7 +380,11 @@ export function TradePanel({ stock, market, unitPrice, state }: Props) {
           <div><dt>{t('stock.trade.route')}</dt><dd>{quote ? `${quote.venues.map(venueName).join(' + ') || 'Base'} · ${t('stock.trade.via', { router: routerName(quote.router) })}` : '—'}</dd></div>
           <div><dt>{t('stock.trade.fee')}</dt><dd className="num">{quote?.gasUsd == null ? '—' : quote.gasUsd < 0.01 ? '< $0.01' : usd(quote.gasUsd)}</dd></div>
         </dl>
-        {quote.marketClosed && <div className="tm-note">{t('stock.trade.marketClosed')}</div>}
+        {paused ? (
+          <div className="tm-note">{t('stock.trade.buyingPaused', { when: resumeTime(quote.buyingResumesAt) })}</div>
+        ) : (
+          quote.marketClosed && <div className="tm-note">{t('stock.trade.marketClosed')}</div>
+        )}
         </>
       ) : unitPrice != null ? (
         <div className="tm-indic num"><span>{t('stock.trade.rate')}</span><b>{t('stock.trade.rateValue', { symbol: ticker, price: price(unitPrice) })}</b></div>
@@ -393,7 +399,7 @@ export function TradePanel({ stock, market, unitPrice, state }: Props) {
       ) : (
         <>
           <button className={`tm-btn full ${buy ? 'buy' : 'sell'}`} disabled={!canSubmit} onClick={submit}>
-            {busy ? <><span className="tm-spin" />{phase === 'sending' ? (asking ? t('stock.trade.sending') : t('stock.trade.confirmPasskey')) : t('stock.trade.finishing')}</> : label}
+            {busy ? <><span className="tm-spin" />{phase === 'sending' ? (asking ? t('stock.trade.sending') : t('stock.trade.confirmPasskey')) : t('stock.trade.finishing')}</> : paused ? t('stock.trade.buyingPausedButton') : label}
           </button>
           {(problem || ruleNote) && <div className={`tm-note ${problem ? 'bad' : ''}`}>{problem ?? ruleNote}</div>}
           {buy && short_ && usable && !grant && me && (

@@ -13,7 +13,7 @@ import { OptionSheet } from '@/components/OptionSheet';
 import { dollars } from '@/features/home/numbers';
 import { TickerBadge } from '@/features/home/TickerBadge';
 import { checkRules, nameOf, toInvestNow, useAllowances } from '@/features/sponsor/allowance';
-import { ApiError, fetchAllowanceSwap, fetchConfig, fetchSwapCalls, fetchSwapQuote, fetchWallet, type SwapQuote, type TradeSide } from '@/lib/api';
+import { ApiError, fetchAllowanceSwap, fetchConfig, fetchSwapCalls, fetchSwapQuote, fetchWallet, resumeTime, type SwapQuote, type TradeSide } from '@/lib/api';
 import { buyCall, requestCall } from '@/lib/allowanceChain';
 import { ensureCanTrade } from '@/lib/eligibility';
 import { t as tr, useT } from '@/lib/i18n';
@@ -229,7 +229,10 @@ export function TradeSheet({ visible, side: initialSide, onClose, stock, usdc, h
           : grant
             ? t('stocks.trade.buyWith', { ticker, name: sponsorName })
             : t(buy ? 'stocks.trade.buyTicker' : 'stocks.trade.sellTicker', { ticker });
-  const canSubmit = usable && !busy && (asking ? !short : short ? !grant : !!quote && !quoting);
+  // Stokd doesn't take buys over a weekend or US market holiday; the quote says so, and when it opens again.
+  // Adding money still works while it's paused.
+  const paused = buy && !short && !!quote?.buyingPaused;
+  const canSubmit = usable && !busy && !paused && (asking ? !short : short ? !grant : !!quote && !quoting);
   const tone = buy ? colors.up : colors.down;
 
   // Spendable USDC for the chosen source: your wallet, or what the grant lets you invest right now.
@@ -410,7 +413,7 @@ export function TradeSheet({ visible, side: initialSide, onClose, stock, usdc, h
                     <Text style={styles.ctaText}>{phase === 'sending' ? (asking ? t('stocks.trade.sending') : t('stocks.trade.confirming')) : t('stocks.trade.finishing')}</Text>
                   </View>
                 ) : (
-                  <Text style={styles.ctaText}>{label}</Text>
+                  <Text style={styles.ctaText}>{paused ? t('stocks.trade.buyingPausedButton') : label}</Text>
                 )}
               </Pressable>
 
@@ -422,7 +425,11 @@ export function TradeSheet({ visible, side: initialSide, onClose, stock, usdc, h
                     <Detail k={t('stocks.trade.maxSlippage')} v={`${(quote.slippageBps / 100).toFixed(1)}%`} />
                     <Detail k={t('stocks.trade.route')} v={routeLabel(quote, t('stocks.trade.via', { router: routerName(quote.router) }))} last={!ruleNote} />
                     {ruleNote && <Text style={styles.hint}>{ruleNote}</Text>}
-                    {quote.marketClosed && <Text style={styles.hint}>{t('stocks.trade.marketClosed')}</Text>}
+                    {paused ? (
+                      <Text style={styles.hint}>{t('stocks.trade.buyingPaused', { when: resumeTime(quote.buyingResumesAt) })}</Text>
+                    ) : (
+                      quote.marketClosed && <Text style={styles.hint}>{t('stocks.trade.marketClosed')}</Text>
+                    )}
                   </>
                 ) : (
                   <Text style={[styles.hint, problem != null && { color: colors.down }]}>

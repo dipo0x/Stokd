@@ -72,6 +72,9 @@ export type Quote = {
   router: Router;
   /** US shares aren't trading: the price was checked against the last close (up to 6% allowed, not 3%). */
   marketClosed?: boolean;
+  /** Buys only: Stokd isn't taking buys over a weekend or holiday (market/session.ts), and when it opens again. */
+  buyingPaused?: boolean;
+  buyingResumesAt?: string | null;
 };
 
 type SwapOpts = { side: Side; token: Address; tokenDecimals: number; amountIn: bigint; slippageBps: number };

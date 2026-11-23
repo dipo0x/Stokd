@@ -17,7 +17,7 @@ import { liveSeries } from '../market/live.js';
 import { baseRoute, baseRoutes, independentReference } from '../market/routable.js';
 import { impactVsReference, impliedUsdPerToken, TRADE_MAX_WORSE } from '../market/routeCheck.js';
 import { buildSwap, quoteSwap, type Quote } from '../market/swap.js';
-import { sharesTrading } from '../market/session.js';
+import { assertBuyingOpen, buyingState, sharesTrading } from '../market/session.js';
 import { recentTrades } from '../market/trades.js';
 import { MARKET_CHAIN_ID } from '../market/sync.js';
 
@@ -58,8 +58,9 @@ async function judged(row: { address: string; symbol: string; decimals: number; 
   if (impact != null && impact < -TRADE_MAX_WORSE * 100) {
     throw new HttpError(422, 'price_off', 'This amount would trade far from the stock’s price. Try a smaller one.');
   }
-  const marketClosed = !sharesTrading();
-  return quote.router === 'kyber' || quote.priceImpactPct == null ? { ...quote, priceImpactPct: impact, marketClosed } : { ...quote, marketClosed };
+  // A buy quote says when buying is paused, so the app can say so before anyone presses Buy.
+  const state = { marketClosed: !sharesTrading(), ...(quote.side === 'buy' ? buyingState() : {}) };
+  return quote.router === 'kyber' || quote.priceImpactPct == null ? { ...quote, priceImpactPct: impact, ...state } : { ...quote, ...state };
 }
 
 export async function tradeRoutes(app: FastifyInstance) {
@@ -122,6 +123,7 @@ export async function tradeRoutes(app: FastifyInstance) {
       await assertCanTrade(req, 'base');
       const { address } = parse(params, req.params);
       const q = parse(swapQuery, req.query);
+      if (q.side === 'buy') assertBuyingOpen();
       const { row, routers } = await tradable(address);
       const amountIn = BigInt(q.amount);
       if (amountIn <= 0n) throw new HttpError(400, 'invalid_request', 'Amount must be above zero');

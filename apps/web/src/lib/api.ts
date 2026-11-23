@@ -475,7 +475,9 @@ export type OndoMarket = { open: boolean; session: 'overnight' | 'pre' | 'core' 
 /** Ondo: Relay bridges the USDC to Solana, then a Jupiter order. */
 export type OndoQuote = { amountIn: string; bridgedUsdc: string; amountOut: string; valueOutUsd: number | null; costPct: number | null; feesUsd: number; seconds: number | null; router: string };
 /** marketClosed: US shares aren't trading, so the price was checked against the last close (up to 6%, not 3%). */
-export type EquivalentQuote = (XQuote | OndoQuote) & { marketClosed?: boolean };
+/** buyingPaused: Stokd isn't taking buys over a weekend or US market holiday; buyingResumesAt is when it opens again. */
+export type BuyingPause = { buyingPaused?: boolean; buyingResumesAt?: string | null };
+export type EquivalentQuote = (XQuote | OndoQuote) & { marketClosed?: boolean } & BuyingPause;
 export type EquivalentStage = 'bridging' | 'awaiting_signature' | 'swapping' | 'done' | 'failed' | 'returning' | 'returned';
 export type EquivalentOrder = {
   requestId: string;
@@ -558,7 +560,7 @@ export type AgentsView = {
 // ---------------------------------------------------------------- ask stokd, allowances, trading
 export type MixLine = { address: string; symbol: string; name: string; pct: number; reason: string; price: number; change24hPct: number | null };
 export type Mix = { title: string; summary: string; budgetUsd: number; lines: MixLine[]; suggestions: string[] };
-export type SwapQuote = { side: 'buy' | 'sell'; amountIn: string; amountOut: string; minOut: string; priceImpactPct: number | null; gasUsd: number | null; venues: string[]; slippageBps: number; router?: SwapRouter; marketClosed?: boolean };
+export type SwapQuote = { side: 'buy' | 'sell'; amountIn: string; amountOut: string; minOut: string; priceImpactPct: number | null; gasUsd: number | null; venues: string[]; slippageBps: number; router?: SwapRouter; marketClosed?: boolean } & BuyingPause;
 export type WalletCall = { to: string; data: string; value: string };
 export type AppConfig = { squadChainId: number; testnet: boolean; squad: string | null; boost: string | null; allowance?: string | null; usdc: string | null; router: string | null };
 export type StockRef = { address: string; symbol: string | null; name: string | null; icon: string | null; decimals?: number | null };
