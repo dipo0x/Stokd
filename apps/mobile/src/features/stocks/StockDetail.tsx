@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ChainMark } from '@/components/ChainMark';
 import { GlassIconButton } from '@/components/GlassIconButton';
 import { Icon, type IconName } from '@/components/Icon';
 import { ScreenHeader } from '@/components/ScreenHeader';
@@ -16,7 +17,7 @@ import { marketStatus } from '@/features/home/numbers';
 import { tickerOfStock } from '@/features/home/StockCards';
 import { paletteFor, TickerBadge } from '@/features/home/TickerBadge';
 import { loadWatchlist, saveWatchlist } from '@/features/home/watchlist';
-import { fetchAlerts, type ChartRange, type PriceAlert } from '@/lib/api';
+import { fetchAlerts, isMint, type ChartRange, type PriceAlert } from '@/lib/api';
 import { useQuery } from '@/lib/cache';
 import { useT, type Key } from '@/lib/i18n';
 import { queries } from '@/lib/queries';
@@ -43,9 +44,12 @@ import { PriceChart } from './detail/PriceChart';
 import { PoolCard } from './detail/PoolCard';
 import { RangeBar } from './detail/RangeBar';
 import { LiveTrades } from './detail/LiveTrades';
+import { FlowsSection } from './detail/FlowsSection';
+import { ChartSourceLine, HeaderPriceSource } from './detail/PriceSourceLine';
 import { useLive } from './detail/useLive';
 import { QuarterBars } from './detail/QuarterBars';
 import { TradeBar, TRADE_BAR_HEIGHT } from './trade/TradeBar';
+import { XStockTradeBar } from './trade/XStockTradeBar';
 import { GlassChip, GlassGroup } from '@/components/Glass';
 
 type Range = ChartRange | 'LIVE';
@@ -112,24 +116,27 @@ export function StockDetail() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { address } = useLocalSearchParams<{ address: string }>();
-  const addr = String(address).toLowerCase();
+  // A stock bought on Solana opens by its mint, which is case-sensitive; Base addresses are kept lowercase.
+  const mint = isMint(String(address));
+  const addr = mint ? String(address) : String(address).toLowerCase();
 
   const detailQuery = useQuery(queries.stockDetail(addr));
   const detail = detailQuery.data ?? null;
   const error = !!detailQuery.error;
-  const squadsQuery = useQuery(queries.stockSquads(addr));
+  // Squads, pools, holders, boosts, alerts and presence all live on Base: a mint has none of them to ask for.
+  const squadsQuery = useQuery(mint ? null : queries.stockSquads(addr));
   const squads = squadsQuery.data ?? (squadsQuery.error ? [] : null);
   const [refreshing, setRefreshing] = useState(false);
   const [range, setRange] = useState<Range>('1D');
   const pickedRange = useRef(false);
   // Where this token trades on Base. Tradable stocks get a Live range that moves with the pool.
-  const dexMarket = useQuery(queries.stockMarket(addr)).data;
+  const dexMarket = useQuery(mint ? null : queries.stockMarket(addr)).data;
   const tradable = !!dexMarket;
   useEffect(() => {
     if (tradable && !pickedRange.current) setRange('LIVE');
   }, [tradable]);
   // The day chart comes with the page; other ranges load the first time they're picked (or were preloaded).
-  const rangeQuery = useQuery(range !== '1D' && range !== 'LIVE' && detail?.quote?.hasFeed ? queries.stockChart(addr, range) : null);
+  const rangeQuery = useQuery(range !== '1D' && range !== 'LIVE' && (detail?.quote?.hasFeed || detail?.chart?.source) ? queries.stockChart(addr, range) : null);
   const [scrub, setScrub] = useState<number | null>(null);
   const [touching, setTouching] = useState(false);
   const live = useLive(addr, tradable && range === 'LIVE', touching || scrub != null);
@@ -139,13 +146,15 @@ export function StockDetail() {
   const [full, setFull] = useState(false);
   const [sheet, setSheet] = useState(false);
   const navigation = useNavigation();
-  const watching = useWatching(addr);
-  const holdersQuery = useQuery(queries.stockHolders(addr));
-  const boostsQuery = useQuery(queries.boosts(addr));
+  const watching = useWatching(addr, !mint);
+  const holdersQuery = useQuery(mint ? null : queries.stockHolders(addr));
+  const boostsQuery = useQuery(mint ? null : queries.boosts(addr));
   const holders = holdersQuery.data ?? null;
   const [alerts, setAlerts] = useState<PriceAlert[]>([]);
   const [alertSheet, setAlertSheet] = useState(false);
-  const loadAlerts = () => fetchAlerts(addr).then(setAlerts).catch(() => {});
+  // Alerts are checked against the Chainlink NAV on Base.
+  const alertsOk = !mint && !!detail?.quote?.hasFeed;
+  const loadAlerts = () => (mint ? Promise.resolve() : fetchAlerts(addr).then(setAlerts).catch(() => {}));
   useEffect(() => {
     loadAlerts();
     const timer = setInterval(loadAlerts, 30_000);
@@ -200,7 +209,7 @@ export function StockDetail() {
     liveOk
       ? { points: live.points!, summary: summarizeLive(live.points!) }
       : range === '1D' || range === 'LIVE'
-        ? detail ? { points: detail.chart.points, summary: detail.quote?.day ?? null } : undefined
+        ? detail ? { points: detail.chart.points, summary: detail.quote?.day ?? (detail.chart.points && detail.chart.points.length > 1 ? summarizeLive(detail.chart.points) : null) } : undefined
         : rangeQuery.data;
   const points = chart?.points ?? null;
   const market = useMemo(() => marketStatus(), []);
@@ -211,7 +220,7 @@ export function StockDetail() {
       right={
         detail && (
           <View style={styles.headerActions}>
-            {detail.quote?.hasFeed && (
+            {alertsOk && (
               <GlassIconButton icon="bell" accessibilityLabel={t('stocks.detail.priceAlerts')} onPress={() => setAlertSheet(true)} color={waiting ? '#FFC857' : colors.fg} />
             )}
             <GlassIconButton
@@ -242,12 +251,15 @@ export function StockDetail() {
   }
 
   const { stock, quote, stats, token, company, fundamentals: f, news } = detail;
+  const chain = detail.chain ?? 'base';
+  // Bought on Solana: no Base pool, squads, holders or boosts to show, and the Base token isn't what you'd get.
+  const onSolana = mint || chain === 'solana';
   const ticker = tickerOfStock(stock);
   const p = paletteFor(ticker);
 
   // Headline numbers follow the finger on the chart, otherwise the latest NAV and the range's move.
   const active = scrub != null && points ? points[scrub] : null;
-  const shownPrice = active?.v ?? (liveOk ? live.price : null) ?? quote?.nav ?? null;
+  const shownPrice = active?.v ?? (liveOk ? live.price : null) ?? quote?.nav ?? (detail.price ? Number(detail.price.value) : null);
   // How far the pool trades above or below the Chainlink NAV, as the web header shows it.
   const poolPrice = (liveOk ? live.price : null) ?? dexMarket?.priceUsd ?? null;
   const premium = poolPrice != null && quote?.nav ? ((poolPrice - quote.nav) / quote.nav) * 100 : null;
@@ -295,7 +307,10 @@ export function StockDetail() {
               <Text style={styles.name} numberOfLines={1}>
                 {company?.name ?? stock.name}
               </Text>
-              <Text style={styles.ticker}>{stock.symbol}</Text>
+              <View style={styles.tickerLine}>
+                <Text style={styles.ticker}>{stock.symbol}</Text>
+                <ChainMark chain={chain} size={12} />
+              </View>
             </View>
             {watching != null && watching > 0 && (
               <View style={styles.eye}>
@@ -306,7 +321,7 @@ export function StockDetail() {
           </View>
 
           <Text style={[styles.price, !active && liveOk && live.tick && { color: live.tick === 'up' ? colors.up : colors.down }]}>{usd(shownPrice)}</Text>
-          {quote ? (
+          {quote || detail.price ? (
             <View style={styles.moveRow}>
               {movePct != null && <Icon name={movePct >= 0 ? 'arrowUp' : 'arrowDown'} size={16} color={tone(movePct)} strokeWidth={2.6} />}
               <Text style={[styles.move, { color: tone(movePct) }]}>
@@ -317,7 +332,8 @@ export function StockDetail() {
           ) : (
             <Text style={styles.moveCaption}>{t('stocks.detail.noFeed')}</Text>
           )}
-          {quote?.updatedAt && !active && (
+          {/* A mint's price is its live market price, not a NAV with a timestamp. */}
+          {quote?.updatedAt && !active && !mint && (
             <Text style={styles.asOf}>
               {liveOk ? `${t('stocks.detail.livePool')} ` : ''}
               {t('stocks.detail.navAsOf', {
@@ -326,12 +342,13 @@ export function StockDetail() {
               })}
             </Text>
           )}
+          {!quote && !active && !mint && <HeaderPriceSource price={detail.price} live={liveOk} style={styles.asOf} />}
           {premium != null && !active && (
             <Text style={styles.premium}>{t(premium >= 0 ? 'stocks.detail.premium' : 'stocks.detail.discount', { pct: signedPct(premium, 1) })}</Text>
           )}
         </View>
 
-        {(quote?.hasFeed || tradable) && (
+        {(quote?.hasFeed || tradable || !!detail.chart.source) && (
           <View style={styles.chartBlock}>
             {points ? (
               <PriceChart
@@ -356,7 +373,9 @@ export function StockDetail() {
                 onChange={pickRange}
                 tools={[
                   { icon: 'expand', label: t('stocks.detail.fullScreen'), onPress: () => setFull(true) },
-                  { icon: 'bell', label: t('stocks.detail.priceAlerts'), onPress: () => setAlertSheet(true), color: waiting ? '#FFC857' : undefined },
+                  ...(alertsOk
+                    ? [{ icon: 'bell' as const, label: t('stocks.detail.priceAlerts'), onPress: () => setAlertSheet(true), color: waiting ? '#FFC857' : undefined }]
+                    : []),
                   {
                     icon: 'candles',
                     label: settings.type === 'candles' ? t('stocks.detail.showLine') : t('stocks.detail.showCandles'),
@@ -367,6 +386,7 @@ export function StockDetail() {
                 ]}
               />
             </View>
+            <ChartSourceLine live={liveOk} chart={range === '1D' || range === 'LIVE' ? detail.chart : { ...detail.chart, source: rangeQuery.data?.source ?? detail.chart.source }} multiplier={token?.multiplier} style={{ marginHorizontal: 20, marginTop: 6 }} />
           </View>
         )}
 
@@ -383,19 +403,21 @@ export function StockDetail() {
           baseline={range === '1D' || (range === 'LIVE' && !liveOk) ? quote?.previous : null}
           rangeBar={<RangeBar items={rangeItems} value={range} onChange={pickRange} tools={[]} />}
         />
-        <AlertsSheet
-          visible={alertSheet}
-          ticker={ticker}
-          icon={stock.icon}
-          address={addr}
-          price={quote?.nav ?? null}
-          alerts={alerts}
-          onChanged={loadAlerts}
-          onClose={() => setAlertSheet(false)}
-        />
+        {alertsOk && (
+          <AlertsSheet
+            visible={alertSheet}
+            ticker={ticker}
+            icon={stock.icon}
+            address={addr}
+            price={quote?.nav ?? null}
+            alerts={alerts}
+            onChanged={loadAlerts}
+            onClose={() => setAlertSheet(false)}
+          />
+        )}
         <ChartSettingsSheet visible={sheet} settings={settings} onChange={changeSettings} onClose={() => setSheet(false)} />
 
-        <BoostCard pools={boostsQuery.data?.pools ?? []} ticker={ticker} />
+        {!onSolana && <BoostCard pools={boostsQuery.data?.pools ?? []} ticker={ticker} />}
 
         {/* ---------------------------------------------------------- key stats */}
         <Section title={t('stocks.stats.title')}>
@@ -411,10 +433,14 @@ export function StockDetail() {
               ['receipt', t('stocks.stats.revenue'), bigUsd(f?.ttm.revenue)],
               ['arrowUp', t('stocks.stats.netIncome'), bigUsd(f?.ttm.netIncome)],
               ['layers', t('stocks.stats.shares'), bigNumber(f?.sharesOutstanding?.value)],
-              ['chart', t('stocks.stats.volume'), bigUsd(dexMarket?.volume24hUsd)],
-              ['coins', t('stocks.stats.liquidity'), bigUsd(dexMarket?.liquidityUsd)],
-              ['users', t('stocks.stats.holders'), holders ? holders.count.toLocaleString('en-US') : '—'],
-              ['users', t('stocks.stats.openSquads'), squads ? String(squads.length) : '—'],
+              ...(onSolana
+                ? [['coins', t('stocks.stats.liquidity'), bigUsd(detail.xstock?.liquidityUsd)]]
+                : [
+                    ['chart', t('stocks.stats.volume'), bigUsd(dexMarket?.volume24hUsd)],
+                    ['coins', t('stocks.stats.liquidity'), bigUsd(dexMarket?.liquidityUsd)],
+                    ['users', t('stocks.stats.holders'), holders ? holders.count.toLocaleString('en-US') : '—'],
+                    ['users', t('stocks.stats.openSquads'), squads ? String(squads.length) : '—'],
+                  ]),
             ] as [IconName, string, string][])
               .map(([icon, label, value]) => (
               <View key={label} style={styles.stat}>
@@ -428,7 +454,7 @@ export function StockDetail() {
               </View>
             ))}
           </View>
-          {quote && (
+          {quote && !mint && (
             <Text style={styles.fine}>
               {t('stocks.stats.navNote')}
             </Text>
@@ -440,6 +466,8 @@ export function StockDetail() {
             <PoolCard address={addr} ticker={ticker} decimals={stock.decimals} market={dexMarket} nav={quote?.nav ?? null} />
           </Section>
         )}
+
+        {!mint && <FlowsSection address={addr} />}
 
         {tradable && (
           <Section title={t('stocks.liveTrades')}>
@@ -526,22 +554,24 @@ export function StockDetail() {
         )}
 
         {/* ---------------------------------------------------------- squads */}
-        <Section title={t('stocks.squads.title', { ticker })} note={t('stocks.squads.note')}>
-          <View>
-            {squads?.map((s) => (
-              <ExploreRow key={s.id} squad={s} onPress={() => router.push({ pathname: '/squad/[id]', params: { id: s.id } })} />
-            ))}
-            {squads !== null && squads.length === 0 && (
-              <View style={styles.empty}>
-                <Icon name="users" size={22} color={colors.goldSoft} />
-                <Text style={styles.emptyText}>{t('stocks.squads.none', { ticker })}</Text>
-              </View>
-            )}
-          </View>
-        </Section>
+        {!onSolana && (
+          <Section title={t('stocks.squads.title', { ticker })} note={t('stocks.squads.note')}>
+            <View>
+              {squads?.map((s) => (
+                <ExploreRow key={s.id} squad={s} onPress={() => router.push({ pathname: '/squad/[id]', params: { id: s.id } })} />
+              ))}
+              {squads !== null && squads.length === 0 && (
+                <View style={styles.empty}>
+                  <Icon name="users" size={22} color={colors.goldSoft} />
+                  <Text style={styles.emptyText}>{t('stocks.squads.none', { ticker })}</Text>
+                </View>
+              )}
+            </View>
+          </Section>
+        )}
 
         {/* ---------------------------------------------------------- holders */}
-        {holders && (
+        {holders && !onSolana && (
           <Section title={t('stocks.holders.title')} note={t('stocks.holders.note')}>
             {holders.holders.length === 0 ? (
               <View style={styles.empty}>
@@ -600,7 +630,7 @@ export function StockDetail() {
         )}
 
         {/* ---------------------------------------------------------- token */}
-        {token && (
+        {token && !onSolana && (
           <Section title={t('stocks.token.title')}>
             <View style={styles.table}>
               <Row label={t('stocks.token.circulation')} value={token.totalSupply != null ? token.totalSupply.toLocaleString('en-US', { maximumFractionDigits: 2 }) : '—'} />
@@ -636,7 +666,22 @@ export function StockDetail() {
           </View>
         </View>
       </ScrollView>
-      <TradeBar stock={{ address: stock.address, symbol: stock.symbol, decimals: stock.decimals, icon: stock.icon }} nav={quote?.nav ?? null} />
+      {onSolana ? (
+        // Bought on Solana: Buy goes through its xStock (there's no Sell for these).
+        detail.xstock && (
+          <XStockTradeBar
+            mint={detail.xstock.mint}
+            ticker={ticker}
+            name={company?.name ?? stock.name}
+            icon={stock.icon}
+            price={quote?.nav ?? null}
+            pageAddress={stock.address}
+            pageDecimals={stock.decimals}
+          />
+        )
+      ) : (
+        <TradeBar stock={{ address: stock.address, symbol: stock.symbol, decimals: stock.decimals, icon: stock.icon }} nav={quote?.nav ?? null} />
+      )}
     </View>
   );
 }
@@ -660,7 +705,8 @@ const styles = StyleSheet.create({
   hero: { marginHorizontal: 20, marginTop: 14, gap: 6 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 6 },
   name: { fontFamily: fonts.extrabold, fontSize: 20, letterSpacing: tracking(-1.5, 20), color: colors.fg },
-  ticker: { marginTop: 1, fontFamily: fonts.semibold, fontSize: 13.5, color: colors.mute },
+  tickerLine: { marginTop: 1, flexDirection: 'row', alignItems: 'center', gap: 5 },
+  ticker: { fontFamily: fonts.semibold, fontSize: 13.5, color: colors.mute },
   price: { fontFamily: fonts.extrabold, fontSize: 48, letterSpacing: tracking(-4.5, 48), color: '#FFFFFF' },
   moveRow: { flexDirection: 'row', alignItems: 'center', gap: 5, flexWrap: 'wrap' },
   move: { fontFamily: fonts.bold, fontSize: 16 },

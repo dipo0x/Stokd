@@ -20,6 +20,8 @@ type Stock = {
   openSquads: number;
   filledSquads: number;
   holders: number;
+  market: { liquidityUsd: number } | null;
+  chain?: 'base' | 'solana';
 };
 
 const ticker = (symbol: string) => symbol.replace(/c$/, '');
@@ -60,6 +62,9 @@ function build(app: FastifyInstance, agent: AgentAuth) {
     price: s.price ? Number(s.price.value) : null,
     change24hPct: pct(s.price?.change24hPct),
     openSquads: s.openSquads,
+    // Agents buy on Base only; stocks bought on Solana are in the Stokd app.
+    buyableOnBase: !!s.market,
+    chain: s.chain ?? 'base',
   });
 
   const server = new McpServer({ name: 'stokd', version: '0.1.0' }, { instructions: INSTRUCTIONS });
@@ -90,7 +95,9 @@ function build(app: FastifyInstance, agent: AgentAuth) {
         ticker: (a, b) => a.symbol.localeCompare(b.symbol),
         squads: (a, b) => b.openSquads - a.openSquads,
       };
-      return answer({ count: list.length, stocks: list.sort(order[sort]).slice(0, limit).map(brief) });
+      // Buyable stocks (a market on Base) always rank above watch-only ones.
+      const buyable = (s: Stock) => (s.market ? 0 : 1);
+      return answer({ count: list.length, stocks: list.sort((a, b) => buyable(a) - buyable(b) || order[sort](a, b)).slice(0, limit).map(brief) });
     },
   );
 
@@ -194,7 +201,8 @@ function build(app: FastifyInstance, agent: AgentAuth) {
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     async () => {
-      const list = (await stocks()).filter((s) => s.price);
+      // Only stocks you can actually buy on Base make the day's lists.
+      const list = (await stocks()).filter((s) => s.price && s.market);
       const move = (s: Stock) => s.price?.change24hPct ?? 0;
       const { squads } = await call<{ squads: SquadOut[] }>('/v1/squads?status=open&limit=50');
       return answer({

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 
 import { ActivityRow, localDay } from '@/components/ActivityRow';
+import { EquivalentOrders } from '@/components/EquivalentOrders';
 import { LoadError } from '@/components/LoadError';
 import { Skel, Stat } from '@/components/ui';
 import { api, ApiError, type ActivityItem, type Network } from '@/lib/api';
@@ -91,6 +92,7 @@ export default function ActivityPage() {
           </div>
         </section>
       ))}
+      {network === 'mainnet' && <EquivalentOrders />}
     </>
   );
 }

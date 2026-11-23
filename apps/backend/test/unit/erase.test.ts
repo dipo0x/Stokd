@@ -96,7 +96,8 @@ describe('delete link token', () => {
   it('refuses tampering', async () => {
     const t = deleteToken(user);
     const [id, exp, mac] = parts(t);
-    const flip = (s: string) => s.slice(0, -1) + (s.endsWith('A') ? 'B' : 'A');
+    // The first character: the last one of a 32-byte MAC carries padding bits, so flipping it can change nothing.
+    const flip = (s: string) => (s.startsWith('A') ? 'B' : 'A') + s.slice(1);
     const other = Buffer.from('3f2504e0-4f89-41d3-9a0c-0305e82c3302').toString('base64url');
     for (const bad of [
       `${id}.${Number(exp) + 3600}.${mac}`, // a longer life
@@ -128,7 +129,7 @@ describe('eraseWithToken', () => {
     expect(ops[0]).toBe('select'); // the row, locked
     expect(ops.slice(1, 3)).toEqual(['update', 'insert']); // sessions_valid_after, revoked_wallets
     expect(ops.at(-1)).toBe('delete'); // users
-    expect(ops.filter((o) => o === 'delete').length).toBe(5); // agents, limits, oauth codes, email codes, users
+    expect(ops.filter((o) => o === 'delete').length).toBe(7); // passkeys, passkey challenges, agents, limits, oauth codes, email codes, users
   });
 
   it('drops the cached session cutoff and emails the confirmation to the account’s address', async () => {
@@ -143,7 +144,7 @@ describe('eraseWithToken', () => {
     lockedRow = [{ id: user.id, address: user.address, email: null }];
     expect(await eraseWithToken(deleteToken(noEmail))).toEqual({ userId: user.id });
     expect(sendAccountDeletedEmail).toHaveBeenCalledWith(null);
-    expect(ops.filter((o) => o === 'delete').length).toBe(4);
+    expect(ops.filter((o) => o === 'delete').length).toBe(6);
   });
 
   it('does nothing for a link whose MAC no longer matches the row (email changed)', async () => {

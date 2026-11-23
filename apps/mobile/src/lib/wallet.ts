@@ -106,6 +106,17 @@ export async function signSolanaMessage(message: string): Promise<string> {
   return base58.encode(ed25519.sign(new TextEncoder().encode(message), secret));
 }
 
+/**
+ * Signs a Solana transaction (base64, as Jupiter or Stokd's server hands it out) with this wallet's Solana key,
+ * in its own signature slot. Returns the signed transaction, base64. Only called for a transaction the person
+ * has just approved on screen.
+ */
+export async function signSolanaTransaction(unsignedBase64: string): Promise<string> {
+  const { secret } = await solanaKey();
+  const { signTransaction } = await import('./solanaTx');
+  return signTransaction(unsignedBase64, secret);
+}
+
 /** Makes a brand new wallet on this phone. Its 12 words are the only way to bring it to another phone. */
 async function createWallet(): Promise<HDAccount> {
   const phrase = generateMnemonic(english);

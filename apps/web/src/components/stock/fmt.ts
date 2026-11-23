@@ -97,6 +97,9 @@ export function rich(text: string, parts: Record<string, ReactNode>): ReactNode[
 
 export const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 
+/** A stock keyed by its Solana mint (a stock not on Base at all) rather than a 0x token on Base. */
+export const isMint = (id: string) => !id.startsWith('0x');
+
 /** CRCLc -> CRCL: the stock's own ticker, without the token suffix. */
 export const tickerOf = (symbol: string) => symbol.replace(/c$/, '');
 

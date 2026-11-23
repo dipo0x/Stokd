@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { Icon } from '@/components/Icon';
+import { ChainBadge } from '@/components/ChainBadge';
 import { Change } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -13,6 +14,8 @@ import { ThemeToggle } from '@/components/ThemeToggle';
 import { LanguageMenu } from '@/components/LanguageMenu';
 import { useT, type Key } from '@/lib/i18n';
 import { AskPanel, useAskOpen } from '@/components/AskPanel';
+import { SignInMenu } from '@/components/SignInMenu';
+import { ResidenceHost } from '@/components/Residence';
 import { logoSrc } from '@/lib/logo';
 
 const NAV: { href: string; label: Key; icon: string }[] = [
@@ -28,16 +31,14 @@ const NAV: { href: string; label: Key; icon: string }[] = [
 const SETTINGS = { href: '/settings', label: 'nav.settings' as Key, icon: 'settings' };
 
 function Login() {
-  const { signIn, signingIn, error } = useAuth();
   const t = useT();
   return (
     <div className="login">
-      <div className="box">
-        <div className="brand" style={{ padding: 0, marginBottom: 28 }}><Mark size={22} />Stokd</div>
+      <div className="box si-box">
+        <div className="brand" style={{ padding: 0, marginBottom: 24 }}><Mark size={22} />Stokd</div>
         <h1>{t('login.title1')} <b>{t('login.title2')}</b></h1>
         <p>{t('login.body')}</p>
-        <button className="btn" onClick={signIn} disabled={signingIn}>{signingIn ? t('login.waiting') : t('login.cta')}</button>
-        {error && <div className="err">{error}</div>}
+        <SignInMenu />
       </div>
     </div>
   );
@@ -63,7 +64,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const stocks = useQuery({ queryKey: ['stocks'], queryFn: api.stocks, enabled: status === 'in' });
   if (status === 'loading') return <div className="login"><div className="skel" style={{ width: 160, height: 24 }} /></div>;
   if (status === 'out') return <Login />;
-  const ticks = (stocks.data ?? []).filter((s) => s.price).slice(0, 24);
+  const ticks = (stocks.data ?? []).filter((s) => s.price && s.buyable).slice(0, 24);
   return (
     <div className={`shell ${askOpen ? 'ask-open' : ''}`}>
       <nav className="side">
@@ -94,7 +95,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 <Link key={i} href={`/stocks/${s.address}`} className="tk">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   {s.icon && <img className="tk-logo" src={logoSrc(s.icon)} alt="" />}
-                  <span>{s.symbol.replace(/c$/, '')}</span>
+                  <span>{s.symbol.replace(/c$/, '')}<ChainBadge chain={s.chain} /></span>
                   <span className="num">${Number(s.price!.value).toFixed(2)}</span>
                   <Change value={s.price!.change24hPct} />
                 </Link>
@@ -105,6 +106,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         {children}
       </main>
       <AskPanel />
+      {/* Where you live + "not a US person": opened by any Buy button or a 451 from the server. */}
+      <ResidenceHost />
     </div>
   );
 }

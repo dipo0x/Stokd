@@ -7,6 +7,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Logo } from '@/components/ui';
 import { api, type Mix } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { ensureCanTrade } from '@/lib/eligibility';
 import { usdc } from '@/lib/format';
 import { useT } from '@/lib/i18n';
 import { isUserCancel, sendCalls } from '@/lib/wallet';
@@ -61,6 +62,7 @@ export function ReviewMix({ mix, iconOf, onClose }: { mix: Mix; iconOf: IconOf; 
 
   const approve = async () => {
     if (!address) return;
+    if (!(await ensureCanTrade('base'))) return;
     setProblem(null);
     setPhase('quoting');
     try {

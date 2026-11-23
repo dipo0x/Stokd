@@ -10,6 +10,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 
+import { ResidenceSheet } from '@/features/residence/ResidenceSheet';
 import { cacheReady } from '@/lib/cache';
 import { i18nReady } from '@/lib/i18n';
 import { lockPortrait } from '@/lib/orientation';
@@ -58,6 +59,7 @@ export default function RootLayout() {
       >
         <Stack.Screen name="settings" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
         <Stack.Screen name="search" options={{ animation: 'slide_from_bottom' }} />
+        <Stack.Screen name="pair" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
         <Stack.Screen name="ask" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
         <Stack.Screen
           name="add-money/index"
@@ -69,6 +71,8 @@ export default function RootLayout() {
         />
         <Stack.Screen name="share/[handle]" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
       </Stack>
+      {/* Where you live + "not a US person": opened by any Buy button or a 451 from the server. */}
+      <ResidenceSheet />
     </>
   );
 }

@@ -22,11 +22,15 @@ async function viewerId() {
   return cached;
 }
 
-/** How many people have this stock open right now, including you. Pings while the page is on screen. */
-export function useWatching(address: string) {
+/**
+ * How many people have this stock open right now, including you. Pings while the page is on screen.
+ * Off (null) for a stock page the server doesn't count, such as one opened by Solana mint.
+ */
+export function useWatching(address: string, enabled = true) {
   const [watching, setWatching] = useState<number | null>(null);
 
   useEffect(() => {
+    if (!enabled) return;
     let alive = true;
     let timer: ReturnType<typeof setInterval> | null = null;
     let id = '';
@@ -50,7 +54,7 @@ export function useWatching(address: string) {
       if (timer) clearInterval(timer);
       if (id) pingStock(address, id, true).catch(() => {});
     };
-  }, [address]);
+  }, [address, enabled]);
 
-  return watching;
+  return enabled ? watching : null;
 }

@@ -11,6 +11,7 @@ import { TickerBadge } from '@/features/home/TickerBadge';
 import { fromUnits, tokenAmount, toUnits, USDC_DECIMALS } from '@/features/stocks/trade/units';
 import { ApiError, fetchSwapCalls, fetchSwapQuote, fetchWallet, type Mix, type SwapQuote } from '@/lib/api';
 import { useQuery } from '@/lib/cache';
+import { ensureCanTrade } from '@/lib/eligibility';
 import { t as tr, useT } from '@/lib/i18n';
 import { queries } from '@/lib/queries';
 import { isUserCancel, sendBaseCalls } from '@/lib/wallet';
@@ -78,6 +79,7 @@ export function ReviewMix({ mix, iconOf, onClose }: { mix: Mix | null; iconOf: (
   const gas = amounts.reduce((a, l) => a + (lines[l.address]?.quote?.gasUsd ?? 0), 0);
 
   const approve = async () => {
+    if (!(await ensureCanTrade('base'))) return;
     setProblem(null);
     setPhase('sending');
     try {

@@ -11,6 +11,7 @@ import { short } from '@/lib/format';
 import { useT } from '@/lib/i18n';
 import { marked } from '@/components/ui';
 import { Mark } from '@/components/Mark';
+import { SignInMenu } from '@/components/SignInMenu';
 import { oauthRedirect } from '@/lib/safeUrl';
 
 /**
@@ -24,7 +25,7 @@ function Connect() {
   const redirectUri = q.get('redirect_uri') ?? '';
   const challenge = q.get('code_challenge') ?? '';
   const state = q.get('state') ?? undefined;
-  const { status, address, user, signIn, signingIn, error: signInError } = useAuth();
+  const { status, address, user } = useAuth();
   const client = useQuery({
     queryKey: ['oauth-client', clientId, redirectUri],
     queryFn: () => api.oauthClient(clientId, redirectUri),
@@ -91,12 +92,10 @@ function Connect() {
                   <button className="btn ghost" onClick={cancel} disabled={busy || !client.data}>{t('common.cancel')}</button>
                 </div>
               </>
-            ) : (
-              <div className="cx-actions">
-                <button className="btn" onClick={signIn} disabled={signingIn || status === 'loading'}>{signingIn ? t('connect.waiting') : t('connect.signIn')}</button>
-              </div>
+            ) : status === 'loading' ? null : (
+              <div className="cx-signin"><SignInMenu title={t('connect.signIn')} /></div>
             )}
-            {(error || signInError) && <div className="err">{error ?? signInError}</div>}
+            {error && <div className="err">{error}</div>}
             {client.data && <div className="cx-foot">{t('connect.goBack', { host: client.data.redirectHost })}</div>}
           </>
         )}

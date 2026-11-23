@@ -16,10 +16,14 @@ import {
   fetchSquad,
   fetchHolders,
   fetchStockChart,
+  fetchStockFlows,
   fetchStockDetail,
   fetchStocks,
   fetchXStocks,
   fetchXHoldings,
+  fetchEquivalentOrders,
+  fetchEquivalent,
+  fetchEquivalentHoldings,
   fetchStockSquads,
   recommendedUsers,
   type ChartRange,
@@ -38,9 +42,16 @@ export const queries = {
     ({ key: `me:activity:${network}`, staleMs: 20 * SECOND, fetch: (priority, signal) => fetchActivity(network, { priority, signal }) }) satisfies Query<unknown>,
   stocks: () =>
     ({ key: 'stocks', staleMs: MINUTE, fetch: (priority, signal) => fetchStocks({ priority, signal }) }) satisfies Query<unknown>,
-  /** Stocks that aren't on Base, bought from Base and kept on the user's Solana address. */
+  /** Every xStock (stocks bought on Solana), with its own decimals for the buy sheet. */
   xstocks: () => ({ key: 'xstocks', staleMs: MINUTE, fetch: () => fetchXStocks() }) satisfies Query<unknown>,
   xholdings: () => ({ key: 'me:xholdings', staleMs: 30 * SECOND, fetch: () => fetchXHoldings() }) satisfies Query<unknown>,
+  /** Ondo orders waiting for this phone to approve the Solana step (some may have been started on the website). */
+  pendingOndo: () => ({ key: 'me:ondo-pending', staleMs: 20 * SECOND, fetch: () => fetchEquivalentOrders(true) }) satisfies Query<unknown>,
+  /** Every order bought as another issuer's token on Solana (xStocks, Backpack, Ondo), newest first, for Activity. */
+  equivalentOrders: () => ({ key: 'me:eq-orders', staleMs: 30 * SECOND, fetch: () => fetchEquivalentOrders() }) satisfies Query<unknown>,
+  /** One equivalent (another issuer's token on Solana) by mint, with whether it can be bought right now. */
+  equivalent: (mint: string) => ({ key: `equivalent:${mint}`, staleMs: MINUTE, fetch: () => fetchEquivalent(mint) }) satisfies Query<unknown>,
+  eqholdings: () => ({ key: 'me:eqholdings', staleMs: 30 * SECOND, fetch: () => fetchEquivalentHoldings() }) satisfies Query<unknown>,
   mySquads: (address: string, status: 'open' | 'filled' | 'refunded') =>
     ({
       key: `squads:mine:${address.toLowerCase()}:${status}`,
@@ -122,4 +133,7 @@ export const queries = {
       staleMs: range === 'ALL' ? 60 * MINUTE : range === '1M' ? 15 * MINUTE : 5 * MINUTE,
       fetch: (priority, signal) => fetchStockChart(address, range, { priority, signal }),
     }) satisfies Query<unknown>,
+  /** Tokens created and redeemed on Base, and net supply change. */
+  stockFlows: (address: string) =>
+    ({ key: `stock:${address}:flows`, staleMs: MINUTE, fetch: (priority, signal) => fetchStockFlows(address, { priority, signal }) }) satisfies Query<unknown>,
 };

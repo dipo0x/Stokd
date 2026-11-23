@@ -6,7 +6,7 @@
  * order: the person pays USDC on Base (their wallet signs an approve and a deposit to Relay's depository) and
  * Relay delivers the xStock to their own Solana address. Stokd never holds the money or the stock.
  */
-import { and, eq } from 'drizzle-orm';
+import { and, eq, gt, lt, ne } from 'drizzle-orm';
 import { decodeFunctionData, erc20Abi, type Address, type Hex } from 'viem';
 
 import { shared, warm } from '../cache.js';
@@ -14,7 +14,10 @@ import { db, schema } from '../db/client.js';
 import { env, log as rootLog } from '../env.js';
 import { HttpError } from '../http.js';
 import { BASE_USDC } from '../market/dex.js';
+import { baseRoutes } from '../market/routable.js';
+import { tolerancePct } from '../market/session.js';
 import { MARKET_CHAIN_ID } from '../market/sync.js';
+import { plausible, referenceCost } from '../equivalents/reference.js';
 
 const log = rootLog.child({ mod: 'xstocks' });
 
@@ -22,12 +25,15 @@ export const SOLANA_CHAIN_ID = 792703809; // Relay's id for Solana
 const RELAY = 'https://api.relay.link';
 const TOKEN_2022 = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb';
 /**
- * Below this much liquidity on Jupiter a stock isn't listed. Kept low on purpose: Relay can route through
- * venues Jupiter's number doesn't count, and every buy is checked against MAX_COST_PCT before it's offered.
+ * Any trading at all on Jupiter earns a real quote. Kept this low on purpose: Relay routes through venues
+ * Jupiter's number doesn't count, and a stock is only listed when a real $25 quote costs under maxCostPct().
  */
-const MIN_LIQUIDITY_USD = 1_000;
-/** A quote that loses more than this (fees plus price impact) is refused rather than shown as a buy. */
-export const MAX_COST_PCT = 3;
+const MIN_LIQUIDITY_USD = 1;
+/**
+ * A quote that loses more than this (fees plus price impact, in percent) is refused rather than shown as a buy:
+ * 3% while US shares trade, 6% while the reference is the last close (market/session.ts).
+ */
+export const maxCostPct = (at = new Date()) => tolerancePct(at);
 
 export type XStock = {
   /** Plain ticker, e.g. "COIN". */
@@ -41,19 +47,22 @@ export type XStock = {
   liquidityUsd: number;
   /** Fees plus price impact of a $25 buy at the last check, in percent. */
   costPct: number | null;
+  /** The company's own share ISIN, for the company profile. */
+  isin: string | null;
 };
 
 type Asset = {
   symbol: string;
   name: string;
   logo?: string | null;
+  underlyingIsin?: string | null;
   isTradingHalted?: boolean;
   underlying?: { exchange?: { country?: string } | null } | null;
   deployments?: { network: string; address: string }[];
 };
 
 /** GET or POST JSON, waiting and trying again (up to 3 times) when the other side says it's busy. */
-async function json<T>(url: string, init?: RequestInit): Promise<T> {
+export async function json<T>(url: string, init?: RequestInit): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     const res = await fetch(url, { ...init, signal: AbortSignal.timeout(15_000) });
     const body = await res.json().catch(() => null);
@@ -71,9 +80,9 @@ async function json<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 /** The issuer's list: every xStock with a Solana mint, listed in the US and not halted. About 1,100. */
-async function issuerCatalog() {
-  return shared('xstocks:catalog', 6 * 3600, async () => {
-    const out: { symbol: string; name: string; logo: string | null; mint: string }[] = [];
+export async function issuerCatalog() {
+  return shared('xstocks:catalog:v2', 6 * 3600, async () => {
+    const out: { symbol: string; name: string; logo: string | null; mint: string; isin: string | null }[] = [];
     const page = (n: number) =>
       json<{ nodes: Asset[]; page: { hasNextPage: boolean } }>(`https://api.xstocks.fi/api/v2/public/assets?page=${n}`, {
         headers: { accept: 'application/json', 'user-agent': 'stokd-backend' },
@@ -86,7 +95,7 @@ async function issuerCatalog() {
         for (const a of d.nodes) {
           const sol = a.deployments?.find((x) => x.network === 'Solana');
           if (!sol || a.isTradingHalted || a.underlying?.exchange?.country !== 'US') continue;
-          out.push({ symbol: a.symbol, name: a.name.replace(/ xStock$/, ''), logo: a.logo ?? null, mint: sol.address });
+          out.push({ symbol: a.symbol, name: a.name.replace(/ xStock$/, ''), logo: a.logo ?? null, mint: sol.address, isin: a.underlyingIsin ?? null });
         }
       }
       more = pages.every((d) => d.page.hasNextPage);
@@ -95,13 +104,13 @@ async function issuerCatalog() {
   });
 }
 
-type JupToken = { id: string; decimals: number; usdPrice?: number; liquidity?: number; icon?: string; stats24h?: { priceChange?: number } };
+export type JupToken = { id: string; decimals: number; usdPrice?: number; liquidity?: number; icon?: string; stats24h?: { priceChange?: number } };
 
 /**
  * Price and depth for many mints, 100 per request, one request at a time and a little apart: Jupiter's
  * free API refuses requests that come too fast.
  */
-async function jupiter(mints: string[], gapMs = 0) {
+export async function jupiter(mints: string[], gapMs = 0) {
   const found = new Map<string, JupToken>();
   for (let i = 0; i < mints.length; i += 100) {
     if (i > 0 && gapMs) await new Promise((r) => setTimeout(r, gapMs));
@@ -112,28 +121,38 @@ async function jupiter(mints: string[], gapMs = 0) {
 }
 
 type Liquid = { mint: string; decimals: number; icon: string | null; costPct: number | null };
-const LIQUID_KEY = 'xstocks:liquid';
+const LIQUID_KEY = 'xstocks:liquid:v2';
 const LIQUID_TTL = 6 * 3600;
 let scanning: Promise<Liquid[]> | null = null;
 
 /**
  * Which of the issuer's ~1,100 stocks have a real market on Solana. Checking them all takes about a dozen
  * paced requests, longer than a cache load may run, so it's a background scan that stores its answer when
- * done (warmXStocks runs it every 10 minutes). Depth changes slowly, so a few hours' old answer is fine.
+ * done (warmXStocks runs it every hour). Depth changes slowly, so a few hours' old answer is fine.
  */
 function scanLiquid(): Promise<Liquid[]> {
   scanning ??= (async () => {
     const market = await jupiter((await issuerCatalog()).map((c) => c.mint), 2200);
     const catalog = new Map((await issuerCatalog()).map((c) => [c.mint, c]));
-    const base = new Set(await onBase());
-    const deep = [...market.values()].filter(
-      (m) => (m.liquidity ?? 0) >= MIN_LIQUIDITY_USD && !base.has(catalog.get(m.id)?.symbol.replace(/x$/, '').toUpperCase() ?? ''),
-    );
-    // Then a real $25 quote for each: only stocks Relay can actually deliver for under MAX_COST_PCT are listed.
+    const { tradable, watchOnly } = await baseTickers();
+    // Jupiter's depth number undercounts (Relay fills Intel, AMD, Netflix for about 1% while Jupiter shows
+    // under $100), so it only picks who gets asked: anything with some trading on Solana, plus every stock
+    // listed on Base that has no market there. Of the ~1,100 others, none could be filled when sampled.
+    const deep = [...market.values()].filter((m) => {
+      const t = ticker(catalog.get(m.id)?.symbol ?? '');
+      return !tradable.has(t) && ((m.liquidity ?? 0) >= MIN_LIQUIDITY_USD || watchOnly.has(t));
+    });
+    // Then a real $25 quote for each: only stocks Relay can actually deliver for under maxCostPct() are listed.
     const liquid: Liquid[] = [];
     for (const m of deep) {
       const q = await relayQuote(QUOTE_ONLY_EVM, QUOTE_ONLY_SOL, m.id, '25000000').then(summary, () => null);
-      if (q?.costPct != null && q.costPct <= MAX_COST_PCT) liquid.push({ mint: m.id, decimals: m.decimals, icon: m.icon ?? null, costPct: q.costPct });
+      // Judged against Stokd's own price for the share where it has one, else Relay's valuation.
+      const c = catalog.get(m.id);
+      const ref = q && c ? await referenceCost({ ticker: ticker(c.symbol), isin: c.isin, mint: m.id, decimals: m.decimals, rawOut: q.amountOut, usdIn: 25 }).catch(() => null) : null;
+      const cost = ref && plausible(ref.costPct) ? ref.costPct : (q?.costPct ?? null);
+      if (cost != null && cost <= maxCostPct()) liquid.push({ mint: m.id, decimals: m.decimals, icon: m.icon ?? null, costPct: cost });
+      // Gentle on Relay: about one quote a second.
+      await new Promise((r) => setTimeout(r, 800));
     }
     await warm(LIQUID_KEY, LIQUID_TTL, async () => liquid);
     log.info({ liquid: liquid.length }, 'xstocks depth scan done');
@@ -165,12 +184,25 @@ async function livePrices(mints: string[]) {
   });
 }
 
-/** Tickers Stokd already sells on Base, so the same stock isn't offered twice. */
-async function onBase() {
-  return shared('xstocks:on-base', 600, async () => {
-    const rows = await db.select({ symbol: schema.stocks.symbol }).from(schema.stocks).where(eq(schema.stocks.chainId, MARKET_CHAIN_ID));
-    return rows.map((r) => r.symbol?.replace(/c$/, '').toUpperCase()).filter((x): x is string => !!x);
-  });
+/** "AAPLx" or "AAPLc" to "AAPL". */
+export const ticker = (symbol: string) => symbol.replace(/[xc]$/, '').toUpperCase();
+
+/**
+ * Stocks listed on Base, split by whether they have a market there. One with a market is bought on Base, so
+ * it isn't offered again here; one without is offered here, so it can still be bought.
+ */
+async function baseTickers() {
+  const [rows, dex] = await Promise.all([
+    shared('xstocks:on-base:v2', 600, () =>
+      db.select({ symbol: schema.stocks.symbol, address: schema.stocks.address }).from(schema.stocks).where(and(eq(schema.stocks.chainId, MARKET_CHAIN_ID), eq(schema.stocks.active, true))),
+    ),
+    // Every router's market, not only DexScreener pools: a stock KyberSwap routes is bought on Base too.
+    baseRoutes().catch(() => ({}) as Record<string, unknown>),
+  ]);
+  const tradable = new Set<string>();
+  const watchOnly = new Set<string>();
+  for (const r of rows) if (r.symbol) (dex[r.address.toLowerCase()] ? tradable : watchOnly).add(ticker(r.symbol));
+  return { tradable, watchOnly };
 }
 
 /**
@@ -179,12 +211,11 @@ async function onBase() {
  * warmXStocks, so a request only ever combines answers that are already there.
  */
 export async function listXStocks(): Promise<XStock[]> {
-  const [catalog, liquid, base] = await Promise.all([issuerCatalog(), liquidMints(), onBase()]);
-  const onBaseSet = new Set(base);
+  const [catalog, liquid, { tradable }] = await Promise.all([issuerCatalog(), liquidMints(), baseTickers()]);
   const info = new Map(catalog.map((c) => [c.mint, c]));
   const picked = liquid.filter((l) => {
     const c = info.get(l.mint);
-    return c && !onBaseSet.has(c.symbol.replace(/x$/, '').toUpperCase());
+    return c && !tradable.has(ticker(c.symbol));
   });
   const prices = picked.length ? await livePrices(picked.map((p) => p.mint).sort()) : {};
   return picked
@@ -201,6 +232,7 @@ export async function listXStocks(): Promise<XStock[]> {
         change24hPct: p?.change ?? null,
         liquidityUsd: Math.round(p?.liquidity ?? 0),
         costPct: l.costPct,
+        isin: c.isin,
       };
     })
     .sort((a, b) => b.liquidityUsd - a.liquidityUsd);
@@ -214,25 +246,34 @@ export function warmXStocks() {
   const scan = () => scanLiquid().then(prices, (err) => log.warn({ err }, 'xstocks depth scan failed'));
   void scan();
   const priceTimer = setInterval(prices, 50_000);
-  const scanTimer = setInterval(scan, 10 * 60_000);
+  // About 140 real quotes per scan, so hourly: which stocks Relay can fill changes slowly.
+  const scanTimer = setInterval(scan, 60 * 60_000);
   priceTimer.unref();
   scanTimer.unref();
+  // The other issuers' equivalents (Ondo, Backpack) are checked on the same schedule (equivalents/index.ts).
+  let stopEquivalents: (() => void) | null = null;
+  let stopped = false;
+  void import('../equivalents/index.js').then((m) => {
+    if (!stopped) stopEquivalents = m.warmEquivalents();
+  });
   return () => {
+    stopped = true;
     clearInterval(priceTimer);
     clearInterval(scanTimer);
+    stopEquivalents?.();
   };
 }
 
 export async function xstockByMint(mint: string) {
   const s = (await listXStocks()).find((x) => x.mint === mint);
-  if (!s) throw new HttpError(404, 'not_found', 'That stock can’t be bought from Base right now');
+  if (!s) throw new HttpError(404, 'not_found', 'That stock can’t be bought right now');
   return s;
 }
 
 // ---------------------------------------------------------------- Relay
 
-type RelayStep = { id: string; requestId?: string; items: { data: { to: string; data: string; value: string; chainId: number } }[] };
-type RelayQuote = {
+export type RelayStep = { id: string; requestId?: string; items: { data: { to: string; data: string; value: string; chainId: number } }[] };
+export type RelayQuote = {
   steps: RelayStep[];
   fees: Record<string, { amountUsd?: string }>;
   details: {
@@ -242,10 +283,10 @@ type RelayQuote = {
   };
 };
 
-const relayHeaders = () => ({ 'content-type': 'application/json', ...(env.RELAY_API_KEY && { 'x-api-key': env.RELAY_API_KEY }) });
+export const relayHeaders = () => ({ 'content-type': 'application/json', ...(env.RELAY_API_KEY && { 'x-api-key': env.RELAY_API_KEY }) });
 
 /** Relay's own contracts on Base, read from Relay's chain list: the depository and the router pairs. */
-async function relayTargets() {
+export async function relayTargets() {
   return shared('xstocks:relay-targets', 3600, async () => {
     const d = await json<{ chains: { id: number; contracts?: Record<string, unknown>; protocol?: { v2?: { depository?: string } } }[] }>(`${RELAY}/chains`);
     const base = d.chains.find((c) => c.id === MARKET_CHAIN_ID);
@@ -273,24 +314,21 @@ export type XQuote = {
   seconds: number | null;
 };
 
-async function relayQuote(user: string, recipient: string, mint: string, amount: string) {
+/** Base USDC in, `mint` (any Solana token Relay can route to) out at `recipient`. */
+export function relayQuote(user: string, recipient: string, mint: string, amount: string) {
+  return relayQuoteFor({ user, recipient, originChainId: MARKET_CHAIN_ID, destinationChainId: SOLANA_CHAIN_ID, originCurrency: BASE_USDC, destinationCurrency: mint, amount });
+}
+
+/** Any Relay quote, exact input. Also used for the plain USDC bridges of the Ondo route (equivalents/ondo.ts). */
+export function relayQuoteFor(p: { user: string; recipient: string; originChainId: number; destinationChainId: number; originCurrency: string; destinationCurrency: string; amount: string }) {
   return json<RelayQuote>(`${RELAY}/quote`, {
     method: 'POST',
     headers: relayHeaders(),
-    body: JSON.stringify({
-      user,
-      recipient,
-      originChainId: MARKET_CHAIN_ID,
-      destinationChainId: SOLANA_CHAIN_ID,
-      originCurrency: BASE_USDC,
-      destinationCurrency: mint,
-      amount,
-      tradeType: 'EXACT_INPUT',
-    }),
+    body: JSON.stringify({ ...p, tradeType: 'EXACT_INPUT' }),
   });
 }
 
-function summary(q: RelayQuote): XQuote {
+export function summary(q: RelayQuote): XQuote {
   const inUsd = Number(q.details.currencyIn.amount) / 1e6;
   const outUsd = q.details.currencyOut.amountUsd != null ? Number(q.details.currencyOut.amountUsd) : null;
   const feesUsd = Object.values(q.fees ?? {}).reduce((s, f) => s + (Number(f.amountUsd) || 0), 0);
@@ -306,8 +344,8 @@ function summary(q: RelayQuote): XQuote {
 }
 
 // A placeholder recipient for price-only quotes (nobody is paid; the quote is never executed).
-const QUOTE_ONLY_EVM = '0x000000000000000000000000000000000000dEaD';
-const QUOTE_ONLY_SOL = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM';
+export const QUOTE_ONLY_EVM = '0x000000000000000000000000000000000000dEaD';
+export const QUOTE_ONLY_SOL = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM';
 
 /** Price of a buy, for showing before sign-in. */
 export async function quoteBuy(mint: string, amount: string) {
@@ -323,11 +361,36 @@ export type Call = { to: Address; data: Hex; value: string };
  */
 export async function buildBuy(wallet: string, solana: string, mint: string, amount: string) {
   const stock = await xstockByMint(mint);
+  return { stock, ...(await buildRelayBuy(wallet, solana, mint, amount, stock.symbol)) };
+}
+
+/**
+ * The checked wallet calls for any Relay buy from Base USDC into a Solana mint (xStocks, Backpack). `label` names
+ * the stock in the too-costly message. `fairUsd`, when given, is Stokd's own value of the quote's output
+ * (equivalents/reference.ts), used instead of Relay's for the cost check.
+ */
+export async function buildRelayBuy(wallet: string, solana: string, mint: string, amount: string, label: string, fairUsd?: (amountOut: string) => Promise<number | null>) {
   const q = await relayQuote(wallet, solana, mint, amount);
   const s = summary(q);
-  if (s.costPct != null && s.costPct > MAX_COST_PCT) {
-    throw new HttpError(409, 'too_costly', `Buying ${stock.symbol} now would cost ${s.costPct}% in fees and price impact. Try a smaller amount or later.`);
+  const fair = fairUsd ? await fairUsd(s.amountOut).catch(() => null) : null;
+  const usdIn = Number(amount) / 1e6;
+  // Stokd's valuation replaces Relay's, unless it says the buy is a bargain: then the reference is the suspect one.
+  if (fair != null && plausible(((usdIn - fair) / usdIn) * 100)) {
+    s.valueOutUsd = Math.round(fair * 100) / 100;
+    s.costPct = Math.round(((Number(amount) / 1e6 - fair) / (Number(amount) / 1e6)) * 10_000) / 100;
   }
+  if (s.costPct != null && s.costPct > maxCostPct()) {
+    throw new HttpError(409, 'too_costly', `Buying ${label} now would cost ${s.costPct}% in fees and price impact. Try a smaller amount or later.`);
+  }
+  const { calls, requestId } = await relayCalls(q);
+  return { quote: s, calls, requestId };
+}
+
+/**
+ * The wallet calls of a Relay quote, checked before they're handed to the wallet: every call is on Base, sends
+ * no ETH, and is either a USDC approve to one of Relay's contracts or a call to one of Relay's contracts.
+ */
+export async function relayCalls(q: RelayQuote) {
   const targets = new Set(await relayTargets());
   const calls: Call[] = [];
   let requestId: string | null = null;
@@ -347,7 +410,7 @@ export async function buildBuy(wallet: string, solana: string, mint: string, amo
     }
   }
   if (!requestId || !/^0x[0-9a-f]{64}$/i.test(requestId)) throw new HttpError(502, 'bad_route', 'Relay returned no request id');
-  return { stock, quote: s, calls, requestId };
+  return { calls, requestId };
 }
 
 type RelayStatus = { status?: string; inTxHashes?: string[]; txHashes?: string[] };
@@ -364,7 +427,8 @@ export async function ordersFor(userId: string) {
   const rows = await db.query.xstockOrders.findMany({ where: eq(schema.xstockOrders.userId, userId), orderBy: (o, { desc }) => desc(o.createdAt), limit: 100 });
   await Promise.all(
     rows
-      .filter((r) => r.status === 'pending')
+      // Ondo orders have two legs and their own stages: equivalents/ondo.ts refreshes those.
+      .filter((r) => r.status === 'pending' && r.route !== 'ondo')
       .map(async (r) => {
         try {
           const s = await relayStatus(r.requestId);
@@ -380,6 +444,37 @@ export async function ordersFor(userId: string) {
       }),
   );
   return rows;
+}
+
+/**
+ * Background: refreshes Relay orders still pending from the last day, so a delivery is recorded (and gets its
+ * receipt on Base) even when the buyer closed the app before it landed. Every 20 seconds with the Ondo mover.
+ */
+export async function advanceRelayOrders() {
+  const now = Date.now();
+  const rows = await db.query.xstockOrders.findMany({
+    where: and(
+      eq(schema.xstockOrders.status, 'pending'),
+      ne(schema.xstockOrders.route, 'ondo'),
+      lt(schema.xstockOrders.createdAt, new Date(now - 5_000)),
+      gt(schema.xstockOrders.createdAt, new Date(now - 24 * 3600_000)),
+    ),
+    orderBy: (o, { asc }) => asc(o.updatedAt),
+    limit: 25,
+  });
+  for (const r of rows) {
+    try {
+      const s = await relayStatus(r.requestId);
+      if (s.status === r.status && s.baseTx === r.baseTx && s.solanaTx === r.solanaTx) continue;
+      await db
+        .update(schema.xstockOrders)
+        .set({ status: s.status, baseTx: s.baseTx, solanaTx: s.solanaTx, updatedAt: new Date() })
+        .where(and(eq(schema.xstockOrders.requestId, r.requestId), eq(schema.xstockOrders.status, 'pending')));
+    } catch (err) {
+      log.debug({ err, requestId: r.requestId }, 'relay status failed');
+    }
+  }
+  return rows.length;
 }
 
 // ---------------------------------------------------------------- Solana balances

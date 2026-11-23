@@ -12,7 +12,7 @@ import { Person } from '@/features/avatars/Person';
 import { BoostedStocks } from '@/features/boost/BoostedStocks';
 import { SponsorCards } from '@/features/sponsor/SponsorCards';
 import { useStocks } from '@/features/stocks/useStocks';
-import { ApiError, signOut } from '@/lib/api';
+import { ApiError, isBuyable, signOut } from '@/lib/api';
 import { useQuery } from '@/lib/cache';
 import { useT, type Key } from '@/lib/i18n';
 import { queries } from '@/lib/queries';
@@ -24,6 +24,7 @@ import { usePushRegistration } from '@/lib/push';
 import { useShake } from '@/lib/shake';
 import { useNetWorthSeries } from '@/lib/netWorthLog';
 import { ASK_STARTERS } from '@/features/ask/AskScreen';
+import { PendingOndoBanner } from '@/features/equivalents/PendingOndoBanner';
 import { BalanceCard } from './BalanceCard';
 import { Change } from './Change';
 import { Marquee } from './Marquee';
@@ -101,7 +102,8 @@ export function HomeScreen() {
   const priced = useMemo(() => (stocks ?? []).filter((s) => s.price), [stocks]);
   // Hot = the biggest real moves in the last 24 hours, up or down.
   const hot = useMemo(
-    () => [...priced].sort((a, b) => Math.abs(b.price?.change24hPct ?? 0) - Math.abs(a.price?.change24hPct ?? 0)).slice(0, 5),
+    // Only stocks you can buy (on Base or Solana); the rest are watch-only and don't belong in Hot stocks.
+    () => priced.filter(isBuyable).sort((a, b) => Math.abs(b.price?.change24hPct ?? 0) - Math.abs(a.price?.change24hPct ?? 0)).slice(0, 5),
     [priced],
   );
   const list = useMemo(() => {
@@ -165,6 +167,7 @@ export function HomeScreen() {
             subline={t('home.balance.subline', { cash: localMoneyUnits(cash), invested: localMoneyUnits(invested) })}
           />
           <SponsorCards />
+          <PendingOndoBanner />
         </Reveal>
 
         <Reveal delay={0.12}>

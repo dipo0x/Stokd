@@ -9,6 +9,7 @@ import { LoadError } from '@/components/LoadError';
 import { Logo, Skel, Stat } from '@/components/ui';
 import { allowanceAbi, api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { ensureCanTrade } from '@/lib/eligibility';
 import { short, usdc } from '@/lib/format';
 import { useI18n } from '@/lib/i18n';
 import { isUserCancel, sendCalls } from '@/lib/wallet';
@@ -43,6 +44,7 @@ export default function GrantPage({ params }: { params: Promise<{ id: string }> 
   };
 
   const approve = async (requestId: string, stock: string, amount: string) => {
+    if (!(await ensureCanTrade('base'))) return;
     setProblem(null);
     setBusy(requestId);
     try {

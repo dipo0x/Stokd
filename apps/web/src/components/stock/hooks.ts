@@ -3,15 +3,20 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { isMint } from './fmt';
 
-/** Every read the stock page makes, keyed so the rest of the app shares the cache. */
+/**
+ * Every read the stock page makes, keyed so the rest of the app shares the cache. Detail and chart take a Solana
+ * mint too; the market, holders, boosts and squads endpoints only know 0x tokens on Base, so a mint skips them.
+ */
 export function useStockQueries(address: string) {
+  const onBase = !isMint(address);
   const detail = useQuery({ queryKey: ['stock', address], queryFn: () => api.stockDetail(address), staleTime: 60_000 });
-  const market = useQuery({ queryKey: ['market', address], queryFn: () => api.market(address), refetchInterval: 60_000 });
+  const market = useQuery({ queryKey: ['market', address], queryFn: () => api.market(address), enabled: onBase, refetchInterval: 60_000 });
   const stocks = useQuery({ queryKey: ['stocks'], queryFn: api.stocks });
-  const holders = useQuery({ queryKey: ['holders', address], queryFn: () => api.holders(address), staleTime: 60_000 });
-  const boosts = useQuery({ queryKey: ['boosts', address], queryFn: () => api.boosts(address) });
-  const squads = useQuery({ queryKey: ['squads', 'stock', address], queryFn: () => api.squads(`status=open&stock=${address}&limit=50`), refetchInterval: 30_000 });
+  const holders = useQuery({ queryKey: ['holders', address], queryFn: () => api.holders(address), enabled: onBase, staleTime: 60_000 });
+  const boosts = useQuery({ queryKey: ['boosts', address], queryFn: () => api.boosts(address), enabled: onBase });
+  const squads = useQuery({ queryKey: ['squads', 'stock', address], queryFn: () => api.squads(`status=open&stock=${address}&limit=50`), enabled: onBase, refetchInterval: 30_000 });
   return { detail, market, stocks, holders, boosts, squads };
 }
 
@@ -70,10 +75,11 @@ function viewerId() {
   return id;
 }
 
-/** How many people have this stock open right now, including you (same count the app shows). */
+/** How many people have this stock open right now, including you (same count the app shows). 0x tokens only. */
 export function useWatching(address: string) {
   const [watching, setWatching] = useState<number | null>(null);
   useEffect(() => {
+    if (isMint(address)) return;
     let alive = true;
     const id = viewerId();
     const beat = () => {
@@ -85,6 +91,7 @@ export function useWatching(address: string) {
     return () => {
       alive = false;
       clearInterval(t);
+      setWatching(null);
       api.presence(address, id, true).catch(() => {});
     };
   }, [address]);

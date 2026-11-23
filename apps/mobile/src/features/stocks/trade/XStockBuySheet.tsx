@@ -1,87 +1,65 @@
 import * as Haptics from 'expo-haptics';
-import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Image, Linking, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Linking, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GlassSurface, SHEET_GLASS } from '@/components/Glass';
 import { Icon } from '@/components/Icon';
 import { PrimaryButton } from '@/components/PrimaryButton';
-import { fetchXOrders, linkedSolana, linkSolana, recordXOrder, xstockBuy, xstockQuote, type XQuote, type XStock } from '@/lib/api';
-import { useQuery } from '@/lib/cache';
+import { TickerBadge } from '@/features/home/TickerBadge';
+import { ReceiptLinks } from '@/features/receipts/ReceiptLinks';
+import { fetchXOrders, linkedSolana, linkSolana, recordXOrder, xstockBuy, xstockQuote, type XQuote } from '@/lib/api';
+import { ensureCanTrade } from '@/lib/eligibility';
 import { useT } from '@/lib/i18n';
-import { queries } from '@/lib/queries';
 import { isUserCancel, sendBaseCalls, signSolanaMessage, solanaAddress, walletAddress } from '@/lib/wallet';
 import { colors, fonts, tracking } from '@/theme';
 
 const usd = (n: number | null | undefined, digits = 2) =>
   n == null ? '–' : n.toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: digits, maximumFractionDigits: digits });
-const pct = (n: number | null | undefined) => (n == null ? '' : `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`);
 const CHIPS = [10, 25, 50, 100];
 
-/**
- * "Beyond Base": US stocks Base doesn't have yet, bought from Base. The person pays USDC on Base; Relay buys
- * the stock (a Backed xStock) and delivers it to their own Solana address, made from the same 12 words.
- */
-export function BeyondBase() {
-  const t = useT();
-  const list = useQuery(queries.xstocks());
-  const [open, setOpen] = useState<XStock | null>(null);
-  const stocks = list.data ?? [];
-  if (stocks.length === 0) return null;
-  return (
-    <View style={styles.section}>
-      <View style={styles.head}>
-        <Text style={styles.title}>{t('xstocks.title')}</Text>
-        <Text style={styles.sub}>{t('xstocks.sub')}</Text>
-      </View>
-      <View style={styles.card}>
-        {stocks.map((s, i) => (
-          <Pressable key={s.mint} onPress={() => { Haptics.selectionAsync(); setOpen(s); }} style={[styles.row, i > 0 && styles.rowLine]}>
-            {s.logo ? <Image source={{ uri: s.logo }} style={styles.logo} /> : <View style={styles.logo} />}
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={styles.sym}>{s.symbol}</Text>
-              <Text style={styles.name} numberOfLines={1}>{s.name}</Text>
-            </View>
-            <View style={{ alignItems: 'flex-end' }}>
-              <Text style={styles.price}>{usd(s.price)}</Text>
-              <Text style={[styles.change, { color: (s.change24hPct ?? 0) >= 0 ? colors.up : colors.down }]}>{pct(s.change24hPct)}</Text>
-            </View>
-          </Pressable>
-        ))}
-      </View>
-      <Text style={styles.fine}>{t('xstocks.fine')}</Text>
-      {open && <BuySheet stock={open} onClose={() => setOpen(null)} />}
-    </View>
-  );
-}
+export type XStockBuyTarget = {
+  mint: string;
+  /** The plain ticker, as the page shows it. */
+  ticker: string;
+  name: string;
+  icon: string | null;
+  price: number | null;
+  /** The xStock's own decimals (null until known): it isn't always the page's token. */
+  decimals: number | null;
+};
 
 type Done = { baseTx: string; requestId: string; solanaTx: string | null; status: string };
 
-function BuySheet({ stock, onClose }: { stock: XStock; onClose: () => void }) {
+/**
+ * Buying a stock that's bought on Solana (a Backed xStock, through Relay). The person pays USDC from their
+ * wallet in one payment; the stock is delivered to their own Solana address, made from the same 12 words.
+ */
+export function XStockBuySheet({ stock, onClose, onBought }: { stock: XStockBuyTarget; onClose: () => void; onBought?: () => void }) {
   const t = useT();
   const insets = useSafeAreaInsets();
   const [amount, setAmount] = useState('25');
-  const [quote, setQuote] = useState<XQuote | null>(null);
-  const [quoting, setQuoting] = useState(false);
+  // The latest quote answer, tagged with the amount it's for, so a new amount reads as "quoting" at once.
+  const [answer, setAnswer] = useState<{ units: string; quote: XQuote | null; error: string | null } | null>(null);
   const [step, setStep] = useState<null | 'link' | 'sign' | 'record'>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<Done | null>(null);
   const dollars = Number(amount);
   const valid = dollars >= 1 && dollars <= 10_000;
   const units = valid ? String(Math.round(dollars * 1e6)) : null;
-  const shares = quote ? Number(quote.amountOut) / 10 ** stock.decimals : null;
+  const current = answer && answer.units === units ? answer : null;
+  const quote = current?.quote ?? null;
+  const quoting = !!units && !done && !current;
+  const shares = quote && stock.decimals != null ? Number(quote.amountOut) / 10 ** stock.decimals : null;
 
   // A fresh quote a moment after the amount stops changing.
   useEffect(() => {
     if (!units || done) return;
     const ctrl = new AbortController();
-    setQuoting(true);
-    setError(null);
     const timer = setTimeout(() => {
       xstockQuote(stock.mint, units, ctrl.signal)
-        .then(setQuote)
-        .catch((err) => !ctrl.signal.aborted && setError(err instanceof Error ? err.message : String(err)))
-        .finally(() => !ctrl.signal.aborted && setQuoting(false));
+        .then((q) => setAnswer({ units, quote: q, error: null }))
+        .catch((err) => !ctrl.signal.aborted && setAnswer({ units, quote: null, error: err instanceof Error ? err.message : String(err) }));
     }, 400);
     return () => {
       clearTimeout(timer);
@@ -91,6 +69,10 @@ function BuySheet({ stock, onClose }: { stock: XStock; onClose: () => void }) {
 
   // After paying, watch for the delivery on Solana.
   const watching = useRef(false);
+  const bought = useRef(onBought);
+  useLayoutEffect(() => {
+    bought.current = onBought;
+  });
   useEffect(() => {
     if (!done || done.solanaTx || watching.current) return;
     watching.current = true;
@@ -99,6 +81,7 @@ function BuySheet({ stock, onClose }: { stock: XStock; onClose: () => void }) {
       if (order && order.status !== 'pending') {
         setDone((d) => (d ? { ...d, solanaTx: order.solanaTx, status: order.status } : d));
         clearInterval(timer);
+        bought.current?.();
       }
     }, 4000);
     return () => clearInterval(timer);
@@ -106,6 +89,7 @@ function BuySheet({ stock, onClose }: { stock: XStock; onClose: () => void }) {
 
   const buy = async () => {
     if (!units) return;
+    if (!(await ensureCanTrade('xstocks'))) return;
     setError(null);
     try {
       // Where the stock goes: this wallet's Solana address, linked to the account once with a signature.
@@ -122,6 +106,7 @@ function BuySheet({ stock, onClose }: { stock: XStock; onClose: () => void }) {
       setStep('record');
       const status = await recordXOrder({ requestId: order.requestId, mint: stock.mint, amountIn: units, amountOut: order.quote.amountOut }).catch(() => null);
       setDone({ baseTx, requestId: order.requestId, solanaTx: status?.solanaTx ?? null, status: status?.status ?? 'pending' });
+      onBought?.();
     } catch (err) {
       if (isUserCancel(err)) return;
       setError(err instanceof Error ? err.message : String(err));
@@ -136,9 +121,9 @@ function BuySheet({ stock, onClose }: { stock: XStock; onClose: () => void }) {
       <GlassSurface tint={SHEET_GLASS} style={[styles.sheet, { paddingBottom: insets.bottom + 22 }]}>
         <View style={styles.grab} />
         <View style={styles.sheetHead}>
-          {stock.logo ? <Image source={{ uri: stock.logo }} style={styles.bigLogo} /> : null}
+          <TickerBadge ticker={stock.ticker} size={44} icon={stock.icon} />
           <View style={{ flex: 1 }}>
-            <Text style={styles.sheetTitle}>{t('xstocks.buy.title', { symbol: stock.symbol })}</Text>
+            <Text style={styles.sheetTitle}>{t('xstocks.buy.title', { symbol: stock.ticker })}</Text>
             <Text style={styles.name}>{stock.name} · {usd(stock.price)}</Text>
           </View>
         </View>
@@ -146,7 +131,7 @@ function BuySheet({ stock, onClose }: { stock: XStock; onClose: () => void }) {
         {done ? (
           <View style={styles.done}>
             <Icon name="check" size={28} color={colors.up} strokeWidth={2.4} />
-            <Text style={styles.doneTitle}>{done.status === 'success' ? t('xstocks.done.arrived', { symbol: stock.symbol }) : done.status === 'pending' ? t('xstocks.done.paid') : t('xstocks.done.refunded')}</Text>
+            <Text style={styles.doneTitle}>{done.status === 'success' ? t('xstocks.done.arrived', { symbol: stock.ticker }) : done.status === 'pending' ? t('xstocks.done.paid') : t('xstocks.done.refunded')}</Text>
             <Text style={styles.fineCenter}>{done.status === 'pending' ? t('xstocks.done.wait') : t('xstocks.done.where')}</Text>
             <Pressable onPress={() => Linking.openURL(`https://basescan.org/tx/${done.baseTx}`)} style={styles.proof}>
               <Text style={styles.proofText}>{t('xstocks.proof.base')}</Text>
@@ -158,6 +143,7 @@ function BuySheet({ stock, onClose }: { stock: XStock; onClose: () => void }) {
                 <Icon name="arrowRight" size={16} color={colors.mute} />
               </Pressable>
             )}
+            <ReceiptLinks order={done} follow />
             <PrimaryButton label={t('xstocks.done.close')} onPress={onClose} style={{ marginTop: 18 }} />
           </View>
         ) : (
@@ -166,7 +152,10 @@ function BuySheet({ stock, onClose }: { stock: XStock; onClose: () => void }) {
               <Text style={styles.dollar}>$</Text>
               <TextInput
                 value={amount}
-                onChangeText={(v) => setAmount(v.replace(/[^\d.]/g, ''))}
+                onChangeText={(v) => {
+                  setError(null);
+                  setAmount(v.replace(/[^\d.]/g, ''));
+                }}
                 keyboardType="decimal-pad"
                 style={styles.amount}
                 selectionColor={colors.fg}
@@ -175,19 +164,18 @@ function BuySheet({ stock, onClose }: { stock: XStock; onClose: () => void }) {
             </View>
             <View style={styles.chips}>
               {CHIPS.map((c) => (
-                <Pressable key={c} onPress={() => { Haptics.selectionAsync(); setAmount(String(c)); }} style={[styles.chip, Number(amount) === c && styles.chipOn]}>
+                <Pressable key={c} onPress={() => { Haptics.selectionAsync(); setError(null); setAmount(String(c)); }} style={[styles.chip, Number(amount) === c && styles.chipOn]}>
                   <Text style={[styles.chipText, Number(amount) === c && styles.chipTextOn]}>${c}</Text>
                 </Pressable>
               ))}
             </View>
 
             <View style={styles.quote}>
-              <Line k={t('xstocks.q.get')} v={quoting || !shares ? '…' : `${shares.toLocaleString('en-US', { maximumFractionDigits: 6 })} ${stock.symbol}`} />
+              <Line k={t('xstocks.q.get')} v={quoting || !shares ? '…' : `${shares.toLocaleString('en-US', { maximumFractionDigits: 6 })} ${stock.ticker}`} />
               <Line k={t('xstocks.q.worth')} v={quoting || !quote ? '…' : usd(quote.valueOutUsd)} />
               <Line k={t('xstocks.q.cost')} v={quoting || !quote ? '…' : `${quote.costPct ?? '–'}%`} />
-              <Line k={t('xstocks.q.where')} v={t('xstocks.q.solana')} />
             </View>
-            {error && <Text style={styles.err}>{error}</Text>}
+            {(error ?? current?.error) && <Text style={styles.err}>{error ?? current?.error}</Text>}
             <PrimaryButton
               label={step === 'link' ? t('xstocks.step.link') : step === 'sign' ? t('xstocks.step.sign') : step === 'record' ? t('xstocks.step.record') : t('xstocks.buy.cta', { amount: usd(dollars, dollars % 1 ? 2 : 0) })}
               onPress={buy}
@@ -213,24 +201,11 @@ function Line({ k, v }: { k: string; v: string }) {
 }
 
 const styles = StyleSheet.create({
-  section: { marginHorizontal: 20, marginTop: 22, marginBottom: 6 },
-  head: { marginBottom: 10 },
-  title: { fontFamily: fonts.bold, fontSize: 19, letterSpacing: tracking(-2, 19), color: colors.fg },
-  sub: { marginTop: 2, fontFamily: fonts.medium, fontSize: 13, color: colors.mute },
-  card: { borderRadius: 20, backgroundColor: colors.card, overflow: 'hidden' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 12 },
-  rowLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.08)' },
-  logo: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.card2 },
-  sym: { fontFamily: fonts.bold, fontSize: 15, color: colors.fg },
   name: { marginTop: 1, fontFamily: fonts.medium, fontSize: 12.5, color: colors.mute },
-  price: { fontFamily: fonts.semibold, fontSize: 15, color: colors.fg, fontVariant: ['tabular-nums'] },
-  change: { marginTop: 1, fontFamily: fonts.semibold, fontSize: 12.5, fontVariant: ['tabular-nums'] },
-  fine: { marginTop: 8, fontFamily: fonts.medium, fontSize: 12, lineHeight: 17, color: colors.dim },
   scrim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)' },
   sheet: { paddingHorizontal: 20, paddingTop: 10, borderTopLeftRadius: 32, borderTopRightRadius: 32 },
   grab: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.25)', marginBottom: 14 },
   sheetHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  bigLogo: { width: 44, height: 44, borderRadius: 22 },
   sheetTitle: { fontFamily: fonts.extrabold, fontSize: 22, letterSpacing: tracking(-3, 22), color: colors.fg },
   amountRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 22 },
   dollar: { fontFamily: fonts.bold, fontSize: 40, color: colors.mute },

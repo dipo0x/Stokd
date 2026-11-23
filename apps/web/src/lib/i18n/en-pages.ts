@@ -24,6 +24,14 @@ export const pages = {
   'activity.pending': 'Pending',
   'activity.reversed': 'Refunded',
   'activity.today': 'Today',
+  'activity.orders.title': 'Bought on Solana',
+  'activity.orders.done': 'Done',
+  'activity.orders.moving': 'On its way',
+  'activity.orders.phone': 'Waiting for your phone',
+  'activity.orders.failed': 'Failed',
+  'activity.orders.returned': 'Returned',
+  'activity.orders.approve': 'Open Stokd on your phone to approve this purchase.',
+  'activity.orders.show': 'Show the record',
   'activity.yesterday': 'Yesterday',
 
   // Calendar

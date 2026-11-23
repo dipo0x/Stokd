@@ -13,6 +13,8 @@ import { countryByCode, detectCountry, flagOf, deviceCountry, isRestricted, type
 import { ease, useKeyframes } from '@/motion';
 import { colors, fonts, tracking } from '@/theme';
 
+import { NotUsPersonCheck } from '@/features/residence/NotUsPersonCheck';
+
 import { CountryPicker } from './CountryPicker';
 import { HEADER_HEIGHT } from './OnboardingHeader';
 
@@ -118,6 +120,8 @@ export function Profile({ active, session, emailProof, onDone }: Props) {
   const [country, setCountry] = useState<Country | undefined>(deviceCountry);
   const [picking, setPicking] = useState(false);
   const [countryTouched, setCountryTouched] = useState(false);
+  // "I am not a US person": required to save, asked again whenever the country changes.
+  const [notUsPerson, setNotUsPerson] = useState(false);
   const [choosingAvatar, setChoosingAvatar] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -146,7 +150,7 @@ export function Profile({ active, session, emailProof, onDone }: Props) {
 
   const status = useHandleStatus(handle, saved?.handle);
   const restricted = country ? isRestricted(country.code) : false;
-  const ready = (status === 'available' || status === 'unknown') && country && !restricted;
+  const ready = (status === 'available' || status === 'unknown') && country && !restricted && notUsPerson;
 
   const submit = async () => {
     if (!country) return;
@@ -154,7 +158,7 @@ export function Profile({ active, session, emailProof, onDone }: Props) {
     setSaving(true);
     setError(null);
     try {
-      onDone(await saveProfile({ handle, avatar, country: country.code, emailProof }));
+      onDone(await saveProfile({ handle, avatar, country: country.code, emailProof, notUsPerson: true }));
     } catch (err) {
       if (err instanceof ApiError && err.code === 'handle_taken') setError(t('onboarding.profile.handleJustTaken'));
       else setError(err instanceof Error ? err.message : t('onboarding.profile.failed'));
@@ -219,6 +223,8 @@ export function Profile({ active, session, emailProof, onDone }: Props) {
         <Icon name="chevronDown" size={18} color={colors.mute} />
       </Pressable>
 
+      {!restricted && <NotUsPersonCheck checked={notUsPerson} onChange={setNotUsPerson} />}
+
       <View style={styles.flex} />
 
       {error && <Text style={styles.error}>{error}</Text>}
@@ -241,6 +247,7 @@ export function Profile({ active, session, emailProof, onDone }: Props) {
         selected={country?.code}
         onClose={() => setPicking(false)}
         onSelect={(c) => {
+          if (c.code !== country?.code) setNotUsPerson(false);
           setCountry(c);
           setCountryTouched(true);
           setError(null);

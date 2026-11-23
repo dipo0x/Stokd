@@ -24,7 +24,13 @@ const config: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   // Only the hosts the site actually shows images from, so the optimiser can't be used as an open image proxy.
-  images: { remotePatterns: [{ protocol: 'https', hostname: 'metadata.coinbase.com' }] },
+  images: {
+    remotePatterns: [
+      { protocol: 'https', hostname: 'metadata.coinbase.com' },
+      // Logos of stocks bought on Solana (xStocks), PNGs only under this path.
+      { protocol: 'https', hostname: 'xstocks-metadata.backed.fi', pathname: '/logos/**' },
+    ],
+  },
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];
   },

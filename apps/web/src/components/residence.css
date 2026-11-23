@@ -1,0 +1,12 @@
+/* Country of residence dialog and the "trading isn't available" notice (components/Residence.tsx). */
+.res-why { color: var(--mute); font-size: 13.5px; line-height: 1.5; margin-top: 6px; }
+.res-form { display: flex; flex-direction: column; gap: 14px; margin-top: 18px; }
+.res-check { display: flex; align-items: flex-start; gap: 12px; padding: 14px; border: 1px solid var(--line2); border-radius: 12px; cursor: pointer; font-size: 14px; font-weight: 600; line-height: 1.45; color: var(--fg); }
+.res-check input { width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--fg); flex: none; cursor: pointer; }
+.res-down { color: var(--down); font-size: 13px; font-weight: 500; }
+.res-actions { display: flex; gap: 10px; margin-top: 4px; }
+.res-actions .btn { flex: 1; }
+.res-blocked { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--card2); color: var(--fg); }
+.res-blocked .ic { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--card); color: var(--mute); flex: none; }
+.res-blocked .t { font-weight: 600; font-size: 14px; }
+.res-blocked .s { color: var(--mute); font-size: 12.5px; margin-top: 2px; }

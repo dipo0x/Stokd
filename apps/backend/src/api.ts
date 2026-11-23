@@ -4,7 +4,11 @@ import { cachePing, closeCache, warm } from './cache.js';
 import { db, sqlClient } from './db/client.js';
 import { env } from './env.js';
 import { scheduleAlerts } from './market/alerts.js';
+import { scheduleRouteScan } from './market/routable.js';
 import { scheduleStockSync } from './market/sync.js';
+import { scheduleFlows } from './market/flows.js';
+import { scheduleNasdaqSweep } from './market/nasdaq.js';
+import { startReceipts } from './receipts/index.js';
 import { buildStockList, STOCKS_KEY, STOCKS_TTL } from './routes/squads.js';
 import { buildServer } from './server.js';
 import { warmXStocks } from './xstocks/index.js';
@@ -40,6 +44,9 @@ app.get('/readyz', async (_req, reply) => {
 
 const stopStockSync = scheduleStockSync(app.log);
 const stopAlerts = scheduleAlerts(app.log);
+// Underlying share prices (Nasdaq sweep), supply snapshots and mint/burn flows, kept current in the background.
+const stopNasdaq = scheduleNasdaqSweep(app.log);
+const stopFlows = scheduleFlows(app.log);
 
 // Keep the stock list ready ahead of requests: once at startup, then a little faster than it
 // goes stale, so nobody opening the app ever waits on the chain.
@@ -50,6 +57,10 @@ const warmTimer = setInterval(warmStocks, (STOCKS_TTL - 5) * 1000);
 warmTimer.unref();
 // Stocks not on Base (xStocks): the issuer's list and prices take a while to gather, so they're kept ready too.
 const stopXStocks = warmXStocks();
+// Which Coinbase tokens a router can really fill on Base: live $25 quotes from Velora and KyberSwap, every 10 minutes.
+const stopRouteScan = scheduleRouteScan();
+// Receipts on Base (EAS) for purchases delivered on Solana. Off unless EAS_ATTESTER_KEY and EAS_SCHEMA_UID are set.
+const stopReceipts = startReceipts();
 
 let exiting = false;
 async function shutdown(reason: string, code: number) {
@@ -65,7 +76,11 @@ async function shutdown(reason: string, code: number) {
 
   stopStockSync();
   stopAlerts();
+  stopNasdaq();
+  stopFlows();
   stopXStocks();
+  stopRouteScan();
+  stopReceipts();
   clearInterval(warmTimer);
   try {
     // Stops accepting connections and waits for in-flight requests to finish.

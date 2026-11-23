@@ -7,6 +7,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { LoadError } from '@/components/LoadError';
 import { applyTheme, savedTheme, THEME_ICONS, THEMES, type ThemeChoice } from '@/components/ThemeToggle';
 import { Skel } from '@/components/ui';
+import { ResidenceLine } from '@/components/Residence';
 import { api, ApiError, type PushPrefs } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { short, usdc } from '@/lib/format';
@@ -86,6 +87,7 @@ function Account() {
           <button className="btn ghost sm" onClick={copy}>{copied ? t('settings.copied') : t('settings.copy')}</button>
           {address && <a className="btn ghost sm" href={`https://basescan.org/address/${address}`} target="_blank" rel="noreferrer">{t('settings.explorer')}</a>}
         </Line>
+        <ResidenceLine Line={Line} />
         {user?.createdAt && <Line k={t('settings.since')}><span className="set-val">{new Date(user.createdAt).toLocaleDateString(locale, { month: 'long', day: 'numeric', year: 'numeric' })}</span></Line>}
       </section>
       <section className="card set-card">

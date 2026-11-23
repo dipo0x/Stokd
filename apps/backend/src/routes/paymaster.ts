@@ -12,6 +12,7 @@ import { z } from 'zod';
 
 import { boostAbi, erc20Abi, smartAccountAbi, squadAbi } from '../chain/abi.js';
 import { env } from '../env.js';
+import { declaredReason } from '../geo/eligibility.js';
 
 const METHODS = new Set(['pm_getPaymasterStubData', 'pm_getPaymasterData']);
 
@@ -29,6 +30,12 @@ const rpcBody = z.object({
 /** What the app sends to each contract. Anything else on them (owner functions, reads, unknown selectors) is not sponsored. */
 const SQUAD_CALLS = new Set<string>(['createSquad', 'takeSeat', 'coverSeat', 'fill', 'refund', 'claimOwed']);
 const BOOST_CALLS = new Set<string>(['fundPool', 'vest', 'forfeit', 'withdrawUnspent', 'claimOwed']);
+/**
+ * The calls that buy stock or put money toward a buy. Gas for these is only sponsored for an account whose
+ * owner has declared a country they may trade from and that they are not a US person (geo/eligibility.ts).
+ * Refunds, claims and withdrawals stay sponsored for everyone: getting money back is never blocked.
+ */
+const TRADE_CALLS = new Set<string>(['createSquad', 'takeSeat', 'coverSeat', 'fill', 'fundPool']);
 
 type Call = { target: Address; value: bigint; data: Hex };
 
@@ -74,6 +81,17 @@ function rejectCall(call: Call): string | null {
   return `target ${call.target} is not a Stokd contract`;
 }
 
+function isTradeCall(call: Call): boolean {
+  const target = call.target.toLowerCase();
+  if (target !== env.SQUAD_ADDRESS && target !== env.BOOST_ADDRESS) return false;
+  try {
+    const { functionName } = decodeFunctionData({ abi: target === env.SQUAD_ADDRESS ? squadAbi : boostAbi, data: call.data });
+    return TRADE_CALLS.has(functionName);
+  } catch {
+    return false;
+  }
+}
+
 export async function paymasterRoutes(app: FastifyInstance) {
   // Unauthenticated by design (the wallet calls it), so cap it per IP: every accepted call spends Stokd's gas budget.
   app.post('/v1/paymaster', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req, reply) => {
@@ -100,6 +118,21 @@ export async function paymasterRoutes(app: FastifyInstance) {
       if (reason) {
         req.log.info({ sender: params[0].sender, target: call.target }, 'paymaster rejected call');
         return rpcError(id, -32602, `Not sponsored: ${reason}`);
+      }
+    }
+    // The wallet calls this, not the app, so there is no session and the caller's IP is not the person's:
+    // the check is the sender's own declaration. The sender is the account the operation runs as.
+    if (calls.some(isTradeCall)) {
+      let blocked: string | null;
+      try {
+        blocked = /^0x[0-9a-fA-F]{40}$/.test(params[0].sender) ? await declaredReason(params[0].sender, 'squads') : 'sign_in';
+      } catch (err) {
+        req.log.warn({ err: (err as Error).name }, 'paymaster eligibility check failed');
+        return rpcError(id, -32603, 'Paymaster unavailable');
+      }
+      if (blocked) {
+        req.log.info({ sender: params[0].sender, reason: blocked }, 'paymaster refused: not eligible to trade');
+        return rpcError(id, -32602, 'Not sponsored: trading is not available for this account');
       }
     }
 

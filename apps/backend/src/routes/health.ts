@@ -90,7 +90,7 @@ async function prices(): Promise<Check> {
   const base = { id: 'prices', name: 'Price feeds', about: 'Chainlink prices for the listed stocks. They pause while the US market is closed.', critical: false };
   try {
     const { value } = await timed(() => shared(STOCKS_KEY, STOCKS_TTL, buildStockList), 15_000);
-    const priced = value.stocks.filter((s) => s.price);
+    const priced = value.stocks.filter((s) => s.price && s.chain === 'base');
     const newest = priced.reduce((m, s) => Math.max(m, new Date(s.price!.updatedAt).getTime()), 0);
     if (priced.length === 0) return { ...base, status: 'fail', value: `0 of ${value.stocks.length} stocks priced` };
     return { ...base, status: 'pass', value: `${priced.length} of ${value.stocks.length} priced · newest ${ago(Date.now() - newest)}` };

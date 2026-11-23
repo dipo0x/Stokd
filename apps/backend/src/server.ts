@@ -13,6 +13,7 @@ import { activityRoutes } from './routes/activity.js';
 import { allowanceRoutes } from './routes/allowances.js';
 import { askRoutes } from './routes/ask.js';
 import { authRoutes } from './routes/auth.js';
+import { pairingRoutes } from './routes/pairing.js';
 import { passkeyRoutes } from './routes/passkey.js';
 import { emailAuthRoutes } from './routes/emailAuth.js';
 import { marketRoutes } from './routes/market.js';
@@ -30,10 +31,12 @@ import { rootRoutes } from './routes/root.js';
 import { historyRoutes } from './routes/history.js';
 import { calendarRoutes } from './routes/calendar.js';
 import { xstockRoutes } from './routes/xstocks.js';
+import { equivalentRoutes } from './routes/equivalents.js';
 import { onrampRoutes } from './routes/onramp.js';
 import { statementRoutes } from './routes/statement.js';
 import { tradeRoutes } from './routes/trade.js';
 import { userRoutes } from './routes/users.js';
+import { residenceRoutes } from './routes/residence.js';
 
 const TRUST_PROXY_HOPS = env.TRUST_PROXY_HOPS;
 
@@ -136,8 +139,10 @@ export async function buildServer() {
 
   await app.register(authRoutes);
   await app.register(passkeyRoutes);
+  await app.register(pairingRoutes);
   await app.register(emailAuthRoutes);
   await app.register(userRoutes);
+  await app.register(residenceRoutes);
   await app.register(squadRoutes);
   await app.register(squadChatRoutes);
   await app.register(allowanceRoutes);
@@ -150,6 +155,7 @@ export async function buildServer() {
   await app.register(historyRoutes);
   await app.register(calendarRoutes);
   await app.register(xstockRoutes);
+  await app.register(equivalentRoutes);
   await app.register(activityRoutes);
   await app.register(statementRoutes);
   await app.register(accountRoutes);

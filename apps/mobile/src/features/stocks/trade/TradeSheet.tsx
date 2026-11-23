@@ -15,6 +15,7 @@ import { TickerBadge } from '@/features/home/TickerBadge';
 import { checkRules, nameOf, toInvestNow, useAllowances } from '@/features/sponsor/allowance';
 import { ApiError, fetchAllowanceSwap, fetchConfig, fetchSwapCalls, fetchSwapQuote, fetchWallet, type SwapQuote, type TradeSide } from '@/lib/api';
 import { buyCall, requestCall } from '@/lib/allowanceChain';
+import { ensureCanTrade } from '@/lib/eligibility';
 import { t as tr, useT } from '@/lib/i18n';
 import { isUserCancel, sendBaseCalls } from '@/lib/wallet';
 import { colors, fonts, tracking } from '@/theme';
@@ -110,7 +111,9 @@ export function TradeSheet({ visible, side: initialSide, onClose, stock, usdc, h
   // Price the amount after a short pause, dropping any answer for an amount that has since changed.
   // Any change to what would be quoted drops the old quote at once (while rendering).
   const wantQuote = visible && phase === 'edit' && usable && !short;
-  const quoteFor = `${visible}|${phase}|${usable}|${short}|${amountIn}|${side}|${stock.address}`;
+  // A sponsor's allowance buys through Velora only (its contract pins that router), so it is priced there.
+  const onlyVelora = !!grant;
+  const quoteFor = `${visible}|${phase}|${usable}|${short}|${amountIn}|${side}|${stock.address}|${onlyVelora}`;
   const [quotedFor, setQuotedFor] = useState<string | null>(null);
   if (quoteFor !== quotedFor) {
     setQuotedFor(quoteFor);
@@ -122,7 +125,7 @@ export function TradeSheet({ visible, side: initialSide, onClose, stock, usdc, h
     if (!wantQuote) return;
     const ctl = new AbortController();
     const timer = setTimeout(() => {
-      fetchSwapQuote(stock.address, side, amountIn.toString(), ctl.signal)
+      fetchSwapQuote(stock.address, side, amountIn.toString(), ctl.signal, onlyVelora ? 'velora' : undefined)
         .then((q) => {
           setQuote(q);
           setQuoting(false);
@@ -137,7 +140,7 @@ export function TradeSheet({ visible, side: initialSide, onClose, stock, usdc, h
       clearTimeout(timer);
       ctl.abort();
     };
-  }, [wantQuote, amountIn, side, stock.address]);
+  }, [wantQuote, amountIn, side, stock.address, onlyVelora]);
 
   const press = (key: string) => {
     Haptics.selectionAsync();
@@ -157,6 +160,7 @@ export function TradeSheet({ visible, side: initialSide, onClose, stock, usdc, h
   const rate = quote && out ? (buy ? inValue / out : out / inValue) : null;
 
   const submit = async () => {
+    if (!(await ensureCanTrade('base'))) return;
     setProblem(null);
     setPhase('sending');
     const before = held;
@@ -416,8 +420,9 @@ export function TradeSheet({ visible, side: initialSide, onClose, stock, usdc, h
                     <Detail k={t('stocks.trade.rate')} v={rate ? `1 ${ticker} = ${usd(rate)}` : '—'} />
                     <Detail k={t('stocks.trade.priceImpact')} v={quote.priceImpactPct == null ? '—' : `${Math.abs(quote.priceImpactPct).toFixed(2)}%`} warn={quote.priceImpactPct != null && Math.abs(quote.priceImpactPct) > 2} />
                     <Detail k={t('stocks.trade.maxSlippage')} v={`${(quote.slippageBps / 100).toFixed(1)}%`} />
-                    <Detail k={t('stocks.trade.route')} v={quote.venues.map(venueName).join(' + ') || 'Base'} last={!ruleNote} />
+                    <Detail k={t('stocks.trade.route')} v={routeLabel(quote, t('stocks.trade.via', { router: routerName(quote.router) }))} last={!ruleNote} />
                     {ruleNote && <Text style={styles.hint}>{ruleNote}</Text>}
+                    {quote.marketClosed && <Text style={styles.hint}>{t('stocks.trade.marketClosed')}</Text>}
                   </>
                 ) : (
                   <Text style={[styles.hint, problem != null && { color: colors.down }]}>
@@ -492,6 +497,11 @@ export function TradeSheet({ visible, side: initialSide, onClose, stock, usdc, h
 function Chip({ label, on, onPress }: { label: string; on?: boolean; onPress: () => void }) {
   return <GlassChip label={label} selected={on} onPress={onPress} height={30} textStyle={{ fontSize: 12.5 }} />;
 }
+
+/** "KyberSwap" / "Velora": the aggregator that found the price. Names, so not translated. */
+const routerName = (r: SwapQuote['router']) => (r === 'kyber' ? 'KyberSwap' : 'Velora');
+/** "Fermi · via KyberSwap": the venues the swap goes through, then the router that fills it. */
+const routeLabel = (q: SwapQuote, via: string) => `${q.venues.map(venueName).join(' + ') || 'Base'} · ${via}`;
 
 function Detail({ k, v, warn, last }: { k: string; v: string; warn?: boolean; last?: boolean }) {
   return (

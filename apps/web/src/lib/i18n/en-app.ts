@@ -121,7 +121,7 @@ export const app = {
 
   // Stocks list
   'stocks.title': 'Stocks',
-  'stocks.count': '{n} tokenized stocks on Base',
+  'stocks.count': '{n} tokenized stocks',
   'stocks.loading': 'Loading…',
   'stocks.tab.all': 'All',
   'stocks.tab.squads': 'With squads',

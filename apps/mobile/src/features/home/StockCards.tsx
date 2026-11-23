@@ -1,9 +1,12 @@
 import * as Haptics from 'expo-haptics';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { ChainMark } from '@/components/ChainMark';
 import { Icon } from '@/components/Icon';
-import type { Stock } from '@/lib/api';
+import { chainOf, type Stock } from '@/lib/api';
 import { useT } from '@/lib/i18n';
+import { StateTag } from '@/features/stocks/StateTag';
+import { PriceSourceLine } from '@/features/stocks/detail/PriceSourceLine';
 import { colors, fonts, tracking } from '@/theme';
 
 import { pctLabel } from './Change';
@@ -53,7 +56,10 @@ export function HotStockCard({ stock, onPress }: { stock: Stock; onPress: () => 
       <View style={styles.hotTop}>
         <TickerBadge ticker={ticker} size={52} icon={stock.icon} />
         <View style={styles.hotText}>
-          <Text style={styles.hotSymbol}>{ticker}</Text>
+          <View style={styles.nameLine}>
+            <Text style={styles.hotSymbol}>{ticker}</Text>
+            <ChainMark chain={chainOf(stock)} />
+          </View>
           <Text style={styles.hotPrice}>{priceLabel(stock)}</Text>
         </View>
         <MovePill pct={pct} />
@@ -91,7 +97,10 @@ export function TickerChip({ stock, onPress }: { stock: Stock; onPress: () => vo
       )}
       <TickerBadge ticker={ticker} size={46} icon={stock.icon} />
       <View>
-        <Text style={styles.chipSymbol}>{ticker}</Text>
+        <View style={styles.nameLine}>
+          <Text style={styles.chipSymbol}>{ticker}</Text>
+          <ChainMark chain={chainOf(stock)} size={12} />
+        </View>
         <Text style={styles.chipPrice}>{priceLabel(stock)}</Text>
         <Text style={[styles.chipMove, { color: toneOf(pct) }]}>{pctLabel(pct)}</Text>
       </View>
@@ -129,6 +138,8 @@ export function StockRow({
       <View style={styles.rowText}>
         <View style={styles.rowTitleLine}>
           <Text style={styles.rowTitle}>{ticker}</Text>
+          <ChainMark chain={chainOf(stock)} />
+          <StateTag state={stock.state} />
           {stock.openSquads > 0 && (
             <View style={styles.tag}>
               <Text style={styles.tagText}>{t('home.row.open', { count: stock.openSquads })}</Text>
@@ -147,6 +158,7 @@ export function StockRow({
       <View style={styles.rowRight}>
         <Text style={styles.rowPrice}>{priceLabel(stock)}</Text>
         {pct != null && <Text style={[styles.rowMove, { color: toneOf(pct) }]}>{pctLabel(pct)}</Text>}
+        <PriceSourceLine price={stock.price} notIssued={stock.state === 'not_issued'} style={{ fontSize: 10.5, maxWidth: 160 }} />
       </View>
       {onToggleWatch && (
         <Pressable
@@ -182,6 +194,7 @@ const styles = StyleSheet.create({
   },
   hotTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   hotText: { flex: 1, gap: 2 },
+  nameLine: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   hotSymbol: { fontFamily: fonts.extrabold, fontSize: 17, letterSpacing: tracking(-1.5, 17), color: colors.fg },
   hotPrice: { fontFamily: fonts.semibold, fontSize: 15, color: colors.subtle, fontVariant: ['tabular-nums'] },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(255,255,255,0.12)' },
@@ -197,7 +210,7 @@ const styles = StyleSheet.create({
 
   row: { paddingVertical: 11, flexDirection: 'row', alignItems: 'center', gap: 12 },
   rowText: { flex: 1, gap: 3 },
-  rowTitleLine: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  rowTitleLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   rowTitle: { fontFamily: fonts.extrabold, fontSize: 17, letterSpacing: tracking(-1.2, 17), color: colors.fg },
   tag: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 7, backgroundColor: 'rgba(217,208,174,0.14)' },
   tagText: { fontFamily: fonts.bold, fontSize: 11.5, color: colors.goldSoft },

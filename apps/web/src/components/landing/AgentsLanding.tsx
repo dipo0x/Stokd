@@ -30,7 +30,7 @@ export function Nav() {
             </Link>
           ))}
         </span>
-        <Link href="/agents" className="o-weblink">Web app</Link>
+        <Link href="/dashboard" className="o-weblink">Web app</Link>
         <GetTheApp />
       </div>
     </header>
@@ -164,7 +164,7 @@ export function Together({ d }: { d: LandingData }) {
 }
 
 const STEPS = [
-  { t: 'Sign in to Stokd', d: 'Use your passkey and confirm your email. Your wallet is yours; Stokd never holds your keys.', cta: { label: 'Sign in', href: '/agents' } },
+  { t: 'Sign in to Stokd', d: 'Use your passkey and confirm your email. Your wallet is yours; Stokd never holds your keys.', cta: { label: 'Sign in', href: '/dashboard' } },
   { t: 'Add USDC', d: 'Your agent can only use what’s in your wallet. Nothing else is ever touched.' },
   { t: 'Set your limits', d: 'Pick a per-buy amount and a daily amount, and sign them with your wallet. The daily cap is enforced on chain.', cta: { label: 'Agent limits', href: '/agents' } },
   { t: 'Add Stokd to your app', d: `Paste one address into Claude${GROK_READY ? ', ChatGPT or Grok' : ' or ChatGPT'} and approve it. About a minute.`, cta: { label: 'Setup steps', href: '/agents' } },

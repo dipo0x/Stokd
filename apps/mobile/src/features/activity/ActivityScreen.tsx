@@ -8,6 +8,7 @@ import { ScreenHeader } from '@/components/ScreenHeader';
 import { OptionSheet } from '@/components/OptionSheet';
 import { TickerBadge } from '@/features/home/TickerBadge';
 import { BaseLogo } from './BaseLogo';
+import { EquivalentOrders } from './EquivalentOrders';
 import { localMoney } from '@/lib/currency';
 import { intlTag, useT, type Key } from '@/lib/i18n';
 import { colors, fonts, tracking } from '@/theme';
@@ -132,6 +133,7 @@ export function ActivityScreen() {
             {all === null ? t('common.loading') : all.length === 0 ? t('activity.empty') : t('activity.noMatch')}
           </Text>
         )}
+        <EquivalentOrders />
       </ScrollView>
 
       <OptionSheet

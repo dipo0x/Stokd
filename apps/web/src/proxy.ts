@@ -19,8 +19,8 @@ function origin(url: string) {
 
 /** Hosts the Base Account SDK talks to from this page (the passkey popup itself is its own window). */
 const WALLET = ['https://keys.coinbase.com', 'https://rpc.wallet.coinbase.com', 'https://chain-proxy.wallet.coinbase.com', 'https://mainnet.base.org'];
-/** Stock logos (Coinbase's tokenized-stock metadata) and the "Get the app" QR code. */
-const IMAGES = ['https://metadata.coinbase.com', 'https://api.qrserver.com'];
+/** Stock logos (Coinbase's tokenized-stock metadata, and the xStocks issuer's for stocks bought on Solana) and the "Get the app" QR code. */
+const IMAGES = ['https://metadata.coinbase.com', 'https://xstocks-metadata.backed.fi', 'https://api.qrserver.com'];
 
 export function csp(nonce: string) {
   return [
