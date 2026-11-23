@@ -93,7 +93,6 @@ a.row:hover { background: var(--card2); }
 .ticker { overflow: hidden; border-bottom: 1px solid var(--line); margin: 0 -32px 28px; padding: 11px 0; }
 .ticker { position: relative; padding: 0; }
 .ticker > div { display: flex; width: max-content; animation: tick 80s linear infinite; }
-.chain-badge { display: inline-flex; flex: none; margin-left: 5px; vertical-align: -1px; line-height: 0; }
 .tk-logo { width: 20px; height: 20px; border-radius: 10px; object-fit: cover; flex: none; }
 .ticker:hover > div { animation-play-state: paused; }
 @keyframes tick { to { transform: translateX(-50%); } }

@@ -1,13 +1,15 @@
 /**
  * The lock screen you see when you come back to Stokd: Face ID pops up on its own, and the 4-digit PIN on the
- * keypad is the fallback. Also where the PIN is made: the first time the lock shows (after Face ID or the
- * phone passcode proves it's you) and from Settings → Change PIN.
+ * keypad is the fallback. Also where the PIN is made, always on Stokd's own keypad, never the iPhone passcode
+ * screen: the first time the lock shows, from Settings → Change PIN (after the current PIN), and after a
+ * forgotten PIN or too many tries (after Face ID; without it, signing in again is the way back).
  *
  * A native Modal, so it sits above sheets that are already open (Settings, Ask) as well as the tabs.
  */
 import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useState } from 'react';
-import { Animated, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { router } from 'expo-router';
+import { Alert, Animated, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GlassSurface } from '@/components/Glass';
@@ -17,13 +19,15 @@ import { unlockApp, useLockMode } from '@/lib/appLock';
 import { getCached } from '@/lib/cache';
 import { useT } from '@/lib/i18n';
 import { checkPin, hasPin, MAX_TRIES, PIN_LENGTH, pinTries, resetPinTries, setPin } from '@/lib/pin';
-import { biometricOnly, confirmOwner, passkeyEnabled } from '@/lib/unlock';
+import { biometricOnly, passkeyEnabled } from '@/lib/unlock';
+import { signOut } from '@/lib/wallet';
 import { colors, fonts, tracking } from '@/theme';
 
 /** What the screen is doing right now. */
 type Step =
   | { kind: 'loading' }
   | { kind: 'enter' }
+  | { kind: 'current' }
   | { kind: 'noPin' }
   | { kind: 'tooMany' }
   | { kind: 'create' }
@@ -44,11 +48,13 @@ export function AppLock() {
 function LockScreen({ setupOnly, cancellable }: { setupOnly: boolean; cancellable: boolean }) {
   const t = useT();
   const insets = useSafeAreaInsets();
-  const [step, setStep] = useState<Step>(setupOnly ? { kind: 'create' } : { kind: 'loading' });
+  const [step, setStep] = useState<Step>({ kind: 'loading' });
   const [digits, setDigits] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [bio, setBio] = useState(false);
   const [busy, setBusy] = useState(false);
+  /** Face ID isn't set up: the only way to a new PIN is signing out and back in. */
+  const [noBio, setNoBio] = useState(false);
   const [shake] = useState(() => new Animated.Value(0));
   const handle = getCached<User>('me')?.handle;
 
@@ -74,7 +80,8 @@ function LockScreen({ setupOnly, cancellable }: { setupOnly: boolean; cancellabl
 
   // Which screen, and Face ID straight away when it's on.
   useEffect(() => {
-    if (setupOnly) return;
+    // Change PIN: the current one first, on this keypad. No PIN yet: straight to making one.
+    if (setupOnly) return void hasPin().then((pin) => setStep({ kind: pin ? 'current' : 'create' }));
     (async () => {
       const [pin, tries, on] = await Promise.all([hasPin(), pinTries(), passkeyEnabled()]);
       if (!pin) return setStep({ kind: 'noPin' });
@@ -86,23 +93,47 @@ function LockScreen({ setupOnly, cancellable }: { setupOnly: boolean; cancellabl
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setupOnly]);
 
-  /** Face ID or the phone passcode, then a new PIN. For "no PIN yet", "forgot" and "too many tries". */
-  const proveThenCreate = async () => {
-    if (busy) return;
-    setBusy(true);
-    const ok = await confirmOwner(t('lock.ownerReason'));
-    setBusy(false);
-    if (!ok) return;
+  const startCreate = async () => {
     await resetPinTries();
     setError(null);
     setDigits('');
     setStep({ kind: 'create' });
   };
 
+  /** "Forgot PIN?" and "too many tries": Face ID alone proves it's you; the iPhone passcode is never asked for. */
+  const proveThenCreate = async () => {
+    if (busy) return;
+    setBusy(true);
+    const r = await biometricOnly(t('lock.ownerReason'));
+    setBusy(false);
+    if (r === 'ok') return startCreate();
+    // A missed Face ID from "Forgot PIN?" stays on the keypad; no Face ID at all needs the sign-out way back.
+    if (r === 'failed' && step.kind === 'enter') return setError(t('lock.faceIdFailed'));
+    setStep({ kind: 'tooMany' });
+    setNoBio(r === 'unavailable');
+    setError(r === 'unavailable' ? t('lock.noFaceId') : t('lock.faceIdFailed'));
+  };
+
+  const leave = () =>
+    Alert.alert(t('settings.signOut.title'), t('settings.signOut.body'), [
+      { text: t('settings.cancel'), style: 'cancel' },
+      {
+        text: t('settings.signOut'),
+        style: 'destructive',
+        onPress: async () => {
+          await signOut();
+          unlockApp();
+          router.dismissAll();
+          router.replace('/');
+        },
+      },
+    ]);
+
   const done = async (pin: string) => {
-    if (step.kind === 'enter') {
+    if (step.kind === 'enter' || step.kind === 'current') {
       const r = await checkPin(pin);
       if (r === 'ok') {
+        if (step.kind === 'current') return startCreate();
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         return unlockApp();
       }
@@ -138,15 +169,17 @@ function LockScreen({ setupOnly, cancellable }: { setupOnly: boolean; cancellabl
     if (next.length === PIN_LENGTH) setTimeout(() => void done(next), 90);
   };
 
-  const keypad = step.kind === 'enter' || step.kind === 'create' || step.kind === 'confirm';
+  const keypad = step.kind === 'enter' || step.kind === 'current' || step.kind === 'create' || step.kind === 'confirm';
   const title =
-    step.kind === 'create' ? t('lock.createTitle') : step.kind === 'confirm' ? t('lock.confirmTitle') : step.kind === 'tooMany' ? t('lock.tooManyTitle') : t('lock.title');
+    step.kind === 'current' ? t('lock.currentTitle') : step.kind === 'create' ? t('lock.createTitle') : step.kind === 'confirm' ? t('lock.confirmTitle') : step.kind === 'tooMany' ? t('lock.tooManyTitle') : t('lock.title');
   const sub =
     step.kind === 'enter'
       ? handle
         ? t('lock.enterNamed', { name: `@${handle}` })
         : t('lock.enter')
-      : step.kind === 'create'
+      : step.kind === 'current'
+        ? t('lock.currentSub')
+        : step.kind === 'create'
         ? t('lock.createSub')
         : step.kind === 'confirm'
           ? t('lock.confirmSub')
@@ -206,6 +239,11 @@ function LockScreen({ setupOnly, cancellable }: { setupOnly: boolean; cancellabl
               <Text style={styles.link} onPress={proveThenCreate} accessibilityRole="button">
                 {t('lock.forgot')}
               </Text>
+            ) : step.kind === 'confirm' ? (
+              // Typed the first PIN wrong: back to typing it again.
+              <Text style={styles.link} onPress={() => { Haptics.selectionAsync(); setDigits(''); setError(null); setStep({ kind: 'create' }); }} accessibilityRole="button">
+                {t('lock.back')}
+              </Text>
             ) : cancellable ? (
               <Text style={styles.link} onPress={unlockApp} accessibilityRole="button">
                 {t('common.cancel')}
@@ -215,10 +253,16 @@ function LockScreen({ setupOnly, cancellable }: { setupOnly: boolean; cancellabl
         </>
       ) : step.kind === 'noPin' || step.kind === 'tooMany' ? (
         <View style={styles.cta}>
-          <Pressable onPress={proveThenCreate} disabled={busy} accessibilityRole="button" style={({ pressed }) => [styles.button, pressed && { opacity: 0.85 }]}>
-            <Icon name="faceId" size={20} color={colors.ink} strokeWidth={1.7} />
+          {step.kind === 'tooMany' && error ? <Text style={[styles.error, styles.ctaError]}>{error}</Text> : null}
+          <Pressable onPress={step.kind === 'noPin' ? startCreate : proveThenCreate} disabled={busy} accessibilityRole="button" style={({ pressed }) => [styles.button, pressed && { opacity: 0.85 }]}>
+            {step.kind === 'tooMany' && <Icon name="faceId" size={20} color={colors.ink} strokeWidth={1.7} />}
             <Text style={styles.buttonText}>{step.kind === 'noPin' ? t('lock.setUp') : t('lock.reset')}</Text>
           </Pressable>
+          {noBio && step.kind === 'tooMany' ? (
+            <Text style={[styles.link, styles.leave]} onPress={leave} accessibilityRole="button">
+              {t('settings.signOut')}
+            </Text>
+          ) : null}
         </View>
       ) : null}
     </View>
@@ -255,6 +299,8 @@ const styles = StyleSheet.create({
   foot: { height: 52, alignItems: 'center', justifyContent: 'center' },
   link: { fontFamily: fonts.medium, fontSize: 14.5, color: colors.mute, padding: 10 },
 
+  leave: { alignSelf: 'center', marginTop: 8 },
+  ctaError: { marginBottom: 16, paddingHorizontal: 12 },
   cta: { flex: 1, justifyContent: 'flex-end', paddingHorizontal: 20, paddingBottom: 12 },
   button: { height: 56, borderRadius: 28, backgroundColor: '#F2F0EB', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
   buttonText: { fontFamily: fonts.semibold, fontSize: 16, color: colors.ink },

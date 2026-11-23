@@ -2,7 +2,6 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChainBadge } from '@/components/ChainBadge';
 import { StateTag } from '@/components/StateTag';
 import type { Stock } from '@/lib/api';
 import { useT } from '@/lib/i18n';
@@ -74,7 +73,7 @@ export function MarketList({ stocks, loading, current }: { stocks: Stock[] | und
             <Link key={s.address} ref={on ? onRef : undefined} href={`/stocks/${s.address}`} className={`tm-mrow ${on ? 'on' : ''}`} aria-current={on ? 'page' : undefined}>
               <div className="tm-mlogo">{s.icon ? <img src={logoSrc(s.icon)} alt="" /> : tickerOf(s.symbol).slice(0, 3)}</div>
               <div className="tm-mname">
-                <div className="t">{tickerOf(s.symbol)}<ChainBadge chain={s.chain} /><StateTag state={s.state} /></div>
+                <div className="t">{tickerOf(s.symbol)}<StateTag state={s.state} /></div>
                 <div className="s">{s.name}</div>
               </div>
               <Sparkline data={s.price?.spark} up={(ch ?? 0) >= 0} w={44} h={18} />

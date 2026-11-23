@@ -1,9 +1,8 @@
 import * as Haptics from 'expo-haptics';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { ChainMark } from '@/components/ChainMark';
 import { Icon } from '@/components/Icon';
-import { chainOf, type Stock } from '@/lib/api';
+import type { Stock } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { StateTag } from '@/features/stocks/StateTag';
 import { PriceSourceLine } from '@/features/stocks/detail/PriceSourceLine';
@@ -58,7 +57,6 @@ export function HotStockCard({ stock, onPress }: { stock: Stock; onPress: () => 
         <View style={styles.hotText}>
           <View style={styles.nameLine}>
             <Text style={styles.hotSymbol}>{ticker}</Text>
-            <ChainMark chain={chainOf(stock)} />
           </View>
           <Text style={styles.hotPrice}>{priceLabel(stock)}</Text>
         </View>
@@ -99,7 +97,6 @@ export function TickerChip({ stock, onPress }: { stock: Stock; onPress: () => vo
       <View>
         <View style={styles.nameLine}>
           <Text style={styles.chipSymbol}>{ticker}</Text>
-          <ChainMark chain={chainOf(stock)} size={12} />
         </View>
         <Text style={styles.chipPrice}>{priceLabel(stock)}</Text>
         <Text style={[styles.chipMove, { color: toneOf(pct) }]}>{pctLabel(pct)}</Text>
@@ -138,7 +135,6 @@ export function StockRow({
       <View style={styles.rowText}>
         <View style={styles.rowTitleLine}>
           <Text style={styles.rowTitle}>{ticker}</Text>
-          <ChainMark chain={chainOf(stock)} />
           <StateTag state={stock.state} />
           {stock.openSquads > 0 && (
             <View style={styles.tag}>

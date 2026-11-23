@@ -123,7 +123,6 @@
 .tm-mname { flex: 1; min-width: 0; }
 .tm-mname .t { font-size: 13px; font-weight: 650; display: flex; align-items: center; gap: 5px; }
 .tm-mname .s { font-size: 11.5px; margin-top: 1px; }
-.tm-mname .chain-badge { margin-left: 0; }
 .tm-mprice { text-align: right; font-size: 12.5px; font-weight: 600; line-height: 1.35; min-width: 64px; }
 .tm-mprice > div:last-child { font-size: 11.5px; font-weight: 500; }
 .tm-spark { flex: none; display: block; }
@@ -140,7 +139,6 @@
 .tm-id-line h1 { font-size: 24px; font-weight: 700; letter-spacing: -0.035em; line-height: 1.1; }
 .tm-chip { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px; border-radius: 99px; font-size: 11.5px; font-weight: 600; color: var(--sky); background: color-mix(in srgb, var(--sky) 11%, transparent); }
 .tm-chip i { width: 6px; height: 6px; border-radius: 3px; background: currentColor; }
-.tm-chip .chain-badge { margin-left: 0; }
 .tm-chip.ghost { color: var(--up); background: var(--tm-up-bg); }
 .tm-id-sub { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-size: 13px; color: var(--mute); min-width: 0; flex-wrap: wrap; }
 .tm-dotsep { width: 3px; height: 3px; border-radius: 2px; background: var(--dim); }

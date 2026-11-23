@@ -1,7 +1,6 @@
 import Link from 'next/link';
 import { Fragment, useMemo, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ChainBadge } from '@/components/ChainBadge';
 import { StateTag } from '@/components/StateTag';
 import { PriceSourceTag } from '@/components/stock/PriceSourceTag';
 import { api, type Stock } from '@/lib/api';
@@ -54,7 +53,7 @@ export function StockRow({ s }: { s: Stock }) {
     <Link className="row" href={`/stocks/${s.address}`}>
       <Logo icon={s.icon} symbol={s.symbol} />
       <div className="col">
-        <div className="t">{s.symbol}<ChainBadge chain={s.chain} /><StateTag state={s.state} /></div>
+        <div className="t">{s.symbol}<StateTag state={s.state} /></div>
         <div className="s">{s.name}</div>
       </div>
       <Spark data={s.price?.spark ?? null} up={(s.price?.change24hPct ?? 0) >= 0} />
