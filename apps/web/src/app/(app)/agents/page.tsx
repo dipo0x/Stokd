@@ -9,9 +9,10 @@ import { LoadError } from '@/components/LoadError';
 import { marked, Skel } from '@/components/ui';
 import { api, type AgentsView } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { ensureCanTrade } from '@/lib/eligibility';
 import { usdc } from '@/lib/format';
 import { useI18n, useT, type Key } from '@/lib/i18n';
-import { isUserCancel, walletProvider } from '@/lib/wallet';
+import { assertCanSign, isUserCancel, walletProvider } from '@/lib/wallet';
 
 /** Chat apps first (what most people use), then the developer tools. Grok joins once it has passed a real sign-in. */
 const APPS = {
@@ -116,9 +117,11 @@ function Limits({ view, onSaved }: { view: AgentsView; onSaved: () => void }) {
 
   const sign = async () => {
     if (!view.spender || !address || !valid) return;
+    if (!(await ensureCanTrade('agents'))) return;
     setBusy('sign');
     setError(null);
     try {
+      assertCanSign();
       const { requestSpendPermission } = await import('@base-org/account/spend-permission');
       const provider = await walletProvider();
       const allowance = parseUnits(String(day), 6);
@@ -146,6 +149,7 @@ function Limits({ view, onSaved }: { view: AgentsView; onSaved: () => void }) {
     setError(null);
     try {
       // Take the permission back on chain too, so the cap is gone, not just forgotten.
+      assertCanSign();
       const { requestRevoke } = await import('@base-org/account/spend-permission');
       const provider = await walletProvider();
       await requestRevoke({ provider, permission: current.permission as Parameters<typeof requestRevoke>[0]['permission'] });

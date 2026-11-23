@@ -10,10 +10,12 @@ import { z } from 'zod';
 
 import { requireAuth } from '../auth/session.js';
 import { db, schema } from '../db/client.js';
+import { assertCanTrade, declaredReason } from '../geo/eligibility.js';
 import { signBuy } from '../chain/quotes.js';
 import { env } from '../env.js';
 import { HttpError, addressParam, cursorParam, decodeCursor, encodeCursor, isoTime, pageLimit, parse, uintDigits, uintString } from '../http.js';
-import { dexMarket } from '../market/dex.js';
+import { baseRoute } from '../market/routable.js';
+import { assertBuyingOpen } from '../market/session.js';
 import { buildSwap } from '../market/swap.js';
 import { MARKET_CHAIN_ID } from '../market/sync.js';
 import { toPublicUser } from './users.js';
@@ -248,21 +250,31 @@ export async function allowanceRoutes(app: FastifyInstance) {
     // the router's user and receiver; the member passes `swapData` and `minOut` to `buy`, the sponsor to
     // `approve`. Always USDC -> stock; selling never goes through a grant.
     authed.get('/v1/allowances/:grantId/swap', { config: { rateLimit: { max: 40, timeWindow: '1 minute' } } }, async (req) => {
+      await assertCanTrade(req, 'base');
+      assertBuyingOpen();
       const { grantId } = parse(grantParams, req.params);
       const q = parse(swapQuery, req.query);
       const grant = await grantRow(grantId);
       requireParty(grant, req.address);
+      // The member is the one who gets the stock: when the sponsor approves, the member's declaration counts too.
+      if (grant.member !== req.address && (await declaredReason(grant.member, 'base'))) {
+        throw new HttpError(451, 'region_restricted', 'The person this allowance is for can’t receive tokenized stocks right now.');
+      }
       if (grant.closed) throw new HttpError(409, 'closed', 'This allowance is closed');
       if (!env.ALLOWANCE_ADDRESS) throw new HttpError(503, 'not_configured', 'The allowance contract is not set up');
 
       const amountIn = BigInt(q.amount);
       if (amountIn <= 0n) throw new HttpError(400, 'invalid_request', 'Amount must be above zero');
-      const [stock, market] = await Promise.all([
+      const [stock, route] = await Promise.all([
         db.query.stocks.findFirst({ where: and(eq(stocks.chainId, MARKET_CHAIN_ID), eq(stocks.address, q.stock)) }),
-        dexMarket(q.stock),
+        baseRoute(q.stock),
       ]);
       if (!stock) throw new HttpError(404, 'not_found', 'No such stock');
-      if (!market) throw new HttpError(409, 'not_tradable', 'This stock has no market on Base yet.');
+      // The allowance contract pins Velora's router: a stock only KyberSwap routes can't be bought from it.
+      // (`via` is empty only before the first route scan, when the DexScreener pool stands in.)
+      if (!route || (route.via.length && !route.via.includes('velora'))) {
+        throw new HttpError(409, 'not_tradable', 'This stock can’t be bought from an allowance yet.');
+      }
 
       const { quote, swapData } = await buildSwap({
         side: 'buy',

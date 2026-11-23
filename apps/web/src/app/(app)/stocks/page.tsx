@@ -3,7 +3,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Skel, StockRow } from '@/components/ui';
-import { BeyondBase } from '@/components/BeyondBase';
 import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 
@@ -14,7 +13,9 @@ export default function Stocks() {
   const stocks = useQuery({ queryKey: ['stocks'], queryFn: api.stocks });
   const list = (stocks.data ?? [])
     .filter((s) => (only === 'squads' ? s.openSquads > 0 : true))
-    .filter((s) => `${s.symbol} ${s.name}`.toLowerCase().includes(q.toLowerCase()));
+    .filter((s) => `${s.symbol} ${s.name}`.toLowerCase().includes(q.toLowerCase()))
+    // Stocks you can buy first, wherever they're bought; watch-only ones after, in the API's order.
+    .sort((a, b) => (b.buyable ? 1 : 0) - (a.buyable ? 1 : 0));
   return (
     <>
       <div className="head">
@@ -24,7 +25,6 @@ export default function Stocks() {
           <button className={only === 'squads' ? 'on' : ''} onClick={() => setOnly('squads')}>{t('stocks.tab.squads')}</button>
         </div>
       </div>
-      <BeyondBase />
       <input className="search" placeholder={t('stocks.search')} value={q} onChange={(e) => setQ(e.target.value)} style={{ marginBottom: 14 }} />
       <div className="card flat">
         {stocks.isLoading && <div style={{ padding: 18 }}><Skel h={300} /></div>}

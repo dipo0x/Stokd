@@ -6,7 +6,8 @@ import { api, type ChartPoint, type ChartRange, type RangeSummary, type StockDet
 import { useI18n, type Key } from '@/lib/i18n';
 import { PriceChart, type ChartType, type Hover } from './PriceChart';
 import { RangeMeter } from './RangeMeter';
-import { marketTime, price, signedPct, signedUsd, tone, usMarketOpen, venueName } from './fmt';
+import { chartSourceText } from '@/lib/priceSource';
+import { isMint, marketTime, price, signedPct, signedUsd, tone, usMarketOpen, venueName } from './fmt';
 
 const RANGES: { id: ChartRange; label: Key; caption: Key }[] = [
   { id: '1D', label: 'stock.chart.range1D', caption: 'stock.chart.pastDay' },
@@ -27,12 +28,14 @@ type Props = {
   address: string;
   detail: StockDetail;
   tradable: boolean;
+  /** Bought on Solana: no Base pool, so no live view. */
+  onSolana: boolean;
   live: { points: ChartPoint[] | null; loading: boolean; dex: string | null };
   onHover: (h: Hover) => void;
   hover: Hover;
 };
 
-export function ChartCard({ address, detail, tradable, live, onHover, hover }: Props) {
+export function ChartCard({ address, detail, tradable, onSolana, live, onHover, hover }: Props) {
   const { t, locale } = useI18n();
   const [view, setView] = useState<'chart' | 'live'>('chart');
   const [picked, setPicked] = useState(false);
@@ -40,6 +43,8 @@ export function ChartCard({ address, detail, tradable, live, onHover, hover }: P
   const [type, setType] = useState<ChartType>('candles');
   const [tall, setTall] = useState(false);
   const quote = detail.quote;
+  // No Chainlink feed: the page's chart comes from the token's pool or the underlying share (detail.chart.source).
+  const hasChart = !!quote?.hasFeed || !!detail.chart.source;
 
   // Tradable stocks open on the live pool chart, as in the app, unless the person already chose.
   useEffect(() => {
@@ -61,7 +66,7 @@ export function ChartCard({ address, detail, tradable, live, onHover, hover }: P
   const other = useQuery({
     queryKey: ['chart', address, range],
     queryFn: () => api.chart(address, range),
-    enabled: view === 'chart' && range !== '1D' && !!quote?.hasFeed,
+    enabled: view === 'chart' && range !== '1D' && hasChart,
     staleTime: 60_000,
   });
 
@@ -87,21 +92,23 @@ export function ChartCard({ address, detail, tradable, live, onHover, hover }: P
   const up = (summary?.change ?? 0) >= 0;
   const baseline = view === 'chart' && range === '1D' ? quote?.previous ?? null : fellBack ? quote?.previous ?? null : null;
   const c = hover?.candle;
+  // A stock not on Base is priced from its xStock's market, not a Chainlink NAV.
+  const navless = isMint(detail.stock.address);
   const caption = liveOk ? t('stock.chart.captionLive') : view === 'live' ? t('stock.chart.captionNavDay') : t(RANGES.find((r) => r.id === range)!.caption);
 
   return (
     <section className="tm-card tm-chartcard">
       <div className="tm-chart-head">
-        <div className="tm-seg" role="tablist" aria-label={t('stock.chart.source')}>
+        {!onSolana && <div className="tm-seg" role="tablist" aria-label={t('stock.chart.source')}>
           <button role="tab" aria-selected={view === 'chart'} className={view === 'chart' ? 'on' : ''} onClick={() => { setPicked(true); setView('chart'); }}>{t('stock.chart.chart')}</button>
           <button role="tab" aria-selected={view === 'live'} className={view === 'live' ? 'on' : ''} disabled={!tradable} title={tradable ? t('stock.chart.liveTitle') : t('stock.chart.noPool')} onClick={() => { setPicked(true); setView('live'); }}>
             <i className={`tm-livedot ${tradable ? '' : 'off'}`} />{t('stock.chart.live')}
           </button>
-        </div>
+        </div>}
         {view === 'chart' && (
           <div className="tm-ranges" role="group" aria-label={t('stock.chart.range')}>
             {RANGES.map((r) => (
-              <button key={r.id} className={r.id === range ? 'on' : ''} disabled={r.id !== '1D' && !quote?.hasFeed} onClick={() => setRange(r.id)}>{t(r.label)}</button>
+              <button key={r.id} className={r.id === range ? 'on' : ''} disabled={r.id !== '1D' && !hasChart} onClick={() => setRange(r.id)}>{t(r.label)}</button>
             ))}
           </div>
         )}
@@ -151,7 +158,7 @@ export function ChartCard({ address, detail, tradable, live, onHover, hover }: P
           <PriceChart key={`${view}-${range}`} points={points!} type={type} up={up} baseline={baseline} height={tall ? 560 : 340} onHover={onHover} />
         ) : (
           <div className="tm-empty" style={{ height: tall ? 560 : 340 }}>
-            {quote?.hasFeed || tradable ? t('stock.chart.noHistory') : t('stock.chart.noFeed')}
+            {hasChart || tradable ? t('stock.chart.noHistory') : t('stock.chart.noFeed')}
           </div>
         )}
       </div>
@@ -166,8 +173,10 @@ export function ChartCard({ address, detail, tradable, live, onHover, hover }: P
             ? t('stock.chart.sourceLive', { venue: live.dex ? venueName(live.dex) : 'Base' })
             : fellBack
               ? t('stock.chart.sourceFallback')
-              : t('stock.chart.sourceNav')}
-          {quote?.updatedAt && ` ${t(usMarketOpen() ? 'stock.chart.navAsOfOpen' : 'stock.chart.navAsOfClosed', { time: marketTime(Date.parse(quote.updatedAt), locale) })}`}
+              : navless
+                ? t('stock.chart.sourceMarket')
+                : (chartSourceText(view === 'chart' && range !== '1D' ? { ...detail.chart, source: other.data?.source ?? detail.chart.source } : detail.chart, t, detail.token?.multiplier) ?? t('stock.chart.sourceNav'))}
+          {quote?.updatedAt && !navless && ` ${t(usMarketOpen() ? 'stock.chart.navAsOfOpen' : 'stock.chart.navAsOfClosed', { time: marketTime(Date.parse(quote.updatedAt), locale) })}`}
         </div>
       </div>
     </section>

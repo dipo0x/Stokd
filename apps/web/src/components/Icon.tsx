@@ -24,6 +24,7 @@ const P: Record<string, string> = {
   refresh: 'M20 12a8 8 0 1 1-2.3-5.7M20 4v4h-4',
   copy: 'M9 9h10v10H9zM5 15V5h10',
   ext: 'M14 5h5v5M19 5l-8 8M18 14v5H5V6h5',
+  globe: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c2.4 2.5 3.6 5.5 3.6 9s-1.2 6.5-3.6 9c-2.4-2.5-3.6-5.5-3.6-9S9.6 5.5 12 3z',
 };
 export function Icon({ name, size = 19 }: { name: keyof typeof P | string; size?: number }) {
   return (

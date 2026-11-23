@@ -47,7 +47,7 @@ export const smartAccountAbi = parseAbi([
   'function executeBatch(Call[] calls)',
 ]);
 
-/** Allowance (sponsored squads), written to match contracts/src/Allowance.sol and docs/sponsored-squads.md. */
+/** Allowance (sponsored squads), written to match contracts/src/Allowance.sol. */
 export const allowanceAbi = parseAbi([
   // events
   'event GrantOpened(uint256 indexed grantId, address indexed sponsor, address indexed member, uint256 deposit, uint256 weeklyCap, uint256 perBuyCap, bool allowAll)',

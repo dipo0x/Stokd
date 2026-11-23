@@ -6,7 +6,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/Icon';
 import { Liquid } from '@/components/Liquid';
+import { TradeBlocked } from '@/features/residence/TradeBlocked';
 import { useQuery } from '@/lib/cache';
+import { useTradeGate } from '@/lib/eligibility';
 import { useT } from '@/lib/i18n';
 import { queries } from '@/lib/queries';
 import type { TradeSide } from '@/lib/api';
@@ -34,6 +36,8 @@ export function TradeBar({ stock, nav }: Props) {
   const t = useT();
   const insets = useSafeAreaInsets();
   const marketQuery = useQuery(queries.stockMarket(stock.address));
+  // What the stock list says can be done with it. Older servers don't say; then the pool decides, as before.
+  const listed = useQuery(queries.stocks()).data?.find((s) => s.address.toLowerCase() === stock.address.toLowerCase());
   const walletQuery = useQuery(queries.wallet(stock.address));
   const [side, setSide] = useState<TradeSide | null>(null);
   const [deposit, setDeposit] = useState(false);
@@ -46,20 +50,30 @@ export function TradeBar({ stock, nav }: Props) {
   }
 
   const market = marketQuery.data; // undefined while loading, null when there is no pool
+  const state = listed?.state;
+  // base: a router passed the price check (with or without a pool DexScreener sees).
+  const canTrade = state ? state === 'base' : !!market;
   const usdc = BigInt(walletQuery.data?.usdc ?? '0');
   const held = BigInt(walletQuery.data?.stock ?? '0');
   const heldAmount = fromUnits(held, stock.decimals);
   const unit = market?.priceUsd ?? nav;
+  // Not for US persons: asks where they live first, or says trading is closed instead of showing Buy.
+  const gate = useTradeGate('base');
   const open = (s: TradeSide) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setSide(s);
+    void gate.run(() => setSide(s));
   };
+
+  // Bought as another issuer's token instead: that buy has its own bar, never a dead Base one.
+  if (state === 'equivalent') return null;
 
   return (
     <View pointerEvents="box-none" style={styles.wrap}>
       <View pointerEvents="none" style={[styles.fade, { backgroundImage: 'linear-gradient(180deg, rgba(12,11,10,0), rgba(12,11,10,0.72) 55%)' }]} />
       <View style={[styles.bar, { paddingBottom: insets.bottom + 10 }]}>
-        {market ? (
+        {gate.blocked ? (
+          <TradeBlocked reason={gate.blocked} />
+        ) : canTrade ? (
           <>
             {held > 0n && unit != null && (
               <View style={styles.meta}>
@@ -85,15 +99,31 @@ export function TradeBar({ stock, nav }: Props) {
         ) : (
           <Liquid haptic="none" squash={0.97} style={styles.none}>
             <View style={{ alignItems: 'center' }}>
-            <Text style={styles.noneTitle}>{market === undefined ? t('stocks.tradeBar.checking') : t('stocks.tradeBar.noMarket')}</Text>
-            {market === null && <Text style={styles.noneNote}>{t('stocks.tradeBar.noMarketNote', { symbol: stock.symbol })}</Text>}
+            <Text style={styles.noneTitle}>
+              {state === 'not_issued'
+                ? t('stocks.base.notIssued')
+                : state === 'issued'
+                  ? t('stocks.base.issued')
+                  : market === undefined
+                    ? t('stocks.tradeBar.checking')
+                    : t('stocks.tradeBar.noMarket')}
+            </Text>
+            {(state === 'not_issued' || state === 'issued' || market === null) && (
+              <Text style={styles.noneNote}>
+                {state === 'not_issued'
+                  ? t('stocks.base.notIssuedNote', { symbol: stock.symbol })
+                  : state === 'issued'
+                    ? t('stocks.base.issuedNote', { symbol: stock.symbol })
+                    : t('stocks.tradeBar.noMarketNote', { symbol: stock.symbol })}
+              </Text>
+            )}
             </View>
           </Liquid>
         )}
       </View>
 
       <TradeSheet
-        visible={side !== null}
+        visible={side !== null && canTrade}
         side={side ?? 'buy'}
         stock={stock}
         usdc={usdc}

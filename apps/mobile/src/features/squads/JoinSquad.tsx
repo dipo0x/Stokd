@@ -15,6 +15,7 @@ import { TickerBadge } from '@/features/home/TickerBadge';
 import { useSquadWallet } from '@/features/squads/useSquadWallet';
 import { pickPeople } from '@/features/search/picker';
 import { searchUsers } from '@/lib/api';
+import { ensureCanTrade } from '@/lib/eligibility';
 import { joinCalls } from '@/lib/squadChain';
 import { isUserCancel, sendBaseCalls } from '@/lib/wallet';
 import { useQuery } from '@/lib/cache';
@@ -74,6 +75,7 @@ export function JoinSquad() {
 
   const confirm = async () => {
     if (busy || !cfg || !address) return;
+    if (!(await ensureCanTrade('squads'))) return;
     if (!(await unlockWithBiometrics())) return;
     setBusy(true);
     try {

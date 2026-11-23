@@ -29,7 +29,7 @@ export default async function PublicPortfolio({ params }: Props) {
     <main className="o">
       <header className="o-nav">
         <Link href="/" className="o-brand"><Mark />Stokd</Link>
-        <Link href="/agents" className="o-btn sm">Open app</Link>
+        <Link href="/dashboard" className="o-btn sm">Open app</Link>
       </header>
       <section className="o-hero" style={{ paddingBottom: 24 }}>
         <div className="o-chip"><i />Portfolio</div>

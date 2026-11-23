@@ -17,6 +17,8 @@ import { PrimaryButton } from '@/components/PrimaryButton';
 import { useSquadWallet } from '@/features/squads/useSquadWallet';
 import { fetchSquadFill } from '@/lib/api';
 import { useQuery } from '@/lib/cache';
+import { ensureCanTrade, useTradeGate } from '@/lib/eligibility';
+import { TradeBlocked } from '@/features/residence/TradeBlocked';
 import { t as tr, useT, type Key } from '@/lib/i18n';
 import { fillCall, refundCall, signedFillCall } from '@/lib/squadChain';
 import { isUserCancel, sendBaseCalls } from '@/lib/wallet';
@@ -48,6 +50,8 @@ export function SquadDetail() {
   const [acting, setActing] = useState(false);
   const cd = useCountdown(data?.squad.deadline);
   const urgent = cd.urgent;
+  // Joining and buying are closed to US persons; the notice replaces those buttons, refunds stay.
+  const gate = useTradeGate('squads');
 
   if (!data) {
     return (
@@ -94,8 +98,9 @@ export function SquadDetail() {
     }
   };
 
-  const fill = () =>
-    act(async () => {
+  const fill = async () => {
+    if (!(await ensureCanTrade('squads'))) return;
+    return act(async () => {
       if (!cfg?.testnet) {
         // Mainnet: the server fetches a fresh router quote and signs its floor; the contract checks that signature.
         const signed = await fetchSquadFill(squad.id);
@@ -108,6 +113,7 @@ export function SquadDetail() {
       const price = Number(real?.price?.value);
       await sendBaseCalls([fillCall(cfg!, squad.id, squad.stock.address, pot, squad.stock.decimals ?? 18, price)], cfg!.squadChainId);
     }, tr('squads.detail.filledDone'));
+  };
 
   const refund = () => act(() => sendBaseCalls([refundCall(cfg!, squad.id)], cfg!.squadChainId).then(() => undefined), tr('squads.detail.refundedDone'));
 
@@ -256,14 +262,15 @@ export function SquadDetail() {
 
       {(canJoin || canFill || canRefund) && (
         <View style={[styles.actionBar, { paddingBottom: insets.bottom + 12 }]}>
-          {canJoin && (
+          {gate.blocked && (canJoin || canFill) && <TradeBlocked reason={gate.blocked} />}
+          {canJoin && !gate.blocked && (
             <PrimaryButton
               layout="center"
               label={t('squads.detail.takeSeat', { price: dollars(squad.seatPrice) })}
-              onPress={() => router.push({ pathname: '/squad/join/[id]', params: { id: squad.id } })}
+              onPress={() => void gate.run(() => router.push({ pathname: '/squad/join/[id]', params: { id: squad.id } }))}
             />
           )}
-          {canFill && <PrimaryButton layout="center" label={t('squads.detail.buyNow')} loading={acting} onPress={fill} />}
+          {canFill && !gate.blocked && <PrimaryButton layout="center" label={t('squads.detail.buyNow')} loading={acting} onPress={fill} />}
           {canRefund && !canFill && <PrimaryButton layout="center" label={t('squads.detail.payBack')} loading={acting} onPress={refund} />}
         </View>
       )}

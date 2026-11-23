@@ -94,6 +94,9 @@ export async function eraseWithToken(token: string): Promise<{ userId: string } 
       .onConflictDoUpdate({ target: schema.revokedWallets.address, set: { revokedAt: sql`now()` } });
 
     // Keyed by wallet or email, so not cascaded from users.
+    // Passkeys are keyed by address, not the user row, so they'd outlive the account (and keep signing in).
+    await tx.delete(schema.passkeys).where(eq(schema.passkeys.address, address));
+    await tx.delete(schema.passkeyChallenges).where(eq(schema.passkeyChallenges.address, address));
     await tx.delete(schema.agentConnections).where(eq(schema.agentConnections.address, address));
     await tx.delete(schema.agentLimits).where(eq(schema.agentLimits.address, address));
     await tx.delete(schema.oauthCodes).where(eq(schema.oauthCodes.address, address));

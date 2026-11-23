@@ -50,6 +50,20 @@ const schema = z.object({
    */
   SIWE_EXTRA_DOMAINS: z.string().default(''),
 
+  /**
+   * Passkey relying party: the domain the app's passkeys belong to. It must serve
+   * /.well-known/apple-app-site-association (webcredentials) and match ios.associatedDomains in the app.
+   */
+  PASSKEY_RP_ID: z.string().trim().default('www.stokdapp.xyz'),
+  /**
+   * Origins a passkey response may come from (comma separated). iOS reports https://<rp id>; Android
+   * reports android:apk-key-hash:<hash of the signing cert>, so add that when Android passkeys go live.
+   */
+  PASSKEY_ORIGINS: z
+    .string()
+    .default('https://www.stokdapp.xyz')
+    .transform((v) => v.split(',').map((s) => s.trim()).filter(Boolean)),
+
   /** Stokd runs on Base mainnet only. Any other value (an old deploy setting, say) is read as 8453. */
   CHAIN_ID: z.coerce.number().int().default(8453).transform((): 8453 => 8453),
   /** Chain the Squad and Boost contracts live on: 8453 (Base mainnet) or 84532 (Base Sepolia, for testing squads). */
@@ -119,6 +133,8 @@ const schema = z.object({
   SOLANA_RPC_URL: z.string().url().default('https://api.mainnet-beta.solana.com'),
   /** Relay API key (optional): lifts Relay's rate limit for cross-chain xStock buys. */
   RELAY_API_KEY: optionalString,
+  /** Jupiter API key (optional, free at developers.jup.ag/portal): lifts the keyless 0.5 req/s limit on Ondo orders. */
+  JUPITER_API_KEY: optionalString,
 
   /**
    * Private key of Stokd's quote key (chain/quotes.ts): signs the price floor for squad fills and grant buys.
@@ -126,6 +142,15 @@ const schema = z.object({
    * Unset: fills and grant buys are refused.
    */
   QUOTE_SIGNER_KEY: optionalString.refine((v) => v === undefined || /^0x[0-9a-fA-F]{64}$/.test(v), 'must be a 0x private key'),
+
+  /**
+   * Receipts on Base (receipts/worker.ts): private key of Stokd's EAS attester. It writes one attestation per
+   * purchase delivered on Solana and pays its gas (well under a cent each), so it holds a little ETH on Base and
+   * nothing else. Unset (or EAS_SCHEMA_UID unset): receipts are off and nothing else changes.
+   */
+  EAS_ATTESTER_KEY: optionalString.refine((v) => v === undefined || /^0x[0-9a-fA-F]{64}$/.test(v), 'must be a 0x private key'),
+  /** UID of the receipt schema on Base, printed by scripts/register-receipt-schema.ts. */
+  EAS_SCHEMA_UID: optionalString.refine((v) => v === undefined || /^0x[0-9a-fA-F]{64}$/.test(v), 'must be a 0x schema UID (32 bytes)'),
 
   /** Enables POST /v1/auth/dev, a stand-in for passkey sign-in. Never in production. */
   DEV_AUTH: z.stringbool().default(false),

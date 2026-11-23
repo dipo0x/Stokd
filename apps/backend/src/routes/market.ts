@@ -2,7 +2,7 @@
  * The stock page: everything public about one tokenized stock, from real sources only.
  *
  *   Token facts, NAV, supply, multiplier  Coinbase Tokenized Stocks API
- *   Price and chart                       Chainlink NAV feed on Base mainnet
+ *   Price and chart                       Chainlink NAV feed on Base; else the token pool; else the share on Nasdaq
  *   Company profile                       Wikidata (matched on ISIN) and Wikipedia
  *   Financials, shares outstanding        SEC EDGAR company facts
  *   News                                  Google News search
@@ -22,8 +22,27 @@ import { companyByIsin } from '../market/company.js';
 import { fundamentalsByCik } from '../market/fundamentals.js';
 import { cikByTicker } from '../market/secTickers.js';
 import { newsFor } from '../market/news.js';
+import { baseRoutes } from '../market/routable.js';
 import { MARKET_CHAIN_ID } from '../market/sync.js';
 import { tokenInfo } from '../market/token.js';
+import { flowsFor } from '../market/flows.js';
+import { fallbackChart, stockPagePrice } from '../market/stockChart.js';
+import { equivalents, pickEquivalent } from '../equivalents/index.js';
+import { xstockChart, xstockDetail } from '../xstocks/detail.js';
+
+/** A stock page id: a Base token address, or a Solana mint for a stock bought on Solana. */
+const solanaMint = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const stockId = z.union([addressParam, z.string().regex(solanaMint)]);
+const isMint = (id: string) => !id.startsWith('0x') && solanaMint.test(id);
+
+/**
+ * For a Base-listed stock with no market on Base: the 1:1 equivalent from another issuer (Ondo, Backpack or an
+ * xStock) to buy instead, when one passes its price check (equivalents/index.ts). Same choice as the list.
+ */
+async function xstockFor(symbol: string) {
+  const e = pickEquivalent(await equivalents().catch(() => []), { symbol, isin: null });
+  return e ? { mint: e.mint, costPct: e.costPct, liquidityUsd: e.liquidityUsd, equivalent: e } : null;
+}
 
 const RANGES = { '1D': 86_400, '1W': 7 * 86_400, '1M': 30 * 86_400, ALL: null } as const;
 type Range = keyof typeof RANGES;
@@ -58,21 +77,30 @@ function summarize(points: Point[] | null) {
 
 export async function marketRoutes(app: FastifyInstance) {
   app.get('/v1/stocks/:address/chart', async (req) => {
-    const { address } = parse(z.object({ address: addressParam }), req.params);
+    const { address } = parse(z.object({ address: stockId }), req.params);
     const { range } = parse(z.object({ range: z.enum(['1D', '1W', '1M', 'ALL']).default('1D') }), req.query);
+    if (isMint(address)) {
+      const points = await xstockChart(address, range);
+      return { range, points, summary: summarize(points) };
+    }
     const row = await stockRow(address);
-    if (!row.priceFeed) return { range, points: null, summary: null };
+    // No feed: the token's pool candles, else the share's chart from Nasdaq (x multiplier). `source` says which.
+    if (!row.priceFeed) {
+      const c = await fallbackChart(row, range as Range);
+      return { range, points: c.points, summary: summarize(c.points), source: c.source, basis: c.basis };
+    }
     const points = await readHistory(row.priceFeed as Address, RANGES[range as Range], range === '1D' ? 96 : 120);
-    return { range, points, summary: summarize(points) };
+    return { range, points, summary: summarize(points), source: 'chainlink' as const, basis: 'token' as const };
   });
 
   app.get('/v1/stocks/:address/detail', async (req) => {
-    const { address } = parse(z.object({ address: addressParam }), req.params);
+    const { address } = parse(z.object({ address: stockId }), req.params);
+    if (isMint(address)) return xstockDetail(address);
     // The whole page for a minute: its parts keep their own, longer lifetimes underneath.
     // A page whose price feed gave no chart is most likely a failed read: keep it only briefly.
     // Likewise a page missing its company facts or token record: a source failed, so look again in seconds.
     // (v2: drops pages cached by older code while those sources were failing.)
-    return shared(`stock:detail:v2:${address.toLowerCase()}`, (v: { quote: { hasFeed: boolean } | null; chart: { points: unknown }; company: unknown; token: unknown }) => (v.quote?.hasFeed && !v.chart.points ? 10 : !v.token || !v.company ? 5 : 60), async () => {
+    return shared(`stock:detail:v3:${address.toLowerCase()}`, (v: { quote: { hasFeed: boolean } | null; price?: unknown; chart: { points: unknown }; company: unknown; token: unknown }) => ((v.quote?.hasFeed || v.price) && !v.chart.points ? 10 : !v.token || !v.company ? 5 : 60), async () => {
       const row = await stockRow(address);
       const feed = row.priceFeed as Address | null;
 
@@ -90,17 +118,22 @@ export async function marketRoutes(app: FastifyInstance) {
       ]);
       const f = settled(fundamentals);
       const n = settled(nav);
+      // The headline price and day chart from the same source chain as the list (Chainlink, pool, Nasdaq).
+      const priced = await stockPagePrice(row, settled(day));
 
       // The token tracks the share times a multiplier (reinvested dividends etc.), so the share
       // price is NAV / multiplier. Market cap and ratios are about the company, so they use that.
       const multiplier = t?.multiplier ?? 1;
       const navValue = n?.value ?? t?.nav_price ?? null;
-      const sharePrice = navValue != null ? navValue / multiplier : null;
+      const sharePrice = navValue != null ? navValue / multiplier : (priced.price?.sharePrice ?? null);
       const shares = f?.sharesOutstanding?.value ?? null;
       const eps = f?.ttm.eps ?? null;
 
       return {
         stock: { address: row.address, symbol: row.symbol, name: row.name, decimals: row.decimals, icon: row.icon },
+        // Bought on Base when it has a market there; otherwise on Solana through its xStock, when there is one.
+        chain: (await baseRoutes().catch(() => ({}) as Record<string, unknown>))[row.address.toLowerCase()] ? ('base' as const) : (await xstockFor(row.symbol)) ? ('solana' as const) : ('base' as const),
+        xstock: (await baseRoutes().catch(() => ({}) as Record<string, unknown>))[row.address.toLowerCase()] ? null : await xstockFor(row.symbol),
         quote: navValue != null
           ? {
               nav: navValue,
@@ -113,7 +146,9 @@ export async function marketRoutes(app: FastifyInstance) {
               hasFeed: Boolean(feed),
             }
           : null,
-        chart: { range: '1D', points: settled(day) },
+        chart: priced.chart,
+        /** The page's price with its source (chainlink | pool | nasdaq) and label fields; `basis: 'share'` = the underlying share, no token exists. */
+        price: priced.price,
         stats: {
           sharePrice,
           marketCap: sharePrice != null && shares != null ? sharePrice * shares : null,
@@ -144,5 +179,13 @@ export async function marketRoutes(app: FastifyInstance) {
         },
       };
     });
+  });
+
+  // Tokens created and redeemed (mints and burns on Base) and how supply moved. Same for everyone: 30 s.
+  app.get('/v1/stocks/:address/flows', async (req) => {
+    const { address } = parse(z.object({ address: addressParam }), req.params);
+    const view = await shared(`stock:flows:v1:${address.toLowerCase()}`, 30, () => flowsFor(address));
+    if (!view) throw new HttpError(404, 'not_found', 'No such stock');
+    return view;
   });
 }

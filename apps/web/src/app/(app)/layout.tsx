@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { Icon } from '@/components/Icon';
+import { ChainBadge } from '@/components/ChainBadge';
 import { Change } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -13,6 +14,8 @@ import { ThemeToggle } from '@/components/ThemeToggle';
 import { LanguageMenu } from '@/components/LanguageMenu';
 import { useT, type Key } from '@/lib/i18n';
 import { AskPanel, useAskOpen } from '@/components/AskPanel';
+import { SignInMenu } from '@/components/SignInMenu';
+import { ResidenceHost } from '@/components/Residence';
 import { logoSrc } from '@/lib/logo';
 
 const NAV: { href: string; label: Key; icon: string }[] = [
@@ -28,25 +31,53 @@ const NAV: { href: string; label: Key; icon: string }[] = [
 const SETTINGS = { href: '/settings', label: 'nav.settings' as Key, icon: 'settings' };
 
 function Login() {
-  const { signIn, signingIn, error } = useAuth();
   const t = useT();
   return (
     <div className="login">
-      <div className="box">
-        <div className="brand" style={{ padding: 0, marginBottom: 28 }}><Mark size={22} />Stokd</div>
+      <div className="box si-box">
+        <div className="brand" style={{ padding: 0, marginBottom: 24 }}><Mark size={22} />Stokd</div>
         <h1>{t('login.title1')} <b>{t('login.title2')}</b></h1>
         <p>{t('login.body')}</p>
-        <button className="btn" onClick={signIn} disabled={signingIn}>{signingIn ? t('login.waiting') : t('login.cta')}</button>
-        {error && <div className="err">{error}</div>}
+        <SignInMenu />
       </div>
     </div>
   );
 }
 
+/** The last cash balance seen, so the top bar never opens on a dash. Cleared on sign-out (auth.tsx). */
+const BALANCE_KEY = 'stokd:balance';
+
+function savedBalance(address: string | null): string | undefined {
+  try {
+    const saved = JSON.parse(localStorage.getItem(BALANCE_KEY) ?? 'null') as { address: string; usdc: string } | null;
+    return saved && address && saved.address === address.toLowerCase() ? saved.usdc : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function saveBalance(address: string | null, usdc: string) {
+  if (!address) return;
+  try {
+    localStorage.setItem(BALANCE_KEY, JSON.stringify({ address: address.toLowerCase(), usdc }));
+  } catch {}
+}
+
 /** Cash in the wallet, in the top bar (it used to sit in the right column, which is now Ask Stokd). */
 function CashPill() {
   const t = useT();
-  const balance = useQuery({ queryKey: ['balance'], queryFn: api.balance, refetchInterval: 30_000 });
+  const { address } = useAuth();
+  const balance = useQuery({
+    queryKey: ['balance'],
+    queryFn: async () => {
+      const usdc = await api.balance();
+      saveBalance(address, usdc);
+      return usdc;
+    },
+    // The last balance this browser saw for this wallet shows at once; the live one replaces it underneath.
+    placeholderData: () => savedBalance(address),
+    refetchInterval: 30_000,
+  });
   return (
     <Link href="/portfolio" className="cash-pill" title={t('rail.cash')}>
       <span className="num">{balance.data != null ? usdc(balance.data) : '–'}</span>
@@ -63,7 +94,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const stocks = useQuery({ queryKey: ['stocks'], queryFn: api.stocks, enabled: status === 'in' });
   if (status === 'loading') return <div className="login"><div className="skel" style={{ width: 160, height: 24 }} /></div>;
   if (status === 'out') return <Login />;
-  const ticks = (stocks.data ?? []).filter((s) => s.price).slice(0, 24);
+  const ticks = (stocks.data ?? []).filter((s) => s.price && s.buyable).slice(0, 24);
   return (
     <div className={`shell ${askOpen ? 'ask-open' : ''}`}>
       <nav className="side">
@@ -94,7 +125,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 <Link key={i} href={`/stocks/${s.address}`} className="tk">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   {s.icon && <img className="tk-logo" src={logoSrc(s.icon)} alt="" />}
-                  <span>{s.symbol.replace(/c$/, '')}</span>
+                  <span>{s.symbol.replace(/c$/, '')}<ChainBadge chain={s.chain} /></span>
                   <span className="num">${Number(s.price!.value).toFixed(2)}</span>
                   <Change value={s.price!.change24hPct} />
                 </Link>
@@ -105,6 +136,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         {children}
       </main>
       <AskPanel />
+      {/* Where you live + "not a US person": opened by any Buy button or a 451 from the server. */}
+      <ResidenceHost />
     </div>
   );
 }

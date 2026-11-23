@@ -56,10 +56,10 @@ export const flagOf = (code: string | null | undefined) =>
 export const countryByCode = (code: string | null | undefined) => (code ? byCode.get(code.toUpperCase()) : undefined);
 
 /**
- * Tokenized stocks are Reg S: no US persons. Mirrors BLOCKED_COUNTRIES in
- * backend/src/routes/users.ts, which is what actually enforces it.
+ * Tokenized stocks are Reg S: no US persons, and none of the issuers serve sanctioned countries. Mirrors
+ * residenceBlocked in backend/src/geo/eligibility.ts, which is what actually enforces it.
  */
-const RESTRICTED = new Set(['US', 'PR', 'GU', 'VI', 'AS', 'MP', 'UM']);
+const RESTRICTED = new Set(['US', 'PR', 'GU', 'VI', 'AS', 'MP', 'UM', 'CU', 'IR', 'KP', 'SY', 'RU', 'BY', 'MM', 'VE']);
 
 export const isRestricted = (code: string) => RESTRICTED.has(code);
 

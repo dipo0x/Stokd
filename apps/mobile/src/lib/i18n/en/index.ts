@@ -1,5 +1,7 @@
 import { core } from './core';
 import { onboarding } from './onboarding';
+import { prices } from './prices';
+import { residence } from './residence';
 import { settings } from './settings';
 import { squads } from './squads';
 import { stocks } from './stocks';
@@ -11,6 +13,8 @@ import { stocks } from './stocks';
 export const en = {
   ...core,
   ...onboarding,
+  ...prices,
+  ...residence,
   ...settings,
   ...squads,
   ...stocks,

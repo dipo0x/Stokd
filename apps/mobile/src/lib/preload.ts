@@ -1,7 +1,8 @@
 import { loadWatchlist } from '@/features/home/watchlist';
 
-import type { OpenSquad, Portfolio, Stock, User } from './api';
+import { isBuyable, isMint, type OpenSquad, type Portfolio, type Stock, type User } from './api';
 import { prefetch } from './cache';
+import { viewNetwork, viewNetworkReady } from './network';
 import { queries } from './queries';
 
 /** How many stock pages to have ready. Each first look pulls filings and news from outside sources. */
@@ -17,7 +18,12 @@ const AGAIN_AFTER_MS = 2 * 60_000;
  * filled the moment it appears.
  */
 export function preloadHome(user: User) {
-  prefetch(queries.balance(), 'now');
+  // The balance for the network Home will show goes first; the other one follows in the idle lane.
+  void viewNetworkReady.then(() => {
+    const testnet = viewNetwork() === 'testnet';
+    prefetch(testnet ? queries.testBalance() : queries.balance(), 'now');
+    prefetch(testnet ? queries.balance() : queries.testBalance());
+  });
   prefetch(queries.stocks(), 'now');
   prefetch(queries.openSquads(), 'now');
   if (user.handle) prefetch(queries.portfolio(user.handle), 'now');
@@ -49,12 +55,14 @@ async function run() {
     prefetch(queries.openSquads()),
     prefetch(queries.recommended()),
     prefetch(queries.balance()),
+    prefetch(queries.testBalance()),
   ]);
   const [own, watch] = await Promise.all([me?.handle ? prefetch(queries.portfolio(me.handle)) : undefined, loadWatchlist()]);
 
   const likely = likelyStocks(stocks, watch, own, squads);
   await Promise.all([
-    ...likely.flatMap((address) => [prefetch(queries.stockDetail(address)), prefetch(queries.stockSquads(address))]),
+    // Squads are on Base only: a Solana mint has none to fetch.
+    ...likely.flatMap((address) => [prefetch(queries.stockDetail(address)), ...(isMint(address) ? [] : [prefetch(queries.stockSquads(address))])]),
     ...squads.slice(0, SQUAD_PAGES).map((s) => prefetch(queries.squad(s.id))),
     ...people.flatMap((p) => (p.handle ? [prefetch(queries.portfolio(p.handle))] : [])),
   ]);
@@ -72,7 +80,7 @@ async function run() {
 /** Stock pages in the order someone is likely to open them. */
 function likelyStocks(stocks: Stock[], watch: string[], own: Portfolio | undefined, squads: OpenSquad[]) {
   const hot = stocks
-    .filter((s) => s.price)
+    .filter((s) => s.price && isBuyable(s))
     .sort((a, b) => Math.abs(b.price?.change24hPct ?? 0) - Math.abs(a.price?.change24hPct ?? 0))
     .slice(0, 5)
     .map((s) => s.address);
@@ -83,6 +91,6 @@ function likelyStocks(stocks: Stock[], watch: string[], own: Portfolio | undefin
     ...stocks.slice(0, 12).map((s) => s.address),
     ...squads.map((s) => s.stock.address),
     ...stocks.map((s) => s.address),
-  ].map((a) => a.toLowerCase());
+  ].map((a) => (isMint(a) ? a : a.toLowerCase())); // Solana mints are case-sensitive
   return [...new Set(ordered)].slice(0, STOCK_PAGES);
 }

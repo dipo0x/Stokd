@@ -97,6 +97,9 @@ export function rich(text: string, parts: Record<string, ReactNode>): ReactNode[
 
 export const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 
+/** A stock keyed by its Solana mint (a stock not on Base at all) rather than a 0x token on Base. */
+export const isMint = (id: string) => !id.startsWith('0x');
+
 /** CRCLc -> CRCL: the stock's own ticker, without the token suffix. */
 export const tickerOf = (symbol: string) => symbol.replace(/c$/, '');
 
@@ -144,3 +147,7 @@ export const basescan = {
   address: (a: string) => `https://basescan.org/address/${a}`,
   token: (a: string) => `https://basescan.org/token/${a}`,
 };
+
+/** When buying opens again after a weekend or holiday pause, in the viewer's own time zone ("Monday 10:00 AM"). */
+export const resumeTime = (iso: string | null | undefined) =>
+  iso ? new Date(iso).toLocaleString(undefined, { weekday: 'long', hour: 'numeric', minute: '2-digit' }) : 'Monday 4:00 AM New York time';

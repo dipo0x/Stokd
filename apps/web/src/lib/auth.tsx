@@ -2,8 +2,9 @@
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { api, ApiError, getToken, SESSION_ENDED, setToken, type User } from './api';
-import { walletProvider } from './wallet';
+import { api, ApiError, getToken, SESSION_ENDED, setToken, type Session, type User } from './api';
+import { isPasskeyCancel, signInWithPasskey } from './passkey';
+import { setSignInMethod, signInMethod, walletProvider, type SignInMethod } from './wallet';
 
 type State = {
   status: 'loading' | 'out' | 'in';
@@ -11,7 +12,14 @@ type State = {
   user: User | null;
   error: string | null;
   signingIn: boolean;
+  /** How this browser signed in. Only a browser wallet can sign trades here; the others approve them on the phone. */
+  method: SignInMethod;
+  /** Browser wallet (Base Account). */
   signIn: () => Promise<void>;
+  /** The passkey the iPhone app made (iCloud Keychain, or the phone over the browser's QR). */
+  signInPasskey: () => Promise<void>;
+  /** A session the phone approved by scanning the QR. */
+  adoptSession: (res: Session & { token: string }, method: SignInMethod) => void;
   signOut: () => void;
 };
 
@@ -25,6 +33,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
+  const [method, setMethod] = useState<SignInMethod>('wallet');
   const qc = useQueryClient();
 
   /** Drops every trace of the session in this browser: token, saved address, cached personal data. */
@@ -32,8 +41,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setToken(null);
     try {
       localStorage.removeItem(ADDRESS_KEY);
+      localStorage.removeItem('stokd:balance');
     } catch {}
     qc.clear();
+    setSignInMethod(null);
     setAddress(null);
     setUser(null);
     setStatus('out');
@@ -54,6 +65,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [forget]);
 
   useEffect(() => {
+    setMethod(signInMethod());
     (async () => {
       if (!getToken()) return setStatus('out');
       try {
@@ -76,6 +88,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     })();
   }, []);
 
+  const adoptSession = useCallback((res: Session & { token: string }, how: SignInMethod) => {
+    setToken(res.token);
+    try {
+      localStorage.setItem(ADDRESS_KEY, res.address);
+    } catch {}
+    setSignInMethod(how);
+    setMethod(how);
+    setAddress(res.address);
+    setUser(res.user);
+    setError(null);
+    setStatus('in');
+  }, []);
+
   const signIn = useCallback(async () => {
     setError(null);
     setSigningIn(true);
@@ -86,33 +111,41 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!account) throw new Error('No account was shared');
       const { message } = await api.nonceMessage(account);
       const signature = (await provider.request({ method: 'personal_sign', params: [message, account] })) as string;
-      const res = await api.verify(message, signature);
-      setToken(res.token);
-      try {
-        localStorage.setItem(ADDRESS_KEY, res.address);
-      } catch {}
-      setAddress(res.address);
-      setUser(res.user);
-      setStatus('in');
+      adoptSession(await api.verify(message, signature), 'wallet');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Sign-in failed');
     } finally {
       setSigningIn(false);
     }
-  }, []);
+  }, [adoptSession]);
+
+  const signInPasskey = useCallback(async () => {
+    setError(null);
+    setSigningIn(true);
+    try {
+      adoptSession(await signInWithPasskey(), 'passkey');
+    } catch (e) {
+      if (!isPasskeyCancel(e)) setError(e instanceof Error ? e.message : 'Sign-in failed');
+    } finally {
+      setSigningIn(false);
+    }
+  }, [adoptSession]);
 
   const signOut = useCallback(() => {
     // Ask the server to end the session everywhere. Best effort: request() reads the token before its
     // first await, so forgetting it right after still sends it; a failure (offline) is ignored.
     if (getToken()) void api.logout().catch(() => {});
+    const how = signInMethod();
     forget();
     // Also end the wallet's connection to this site, so the next sign-in asks again. Best effort.
-    walletProvider()
-      .then((p) => (p as { disconnect?: () => Promise<void> }).disconnect?.())
-      .catch(() => {});
+    if (how === 'wallet') {
+      walletProvider()
+        .then((p) => (p as { disconnect?: () => Promise<void> }).disconnect?.())
+        .catch(() => {});
+    }
   }, [forget]);
 
-  return <Ctx.Provider value={{ status, address, user, error, signingIn, signIn, signOut }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ status, address, user, error, signingIn, method, signIn, signInPasskey, adoptSession, signOut }}>{children}</Ctx.Provider>;
 }
 
 export function useAuth() {

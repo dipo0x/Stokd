@@ -12,7 +12,7 @@ import { useI18n } from '@/lib/i18n';
 
 const POLL_MS = 4_000;
 const MAX_LEN = 1000;
-/** Posting stays open for 7 days after the deadline (docs/squad-chat.md). */
+/** Posting stays open for 7 days after the deadline. */
 const OPEN_AFTER_DEADLINE_MS = 7 * 24 * 3.6e6;
 
 type Pending = { key: string; body: string; ask: boolean; seen: string | null };

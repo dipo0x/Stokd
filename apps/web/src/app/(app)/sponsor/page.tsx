@@ -7,8 +7,9 @@ import { encodeFunctionData, erc20Abi, parseUnits } from 'viem';
 
 import { LoadError } from '@/components/LoadError';
 import { Logo, Skel } from '@/components/ui';
-import { allowanceAbi, api, type AllowanceView, type PublicUser } from '@/lib/api';
+import { allowanceAbi, api, contractBuyable, type AllowanceView, type PublicUser } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { ensureCanTrade } from '@/lib/eligibility';
 import { short, usdc } from '@/lib/format';
 import { useT } from '@/lib/i18n';
 import { isUserCancel, sendCalls } from '@/lib/wallet';
@@ -62,11 +63,12 @@ export default function Sponsor() {
   const [done, setDone] = useState(false);
 
   const live = !!config.data?.allowance;
-  const tradable = useMemo(() => (stocks.data ?? []).filter((s) => s.market && s.price), [stocks.data]);
+  const tradable = useMemo(() => (stocks.data ?? []).filter((s) => contractBuyable(s) && s.price), [stocks.data]);
   const ready = live && member && Number(deposit) >= 0 && (anyStock || allowed.length > 0) && !busy;
 
   const fund = async () => {
     if (!address || !config.data?.allowance || !member) return;
+    if (!(await ensureCanTrade('base'))) return;
     setProblem(null);
     setBusy(true);
     try {
