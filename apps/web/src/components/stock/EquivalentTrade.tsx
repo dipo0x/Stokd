@@ -5,7 +5,6 @@ import { useQuery } from '@tanstack/react-query';
 import { api, ApiError, type Equivalent, type EquivalentOrder, type EquivalentQuote, type StockEquivalent, type TradeRoute } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { ensureCanTrade, useTradeGate } from '@/lib/eligibility';
-import { ChainBadge } from '@/components/ChainBadge';
 import { TradeBlocked } from '@/components/Residence';
 import { ReceiptLinks } from '@/components/ReceiptLinks';
 import { useT, type Key } from '@/lib/i18n';
@@ -263,7 +262,6 @@ function EquivalentLabel({ e, ticker }: { e: Equivalent; ticker: string }) {
   return (
     <div className="tm-eq">
       <div className="tm-eq-h">
-        <ChainBadge chain="solana" size={13} />
         <b>{t('stock.eq.label', { issuer: e.issuerName, symbol: e.symbol })}</b>
       </div>
       <div className="tm-eq-s">{t('stock.eq.labelNote', { issuer: e.issuerName, ticker })}</div>

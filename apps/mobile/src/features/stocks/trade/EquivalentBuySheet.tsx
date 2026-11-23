@@ -3,7 +3,6 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { ActivityIndicator, Linking, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ChainMark } from '@/components/ChainMark';
 import { GlassSurface, SHEET_GLASS } from '@/components/Glass';
 import { Icon } from '@/components/Icon';
 import { PrimaryButton } from '@/components/PrimaryButton';
@@ -63,7 +62,6 @@ export function EquivalentLabel({ e, center }: { e: Pick<Equivalent, 'issuerName
   const t = useT();
   return (
     <View style={[styles.labelRow, center && { justifyContent: 'center' }]}>
-      <ChainMark chain="solana" size={12} />
       <Text style={styles.labelText} numberOfLines={1}>
         {t('eq.label', { issuer: e.issuerName, symbol: e.symbol })}
       </Text>

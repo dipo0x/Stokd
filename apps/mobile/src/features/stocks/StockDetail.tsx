@@ -6,7 +6,6 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ChainMark } from '@/components/ChainMark';
 import { GlassIconButton } from '@/components/GlassIconButton';
 import { Icon, type IconName } from '@/components/Icon';
 import { ScreenHeader } from '@/components/ScreenHeader';
@@ -309,7 +308,6 @@ export function StockDetail() {
               </Text>
               <View style={styles.tickerLine}>
                 <Text style={styles.ticker}>{stock.symbol}</Text>
-                <ChainMark chain={chain} size={12} />
               </View>
             </View>
             {watching != null && watching > 0 && (

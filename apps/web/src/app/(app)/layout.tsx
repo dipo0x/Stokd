@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { Icon } from '@/components/Icon';
-import { ChainBadge } from '@/components/ChainBadge';
 import { Change } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -125,7 +124,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 <Link key={i} href={`/stocks/${s.address}`} className="tk">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   {s.icon && <img className="tk-logo" src={logoSrc(s.icon)} alt="" />}
-                  <span>{s.symbol.replace(/c$/, '')}<ChainBadge chain={s.chain} /></span>
+                  <span>{s.symbol.replace(/c$/, '')}</span>
                   <span className="num">${Number(s.price!.value).toFixed(2)}</span>
                   <Change value={s.price!.change24hPct} />
                 </Link>

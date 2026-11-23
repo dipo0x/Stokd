@@ -1,7 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import { ChainBadge } from '@/components/ChainBadge';
 import type { DexMarket, StockDetail } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { Alerts } from './Alerts';
@@ -76,7 +75,7 @@ export function StockHeader({ detail, market, live, spark, hover, watching, hold
           <div className="tm-id-text">
             <div className="tm-id-line">
               <h1>{ticker}</h1>
-              <span className="tm-chip"><ChainBadge chain={onSolana ? 'solana' : 'base'} />{t(onSolana ? 'stock.header.tokenizedSolana' : 'stock.header.tokenized')}</span>
+              <span className="tm-chip">{t(onSolana ? 'stock.header.tokenizedSolana' : 'stock.header.tokenized')}</span>
               {watching != null && watching > 0 && (
                 <span className="tm-chip ghost" title={t('stock.header.watchingTitle')}>
                   <SIcon name="eye" size={13} /> {rich(t('stock.header.watching'), { n: <span className="num">{watching}</span> })}
