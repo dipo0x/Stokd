@@ -163,8 +163,7 @@ export function HomeScreen() {
             marks={worth.marks}
             onDeposit={() => router.push('/add-money')}
             onReceive={() => router.push('/add-money/receive')}
-            onMore={() => router.push('/settings')}
-            subline={t('home.balance.subline', { cash: localMoneyUnits(cash), invested: localMoneyUnits(invested) })}
+            subline={invested > 0n ? t('home.balance.subline', { cash: localMoneyUnits(cash), invested: localMoneyUnits(invested) }) : null}
           />
           <SponsorCards />
           <PendingOndoBanner />
@@ -172,17 +171,14 @@ export function HomeScreen() {
 
         <Reveal delay={0.12}>
           <Liquid accessibilityLabel={t('home.ask')} onPress={() => router.push('/ask')} style={styles.ask}>
-            <View style={styles.askIcon}>
-              <Icon name="sparkles" size={18} color={colors.goldSoft} strokeWidth={1.8} />
-            </View>
+            <Icon name="sparkles" size={18} color={colors.goldSoft} strokeWidth={1.5} />
             <Text style={styles.askText}>{t('home.ask')}</Text>
-            <Icon name="arrowRight" size={16} color={colors.dim} strokeWidth={2} />
           </Liquid>
         </Reveal>
         {/* Outside the fade-in: native glass inside a horizontal scroller doesn't come back after a fade. */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.askChips}>
           {ASK_STARTERS.map((q) => (
-            <GlassChip key={q} height={34} label={t(q)} onPress={() => router.push({ pathname: '/ask', params: { q: t(q) } })} style={{ paddingHorizontal: 0 }} textStyle={styles.askChipText} />
+            <GlassChip key={q} height={36} label={t(q)} onPress={() => router.push({ pathname: '/ask', params: { q: t(q) } })} style={{ paddingHorizontal: 0 }} textStyle={styles.askChipText} />
           ))}
         </ScrollView>
 
@@ -338,11 +334,10 @@ const styles = StyleSheet.create({
   marketText: { fontFamily: fonts.medium, fontSize: 12.5, color: colors.mute },
   marketDetail: { fontFamily: fonts.medium, color: colors.mute },
 
-  ask: { marginHorizontal: 20, marginTop: 26, height: 52, paddingLeft: 8, paddingRight: 16, borderRadius: 26, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  askIcon: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(217,208,174,0.12)' },
-  askText: { flex: 1, fontFamily: fonts.semibold, fontSize: 15, color: colors.mute },
-  askChips: { paddingHorizontal: 20, paddingTop: 10, gap: 8 },
-  askChipText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.subtle },
+  ask: { marginHorizontal: 20, marginTop: 32, height: 56, paddingHorizontal: 20, borderRadius: 28, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 12 },
+  askText: { flex: 1, fontFamily: fonts.medium, fontSize: 15.5, color: colors.mute },
+  askChips: { paddingHorizontal: 20, paddingTop: 12, gap: 10 },
+  askChipText: { fontFamily: fonts.medium, fontSize: 13.5, color: colors.mute },
   sectionHead: { marginHorizontal: 20, marginTop: 30, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
   h2: { fontFamily: fonts.extrabold, fontSize: 24, letterSpacing: tracking(-2.5, 24), color: colors.fg },
   sub: { marginTop: 2, fontFamily: fonts.medium, fontSize: 14.5, color: colors.mute },

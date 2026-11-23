@@ -888,7 +888,7 @@ export type SwapQuote = {
   router?: SwapRouter;
   /** US shares aren't trading: the price was checked against the last close (up to 6% allowed, not 3%). */
   marketClosed?: boolean;
-};
+} & BuyingPause;
 
 export type WalletCall = { to: string; data: string; value: string };
 
@@ -1266,7 +1266,13 @@ export type Equivalent = StockEquivalent & {
 export type OndoMarket = { open: boolean; session: string; opensAt: string | null; source: 'schedule' | 'jupiter'; checkedAt: string | null };
 /** A quote: Relay's (one step) or the Ondo route's (bridge, then Jupiter), with `bridgedUsdc` and `router`. */
 /** marketClosed: US shares aren't trading, so the price was checked against the last close (up to 6%, not 3%). */
-export type EquivalentQuote = XQuote & { bridgedUsdc?: string; router?: string; marketClosed?: boolean };
+/** buyingPaused: Stokd isn't taking buys over a weekend or US market holiday; buyingResumesAt is when it opens again. */
+export type BuyingPause = { buyingPaused?: boolean; buyingResumesAt?: string | null };
+export type EquivalentQuote = XQuote & { bridgedUsdc?: string; router?: string; marketClosed?: boolean } & BuyingPause;
+
+/** When buying opens again after a pause, in the viewer's own time zone ("Monday 10:00 AM"). */
+export const resumeTime = (iso: string | null | undefined) =>
+  iso ? new Date(iso).toLocaleString(undefined, { weekday: 'long', hour: 'numeric', minute: '2-digit' }) : 'Monday 4:00 AM New York time';
 export type EquivalentStage = 'bridging' | 'awaiting_signature' | 'swapping' | 'done' | 'failed' | 'returning' | 'returned';
 export type EquivalentOrder = {
   requestId: string;

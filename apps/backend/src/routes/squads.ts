@@ -18,6 +18,7 @@ import { equivalents, pickEquivalent, type Equivalent } from '../equivalents/ind
 import { db, schema } from '../db/client.js';
 import { requireAuth } from '../auth/session.js';
 import { signFill } from '../chain/quotes.js';
+import { assertBuyingOpen } from '../market/session.js';
 import { buildSwap } from '../market/swap.js';
 import { env } from '../env.js';
 import { assertCanTrade } from '../geo/eligibility.js';
@@ -260,6 +261,7 @@ export async function squadRoutes(app: FastifyInstance) {
     { preHandler: requireAuth, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } },
     async (req) => {
       await assertCanTrade(req, 'squads');
+      assertBuyingOpen();
       const { squadId } = parse(z.object({ squadId: uintString }), req.params);
       const { slippageBps } = parse(z.object({ slippageBps: z.coerce.number().int().min(10).max(300).default(100) }), req.query);
       if (chainId !== 8453 || !env.SQUAD_ADDRESS) throw new HttpError(409, 'fill_unavailable', 'Squad buys run on Base mainnet only.');

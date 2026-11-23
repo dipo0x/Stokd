@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { requireAuth } from '../auth/session.js';
 import { db, schema } from '../db/client.js';
 import { assertCanTrade } from '../geo/eligibility.js';
+import { assertBuyingOpen } from '../market/session.js';
 import { HttpError, parse, uintString } from '../http.js';
 import { withReceipts } from '../receipts/index.js';
 import { buildBuy, holdings, listXStocks, ordersFor, quoteBuy, relayStatus, xstockByMint } from '../xstocks/index.js';
@@ -69,6 +70,7 @@ export async function xstockRoutes(app: FastifyInstance) {
     // The wallet calls for a buy. The stock goes to the person's linked Solana address, never anywhere else.
     authed.get('/v1/xstocks/:mint/buy', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
       await assertCanTrade(req, 'xstocks');
+      assertBuyingOpen();
       const { mint } = parse(mintParam, req.params);
       const { amount } = parse(z.object({ amount: usdcAmount }), req.query);
       const user = await me(req.address);

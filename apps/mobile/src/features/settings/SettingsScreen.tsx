@@ -22,6 +22,8 @@ import { setViewNetwork, useCash } from '@/lib/network';
 import { queries } from '@/lib/queries';
 import { DEFAULT_PREFS, readAlertPrefs, saveAlertPrefs, syncPush, type AlertPrefs } from '@/lib/push';
 import { signOut } from '@/lib/wallet';
+import { openPinSetup } from '@/lib/appLock';
+import { confirmOwner } from '@/lib/unlock';
 import { colors, fonts, tracking, vivid } from '@/theme';
 
 import { CurrencyPicker } from './CurrencyPicker';
@@ -314,6 +316,15 @@ export function SettingsScreen() {
 
         <Group title={t('settings.group.security')}>
           <Row icon="key" color={tint.indigo} title={t('settings.phrase')} note={t('settings.phrase.note')} onPress={() => setShowPhrase(true)} />
+          <Row
+            icon="lock"
+            color={tint.green}
+            title={t('settings.pin')}
+            note={t('settings.pin.note')}
+            onPress={async () => {
+              if (await confirmOwner(t('lock.ownerReason'))) openPinSetup();
+            }}
+          />
           <Row icon="shield" color={tint.orange} title={t('settings.custody')} note={t('settings.custody.note')} />
           <Row icon="bolt" color={tint.green} title={t('status.title')} note={t('status.note')} onPress={() => router.push('/status')} last />
         </Group>

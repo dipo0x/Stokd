@@ -8,6 +8,7 @@ import { base, baseSepolia } from 'viem/chains';
 
 import { getSignInMessage, signOut as endSession, verifySignIn, type Session } from './api';
 import { t } from './i18n';
+import { clearPin } from './pin';
 
 /** Tokenized stocks and their markets live here, whichever chain the squads run on. */
 const BASE_MAINNET = 8453;
@@ -193,6 +194,7 @@ export async function walletAddress(): Promise<string> {
 export async function signOut() {
   await endSession();
   await discardWallet();
+  await clearPin();
 }
 
 /**

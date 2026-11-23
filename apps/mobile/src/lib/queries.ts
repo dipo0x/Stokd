@@ -28,7 +28,10 @@ import {
   recommendedUsers,
   type ChartRange,
 } from './api';
+import { fetchConfig } from './api';
 import type { Query } from './cache';
+import { squadUsdcBalance } from './squadChain';
+import { walletAddress } from './wallet';
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -38,6 +41,19 @@ export const queries = {
   me: () => ({ key: 'me', staleMs: 5 * MINUTE, fetch: (priority, signal) => fetchMe({ priority, signal }) }) satisfies Query<unknown>,
   balance: () =>
     ({ key: 'me:balance', staleMs: 30 * SECOND, fetch: (priority, signal) => fetchBalance({ priority, signal }) }) satisfies Query<unknown>,
+  /**
+   * The wallet's test-network USDC (base units, as a string), read straight from Base Sepolia. Cached and
+   * saved like every other query, so Home opens with the last balance instead of $0 while the chain is read.
+   */
+  testBalance: () =>
+    ({
+      key: 'me:balance:testnet',
+      staleMs: 30 * SECOND,
+      fetch: async () => {
+        const [cfg, address] = await Promise.all([fetchConfig(), walletAddress()]);
+        return (await squadUsdcBalance(cfg, address)).toString();
+      },
+    }) satisfies Query<unknown>,
   activity: (network: 'mainnet' | 'testnet') =>
     ({ key: `me:activity:${network}`, staleMs: 20 * SECOND, fetch: (priority, signal) => fetchActivity(network, { priority, signal }) }) satisfies Query<unknown>,
   stocks: () =>

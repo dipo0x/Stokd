@@ -13,7 +13,7 @@ const HOLIDAYS = new Set([
   '2027-01-01', '2027-01-18', '2027-02-15', '2027-03-26', '2027-05-31', '2027-06-18', '2027-07-05', '2027-09-06', '2027-11-25', '2027-12-24',
 ]);
 /** NYSE 1pm early closes. */
-const EARLY_CLOSE = new Set(['2026-11-27', '2026-12-24', '2027-11-26']);
+export const EARLY_CLOSE = new Set(['2026-11-27', '2026-12-24', '2027-11-26']);
 
 const NY = new Intl.DateTimeFormat('en-US', {
   timeZone: 'America/New_York',
@@ -26,19 +26,21 @@ const NY = new Intl.DateTimeFormat('en-US', {
   weekday: 'short',
 });
 
-function nyParts(at: Date) {
+/** New York date (YYYY-MM-DD) and minutes past midnight at `at`. */
+export function nyParts(at: Date) {
   const p = Object.fromEntries(NY.formatToParts(at).map((x) => [x.type, x.value]));
   return { date: `${p.year}-${p.month}-${p.day}`, minutes: Number(p.hour) * 60 + Number(p.minute) };
 }
 
-const addDays = (date: string, days: number) => {
+export const addDays = (date: string, days: number) => {
   const d = new Date(`${date}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
 };
 const weekday = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay(); // 0 Sunday
 
-const tradingDay = (date: string) => {
+/** A weekday that isn't an NYSE holiday. */
+export const tradingDay = (date: string) => {
   const w = weekday(date);
   return w !== 0 && w !== 6 && !HOLIDAYS.has(date);
 };

@@ -10,7 +10,7 @@ import { TradeBlocked } from '@/components/Residence';
 import { ReceiptLinks } from '@/components/ReceiptLinks';
 import { useT, type Key } from '@/lib/i18n';
 import { isUserCancel, sendCalls } from '@/lib/wallet';
-import { price, short, tickerOf, tokenAmount, usd } from './fmt';
+import { price, resumeTime, short, tickerOf, tokenAmount, usd } from './fmt';
 import { SIcon } from './icons';
 import { XStockTrade } from './XStockTrade';
 
@@ -223,7 +223,11 @@ function EquivalentPanel({ e, symbol, unitPrice }: { e: Equivalent; symbol: stri
               {source && <div><dt>{t('stock.eq.pricedAgainst')}</dt><dd>{t(source)}</dd></div>}
               {solana.data && <div><dt>{t('stock.eq.arrivesAt')}</dt><dd className="num">{short(solana.data)}</dd></div>}
             </dl>
-            {quote.marketClosed && <div className="tm-note">{t('stock.trade.marketClosed')}</div>}
+            {quote.buyingPaused ? (
+              <div className="tm-note">{t('stock.trade.buyingPaused', { when: resumeTime(quote.buyingResumesAt) })}</div>
+            ) : (
+              quote.marketClosed && <div className="tm-note">{t('stock.trade.marketClosed')}</div>
+            )}
             </>
           ) : unitPrice != null ? (
             <div className="tm-indic num"><span>{t('stock.trade.rate')}</span><b>{t('stock.trade.rateValue', { symbol: ticker, price: price(unitPrice) })}</b></div>
@@ -242,8 +246,8 @@ function EquivalentPanel({ e, symbol, unitPrice }: { e: Equivalent; symbol: stri
         <div className="tm-note">{ondo ? t('stock.eq.needAppOndo', { symbol: e.symbol }) : t('stock.xtrade.needApp')}</div>
       ) : (
         <>
-          <button className="tm-btn full buy" disabled={closed || !units || !quote || quoting || busy || !solana.data} onClick={buy}>
-            {busy ? <><span className="tm-spin" />{t('stock.trade.confirmPasskey')}</> : label}
+          <button className="tm-btn full buy" disabled={closed || !units || !quote || quoting || busy || !solana.data || !!quote?.buyingPaused} onClick={buy}>
+            {busy ? <><span className="tm-spin" />{t('stock.trade.confirmPasskey')}</> : quote?.buyingPaused ? t('stock.trade.buyingPausedButton') : label}
           </button>
           {problem && <div className="tm-note bad">{problem}</div>}
         </>

@@ -41,6 +41,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setToken(null);
     try {
       localStorage.removeItem(ADDRESS_KEY);
+      localStorage.removeItem('stokd:balance');
     } catch {}
     qc.clear();
     setSignInMethod(null);

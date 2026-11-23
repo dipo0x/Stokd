@@ -44,10 +44,40 @@ function Login() {
   );
 }
 
+/** The last cash balance seen, so the top bar never opens on a dash. Cleared on sign-out (auth.tsx). */
+const BALANCE_KEY = 'stokd:balance';
+
+function savedBalance(address: string | null): string | undefined {
+  try {
+    const saved = JSON.parse(localStorage.getItem(BALANCE_KEY) ?? 'null') as { address: string; usdc: string } | null;
+    return saved && address && saved.address === address.toLowerCase() ? saved.usdc : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function saveBalance(address: string | null, usdc: string) {
+  if (!address) return;
+  try {
+    localStorage.setItem(BALANCE_KEY, JSON.stringify({ address: address.toLowerCase(), usdc }));
+  } catch {}
+}
+
 /** Cash in the wallet, in the top bar (it used to sit in the right column, which is now Ask Stokd). */
 function CashPill() {
   const t = useT();
-  const balance = useQuery({ queryKey: ['balance'], queryFn: api.balance, refetchInterval: 30_000 });
+  const { address } = useAuth();
+  const balance = useQuery({
+    queryKey: ['balance'],
+    queryFn: async () => {
+      const usdc = await api.balance();
+      saveBalance(address, usdc);
+      return usdc;
+    },
+    // The last balance this browser saw for this wallet shows at once; the live one replaces it underneath.
+    placeholderData: () => savedBalance(address),
+    refetchInterval: 30_000,
+  });
   return (
     <Link href="/portfolio" className="cash-pill" title={t('rail.cash')}>
       <span className="num">{balance.data != null ? usdc(balance.data) : '–'}</span>

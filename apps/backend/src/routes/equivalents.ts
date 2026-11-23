@@ -30,7 +30,7 @@ import { allEquivalents, equivalentByMint, ondoMarket, type Equivalent } from '.
 import { equivalentHoldings } from '../equivalents/holdings.js';
 import { ondoOrder, ondoReturnTx, ondoSubmitReturn, ondoSubmitSwap, ondoSwapTx, present, quoteOndo, refreshOndo, startOndo } from '../equivalents/ondo.js';
 import { plausible, referenceCost } from '../equivalents/reference.js';
-import { sharesTrading } from '../market/session.js';
+import { assertBuyingOpen, buyingState, sharesTrading } from '../market/session.js';
 import { assertCanTrade } from '../geo/eligibility.js';
 import { HttpError, parse, uintString } from '../http.js';
 import { buildRelayBuy, ordersFor, QUOTE_ONLY_EVM, QUOTE_ONLY_SOL, relayQuote, relayStatus, summary } from '../xstocks/index.js';
@@ -79,7 +79,7 @@ export async function equivalentRoutes(app: FastifyInstance) {
     const e = await offered(mint);
     if (e.route === 'ondo') {
       const { quote } = await quoteOndo(mint, amount);
-      return { equivalent: e, quote: { ...quote, marketClosed: !sharesTrading() } };
+      return { equivalent: e, quote: { ...quote, marketClosed: !sharesTrading(), ...buyingState() } };
     }
     const q = summary(await relayQuote(QUOTE_ONLY_EVM, QUOTE_ONLY_SOL, mint, amount));
     const fair = await fairFor(e)(q.amountOut).catch(() => null);
@@ -88,7 +88,7 @@ export async function equivalentRoutes(app: FastifyInstance) {
       q.valueOutUsd = Math.round(fair * 100) / 100;
       q.costPct = Math.round(((Number(amount) / 1e6 - fair) / (Number(amount) / 1e6)) * 10_000) / 100;
     }
-    return { equivalent: e, quote: { ...q, marketClosed: !sharesTrading() } };
+    return { equivalent: e, quote: { ...q, marketClosed: !sharesTrading(), ...buyingState() } };
   });
 
   app.register(async (authed) => {
@@ -101,6 +101,7 @@ export async function equivalentRoutes(app: FastifyInstance) {
       const e = await offered(mint);
       if (e.route !== 'relay') throw new HttpError(409, 'wrong_route', 'This stock is bought in two steps: use the Ondo order');
       await assertCanTrade(req, e.issuer);
+      assertBuyingOpen();
       const user = await withSolana(req);
       const built = await buildRelayBuy(req.address, user.solanaAddress, mint, amount, e.symbol, fairFor(e));
       return { ...built, equivalent: e, recipient: user.solanaAddress };
@@ -135,6 +136,7 @@ export async function equivalentRoutes(app: FastifyInstance) {
     // Ondo route, step 1.
     authed.post('/v1/equivalents/:mint/ondo', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req, reply) => {
       await assertCanTrade(req, 'ondo');
+      assertBuyingOpen();
       const { mint } = parse(mintParam, req.params);
       const body = parse(z.object({ amount: usdcAmount, origin }), req.body);
       const user = await withSolana(req);

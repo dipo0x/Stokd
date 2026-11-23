@@ -89,6 +89,8 @@ export const stock = {
   'stock.trade.rate': 'Rate',
   'stock.trade.rateValue': '1 {symbol} = {price}',
   'stock.trade.impact': 'Price impact',
+  'stock.trade.buyingPaused': 'Stokd pauses buying over weekends and US market holidays, so no order gets stuck while markets are shut. Buying opens again {when}. You can still sell.',
+  'stock.trade.buyingPausedButton': 'Buying is paused',
   'stock.trade.marketClosed': 'The US market is closed. This price was checked against the last close, and can be up to 6% away from it.',
   'stock.trade.slippage': 'Max slippage',
   'stock.trade.minReceived': 'Minimum received',

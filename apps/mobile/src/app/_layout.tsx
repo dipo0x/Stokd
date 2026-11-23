@@ -10,8 +10,11 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 
+import { AppLock } from '@/features/lock/AppLock';
 import { ResidenceSheet } from '@/features/residence/ResidenceSheet';
+import { useAppLock } from '@/lib/appLock';
 import { cacheReady } from '@/lib/cache';
+import { viewNetworkReady } from '@/lib/network';
 import { i18nReady } from '@/lib/i18n';
 import { lockPortrait } from '@/lib/orientation';
 import { usePushTaps } from '@/lib/push';
@@ -34,11 +37,14 @@ export default function RootLayout() {
     lockPortrait();
   }, []);
 
+  // Coming back to the app shows the lock screen (Face ID, or the PIN).
+  useAppLock();
+
   // A tapped push (a buy waiting for your approval) opens its grant once the navigator is up.
   usePushTaps((loaded || !!error) && cached);
 
   useEffect(() => {
-    Promise.all([cacheReady, i18nReady]).then(() => setCached(true));
+    Promise.all([cacheReady, i18nReady, viewNetworkReady]).then(() => setCached(true));
   }, []);
 
   useEffect(() => {
@@ -73,6 +79,8 @@ export default function RootLayout() {
       </Stack>
       {/* Where you live + "not a US person": opened by any Buy button or a 451 from the server. */}
       <ResidenceSheet />
+      {/* Last, so it covers everything else when the app is locked. */}
+      <AppLock />
     </>
   );
 }

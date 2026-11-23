@@ -2,6 +2,7 @@ import { loadWatchlist } from '@/features/home/watchlist';
 
 import { isBuyable, isMint, type OpenSquad, type Portfolio, type Stock, type User } from './api';
 import { prefetch } from './cache';
+import { viewNetwork, viewNetworkReady } from './network';
 import { queries } from './queries';
 
 /** How many stock pages to have ready. Each first look pulls filings and news from outside sources. */
@@ -17,7 +18,12 @@ const AGAIN_AFTER_MS = 2 * 60_000;
  * filled the moment it appears.
  */
 export function preloadHome(user: User) {
-  prefetch(queries.balance(), 'now');
+  // The balance for the network Home will show goes first; the other one follows in the idle lane.
+  void viewNetworkReady.then(() => {
+    const testnet = viewNetwork() === 'testnet';
+    prefetch(testnet ? queries.testBalance() : queries.balance(), 'now');
+    prefetch(testnet ? queries.balance() : queries.testBalance());
+  });
   prefetch(queries.stocks(), 'now');
   prefetch(queries.openSquads(), 'now');
   if (user.handle) prefetch(queries.portfolio(user.handle), 'now');
@@ -49,6 +55,7 @@ async function run() {
     prefetch(queries.openSquads()),
     prefetch(queries.recommended()),
     prefetch(queries.balance()),
+    prefetch(queries.testBalance()),
   ]);
   const [own, watch] = await Promise.all([me?.handle ? prefetch(queries.portfolio(me.handle)) : undefined, loadWatchlist()]);
 

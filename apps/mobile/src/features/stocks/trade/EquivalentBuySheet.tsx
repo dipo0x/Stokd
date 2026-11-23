@@ -18,6 +18,7 @@ import {
   ondoReturn,
   ondoSwap,
   recordEquivalentOrder,
+  resumeTime,
   startOndo,
   submitOndoReturn,
   submitOndoSwap,
@@ -240,7 +241,11 @@ export function EquivalentBuySheet({
                   <Line k={t('xstocks.q.cost')} v={quoting || !quote ? '…' : `${quote.costPct ?? '–'}%`} />
                 </View>
                 {e.referenceSource && SOURCE[e.referenceSource] && <Text style={styles.fineCenter}>{t('eq.pricedVs', { source: t(SOURCE[e.referenceSource]!) })}</Text>}
-                {quote?.marketClosed && <Text style={styles.fineCenter}>{t('stocks.trade.marketClosed')}</Text>}
+                {quote?.buyingPaused ? (
+                  <Text style={styles.fineCenter}>{t('stocks.trade.buyingPaused', { when: resumeTime(quote.buyingResumesAt) })}</Text>
+                ) : (
+                  quote?.marketClosed && <Text style={styles.fineCenter}>{t('stocks.trade.marketClosed')}</Text>
+                )}
               </>
             )}
             {(error ?? current?.error) && <Text style={styles.err}>{error ?? current?.error}</Text>}
@@ -252,10 +257,12 @@ export function EquivalentBuySheet({
                     ? t(ondo ? 'eq.step.bridge' : 'xstocks.step.sign')
                     : step === 'record'
                       ? t('xstocks.step.record')
-                      : t('xstocks.buy.cta', { amount: usd(dollars, dollars % 1 ? 2 : 0) })
+                      : quote?.buyingPaused
+                        ? t('stocks.trade.buyingPausedButton')
+                        : t('xstocks.buy.cta', { amount: usd(dollars, dollars % 1 ? 2 : 0) })
               }
               onPress={buy}
-              disabled={closed || !valid || !quote || quoting || step !== null}
+              disabled={closed || !valid || !quote || quoting || step !== null || !!quote?.buyingPaused}
               loading={step !== null}
               style={{ marginTop: 16 }}
             />

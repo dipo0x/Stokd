@@ -15,6 +15,7 @@ import { signBuy } from '../chain/quotes.js';
 import { env } from '../env.js';
 import { HttpError, addressParam, cursorParam, decodeCursor, encodeCursor, isoTime, pageLimit, parse, uintDigits, uintString } from '../http.js';
 import { baseRoute } from '../market/routable.js';
+import { assertBuyingOpen } from '../market/session.js';
 import { buildSwap } from '../market/swap.js';
 import { MARKET_CHAIN_ID } from '../market/sync.js';
 import { toPublicUser } from './users.js';
@@ -250,6 +251,7 @@ export async function allowanceRoutes(app: FastifyInstance) {
     // `approve`. Always USDC -> stock; selling never goes through a grant.
     authed.get('/v1/allowances/:grantId/swap', { config: { rateLimit: { max: 40, timeWindow: '1 minute' } } }, async (req) => {
       await assertCanTrade(req, 'base');
+      assertBuyingOpen();
       const { grantId } = parse(grantParams, req.params);
       const q = parse(swapQuery, req.query);
       const grant = await grantRow(grantId);
