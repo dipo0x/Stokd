@@ -9,7 +9,8 @@ import { colors } from '@/theme';
 
 export const HEADER_HEIGHT = 46;
 
-const STEPS = 3;
+/** Email, profile, passkey (the dot before them is Welcome). */
+const STEPS = 4;
 
 function Dot({ active }: { active: boolean }) {
   const style = useAnimatedStyle(() => ({
@@ -31,7 +32,7 @@ export function OnboardingHeader({ step, onBack }: { step: number; onBack: () =>
       <GlassIconButton icon="chevronLeft" accessibilityLabel={t('common.back')} onPress={onBack} />
       <View style={styles.dots}>
         {Array.from({ length: STEPS }, (_, i) => (
-          <Dot key={i} active={i === (step === 3 ? 1 : step)} />
+          <Dot key={i} active={i === (step === 3 ? 1 : step === 4 ? 3 : step)} />
         ))}
       </View>
       <View style={styles.spacer} />

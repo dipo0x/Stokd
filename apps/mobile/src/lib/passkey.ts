@@ -46,6 +46,9 @@ export const isPasskeyCancel = (err: unknown) => errorCode(err) === 'UserCancell
 export const isNoPasskey = (err: unknown) =>
   errorCode(err) === 'NoCredentials' || (err as { code?: string })?.code === 'unknown_passkey';
 
+/** This iCloud Keychain already holds a passkey for the account (the server's exclude list matched). */
+export const isPasskeyExisting = (err: unknown) => errorCode(err) === 'CredentialAlreadyExists';
+
 /** The associated domain or the AASA file is wrong: the build or the site needs fixing, not the person. */
 export const isPasskeyMisconfigured = (err: unknown) => errorCode(err) === 'BadConfiguration';
 

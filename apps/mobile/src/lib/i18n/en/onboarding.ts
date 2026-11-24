@@ -18,6 +18,15 @@ export const onboarding = {
   'onboarding.passkey.notNow': 'Not now',
   'onboarding.passkey.turnOn': 'Turn on',
 
+  // Passkey step (the member card), after the account is made or brought to this phone
+  'onboarding.passkey.stepTitle': 'Make your passkey',
+  'onboarding.passkey.stepBody': 'It lives in iCloud Keychain and opens Stokd with Face ID. No email code, no typing, and it comes with you to your next iPhone.',
+  'onboarding.passkey.stepBodyFaceId': 'Open Stokd with Face ID next time. No email code, no typing.',
+  'onboarding.passkey.create': 'Create passkey',
+  'onboarding.passkey.useFaceId': 'Use Face ID',
+  'onboarding.passkey.saving': 'Saving…',
+  'onboarding.passkey.failed': 'Your passkey wasn’t saved. Try again, or skip for now.',
+
   // Email step
   'onboarding.email.title': 'Your email',
   'onboarding.email.confirmTitle': 'Confirm your email',

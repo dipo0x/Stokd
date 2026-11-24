@@ -1,16 +1,17 @@
 import { router } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Alert, AppState, StyleSheet, View } from 'react-native';
+import { AppState, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { Ambient, topGlows } from '@/components/Ambient';
 import { t as tr, useT } from '@/lib/i18n';
-import { sendEmailCode, signOut as endSession, restoreSession, verifyEmailCode, type Session } from '@/lib/api';
+import { passkeyCount, sendEmailCode, signOut as endSession, restoreSession, verifyEmailCode, type Session } from '@/lib/api';
 import { preloadHome } from '@/lib/preload';
 import {
   createPasskey,
   isNoPasskey,
   isPasskeyCancel,
+  isPasskeyExisting,
   isPasskeyMisconfigured,
   passkeyErrorText,
   passkeysSupported,
@@ -22,6 +23,7 @@ import { ease } from '@/motion';
 import { colors } from '@/theme';
 
 import { OnboardingHeader } from './OnboardingHeader';
+import { PasskeyStep } from './PasskeyStep';
 import { Profile } from './Profile';
 import { RestorePhrase } from './RestorePhrase';
 import { EmailLogin } from './EmailLogin';
@@ -165,8 +167,7 @@ export function OnboardingFlow() {
       setSession(next);
       if (!next.user?.handle) return startCreate();
       // Signed in the old way: offer a real passkey so next time is one Face ID tap on any of their devices.
-      if (passkeysSupported()) offerPasskey();
-      else finish();
+      await offerPasskey(next.user.handle);
     } catch (e) {
       setAuthError(e instanceof Error ? e.message : tr('onboarding.welcome.signInFailed'));
     } finally {
@@ -174,38 +175,46 @@ export function OnboardingFlow() {
     }
   };
 
-  // Right after the account is made: offer Face ID for next time, as a prompt over the finished profile.
-  const offerPasskey = () =>
-    Alert.alert(tr('onboarding.passkey.title'), tr('onboarding.passkey.body'), [
-      {
-        text: tr('onboarding.passkey.notNow'),
-        style: 'cancel',
-        onPress: async () => {
-          await setPasskeyEnabled(false);
-          finish();
-        },
-      },
-      {
-        text: tr('onboarding.passkey.turnOn'),
-        isPreferred: true,
-        onPress: async () => {
-          // A real passkey when the build has it: Face ID saves it to iCloud Keychain. Otherwise confirm
-          // Face ID works now, so the first return isn't the first time it is asked.
-          if (passkeysSupported()) {
-            try {
-              await createPasskey();
-              await setPasskeyEnabled(true);
-            } catch (e) {
-              if (!isPasskeyCancel(e)) {
-                console.warn('[passkey] could not make a passkey:', passkeyErrorText(e));
-                Alert.alert('Passkey not saved', passkeyErrorText(e));
-              }
-            }
-          } else if (await unlockWithBiometrics()) await setPasskeyEnabled(true);
-          finish();
-        },
-      },
-    ]);
+  // The passkey step (the member card). After sign-up it is always shown; after signing in another way it is
+  // only shown when the account has no passkey yet, so a returning person isn't asked every time.
+  const [passkeyHandle, setPasskeyHandle] = useState('');
+  const passkeyAfterSignUp = useRef(false);
+  const offerPasskey = async (handle: string | null | undefined, afterSignUp = false) => {
+    if (!afterSignUp) {
+      if (!passkeysSupported()) return finish();
+      const count = await passkeyCount().catch(() => 1);
+      if (count > 0) return finish();
+    }
+    passkeyAfterSignUp.current = afterSignUp;
+    setPasskeyHandle(handle ?? '');
+    setStep(4);
+  };
+
+  // A real passkey when the build has it: Face ID saves it to iCloud Keychain. Otherwise confirm Face ID
+  // works now, so the first return isn't the first time it is asked. False when the person cancelled.
+  const makePasskey = async () => {
+    if (passkeysSupported()) {
+      try {
+        await createPasskey();
+      } catch (e) {
+        if (isPasskeyCancel(e)) return false;
+        // Already in this iCloud Keychain (made on another of their devices): nothing more to do.
+        if (!isPasskeyExisting(e)) {
+          console.warn('[passkey] could not make a passkey:', passkeyErrorText(e));
+          throw e instanceof Error ? e : new Error(tr('onboarding.passkey.failed'));
+        }
+      }
+    } else if (!(await unlockWithBiometrics())) return false;
+    await setPasskeyEnabled(true);
+    finish();
+    return true;
+  };
+
+  const skipPasskey = async () => {
+    // Right after sign-up, "Not now" also means no Face ID on return, as before.
+    if (passkeyAfterSignUp.current) await setPasskeyEnabled(false);
+    finish();
+  };
 
   const startCreate = () => {
     setMode('create');
@@ -235,7 +244,7 @@ export function OnboardingFlow() {
           const next = await signInWithPasskey();
           if (next?.user?.handle) {
             setSession(next);
-            return finish();
+            return offerPasskey(next.user.handle);
           }
           await endSession().catch(() => {});
         }
@@ -246,7 +255,7 @@ export function OnboardingFlow() {
         const next = await signInWithPasskey();
         if (!next) throw new Error(tr('onboarding.welcome.signInFailed'));
         setSession(next);
-        return next.user?.handle ? finish() : setStep(2);
+        return next.user?.handle ? offerPasskey(next.user.handle) : setStep(2);
       }
       expected.current = result.address.toLowerCase();
       return setStep(3);
@@ -275,7 +284,7 @@ export function OnboardingFlow() {
       throw new Error(tr('onboarding.restore.notFound'));
     }
     setSession(next);
-    finish();
+    await offerPasskey(next.user.handle);
   };
 
   // Signing in is automatic: as the app opens, the passkey sheet comes up by itself when this phone has a
@@ -348,12 +357,22 @@ export function OnboardingFlow() {
         />
       </Layer>
       <Layer visible={step === 2}>
-        <Profile active={started && step === 2} session={session} emailProof={proof} onDone={offerPasskey} />
+        <Profile active={started && step === 2} session={session} emailProof={proof} onDone={(user) => offerPasskey(user.handle, true)} />
       </Layer>
       <Layer visible={step === 3}>
         <RestorePhrase active={started && step === 3} onRestore={restore} />
       </Layer>
-      <Layer visible={step > 0}>
+      <Layer visible={step === 4}>
+        <PasskeyStep
+          active={started && step === 4}
+          handle={passkeyHandle}
+          supported={passkeysSupported()}
+          onCreate={makePasskey}
+          onSkip={skipPasskey}
+        />
+      </Layer>
+      {/* No way back from the passkey step: the account is already made. "Not now" moves on. */}
+      <Layer visible={step > 0 && step !== 4}>
         <OnboardingHeader step={step} onBack={() => setStep((s) => (s === 3 ? 1 : Math.max(0, s - 1)))} />
       </Layer>
 

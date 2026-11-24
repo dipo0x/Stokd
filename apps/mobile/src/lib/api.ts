@@ -275,6 +275,11 @@ export async function verifyPasskeyLogin(response: unknown): Promise<Session> {
   return startSession(res);
 }
 
+/** How many passkeys the signed-in account has. */
+export async function passkeyCount() {
+  return (await request<{ count: number }>('/v1/auth/passkey')).count;
+}
+
 /** Options for making a passkey for the signed-in account. */
 export function passkeyRegisterOptions() {
   return request<Record<string, unknown> & { challenge: string }>('/v1/auth/passkey/register/options', { method: 'POST', body: {} });

@@ -83,6 +83,12 @@ const transportsOf = (value: string | null) =>
 export async function passkeyRoutes(app: FastifyInstance) {
   const limit = { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } };
 
+  // How many passkeys the signed-in account has, so onboarding only offers to make one when there is none.
+  app.get('/v1/auth/passkey', { preHandler: requireAuth }, async (req) => {
+    const rows = await db.select({ id: schema.passkeys.id }).from(schema.passkeys).where(eq(schema.passkeys.address, req.address));
+    return { count: rows.length };
+  });
+
   app.post('/v1/auth/passkey/register/options', { ...limit, preHandler: requireAuth }, async (req) => {
     const address = req.address;
     const [user, existing] = await Promise.all([
