@@ -270,8 +270,10 @@ export function StockDetail() {
     setRange(r);
   };
   const rangeSummary = chart?.summary ?? null;
-  const move = active && points ? active.v - points[0]!.v : rangeSummary?.change ?? null;
-  const movePct = active && points ? ((active.v - points[0]!.v) / points[0]!.v) * 100 : rangeSummary?.changePct ?? null;
+  // With no day chart, the past day's move still comes from the quote (the price source's own 24h change).
+  const dayQuote = range === '1D' || range === 'LIVE' ? detail?.quote : null;
+  const move = active && points ? active.v - points[0]!.v : (rangeSummary?.change ?? dayQuote?.change24h ?? null);
+  const movePct = active && points ? ((active.v - points[0]!.v) / points[0]!.v) * 100 : (rangeSummary?.changePct ?? dayQuote?.change24hPct ?? null);
   const caption = t(range === 'LIVE' && !liveOk ? 'stocks.range.pastDay' : RANGES.find((r) => r.id === range)!.caption);
 
   const metricData = (f?.quarters ?? []).map((q) => ({ end: q.end, value: q[metric] }));
@@ -294,7 +296,7 @@ export function StockDetail() {
             }}
           />
         }
-        contentContainerStyle={{ paddingBottom: insets.bottom + TRADE_BAR_HEIGHT + 24 }}
+        contentContainerStyle={{ paddingBottom: insets.bottom + TRADE_BAR_HEIGHT + 24 + (detail?.chain === 'solana' ? 30 : 0) }}
       >
         {header}
 

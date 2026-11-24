@@ -190,6 +190,9 @@ async function targets() {
  * evening while ADBEon was "outside of market hours"). One that quotes and passes is offered (offHoursAt); one
  * that doesn't keeps its last answer, shown closed.
  */
+/** Closed answers in a row, with nothing open yet, before the scan decides all of Ondo is shut. */
+const CLOSED_TO_STOP = 5;
+
 export function scanEquivalents(): Promise<Scan> {
   scanning ??= (async () => {
     const before = await scanned();
@@ -215,6 +218,7 @@ export function scanEquivalents(): Promise<Scan> {
     const ondo = list.filter((t) => t.c.issuer === 'ondo');
     const offHours = ondoSession(new Date()) === 'closed';
     let ondoClosed = false;
+    let closedInARow = 0;
     let bridged: string | null = null;
     if (ondo.length) {
       bridged = await relayQuoteFor({
@@ -227,7 +231,10 @@ export function scanEquivalents(): Promise<Scan> {
         amount: '25000000',
       })
         .then((q) => summary(q).amountOut)
-        .catch(() => null);
+        .catch((err) => {
+          log.warn({ err }, 'equivalents: no Base-to-Solana USDC quote, Ondo prices kept from the last scan');
+          return null;
+        });
     }
     for (const t of ondo) {
       // The last answer, never marked open off-hours (only a fresh quote does that).
@@ -241,6 +248,7 @@ export function scanEquivalents(): Promise<Scan> {
       }
       try {
         const o = await jupiterOrder({ inputMint: SOLANA_USDC, outputMint: t.c.mint, amount: bridged, lite: true });
+        closedInARow = 0;
         const j = await judge(t, o.outAmount);
         if (j && j.cost <= maxCostPct()) {
           results[t.c.mint] = { issuer: 'ondo', mint: t.c.mint, costPct: j.cost, referenceSource: j.source, checkedAt: at(), sharesPerToken: j.s, ...(offHours ? { offHoursAt: at() } : {}) };
@@ -251,7 +259,10 @@ export function scanEquivalents(): Promise<Scan> {
           // Closed for everyone, or just this token: keep the last answer. Inside the timetable, stop asking if
           // it's everyone; off-hours most tokens are closed and a few aren't, so every one is asked.
           keep();
-          if (!offHours && !Object.values(results).some((r) => r.issuer === 'ondo' && r.checkedAt > (before.at ?? ''))) {
+          // One paused token says nothing about the rest: only several closed answers in a row, with no token
+          // open yet this scan, mean the whole platform is shut.
+          closedInARow++;
+          if (!offHours && closedInARow >= CLOSED_TO_STOP && !Object.values(results).some((r) => r.issuer === 'ondo' && r.checkedAt > (before.at ?? ''))) {
             ondoClosed = true;
             await noteOndoMarket(false);
           }

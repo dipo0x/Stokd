@@ -318,12 +318,28 @@ async function nasdaqGet<T extends { data?: unknown; status?: InfoBody['status']
 /** For the status page and tests: whether calls are paused right now. */
 export const nasdaqPaused = () => Date.now() < pausedUntil;
 
+/** Which Nasdaq asset class a ticker answers to: most are `stocks`, funds such as SPY or QQQ only answer as `etf`. */
+const assetClass = new Map<string, 'stocks' | 'etf'>();
+
+/** `nasdaqGet` for a ticker, as a stock and, if Nasdaq doesn't know it as one, as an ETF. Remembers the class that answered. */
+async function tickerGet<T extends { data?: unknown; status?: InfoBody['status'] }>(ticker: string, path: (cls: 'stocks' | 'etf') => string, urgent = false): Promise<T | null> {
+  const known = assetClass.get(ticker);
+  for (const cls of known ? [known] : (['stocks', 'etf'] as const)) {
+    const body = await nasdaqGet<T>(path(cls), urgent);
+    if (body) {
+      assetClass.set(ticker, cls);
+      return body;
+    }
+  }
+  return null;
+}
+
 const enc = (ticker: string) => encodeURIComponent(ticker);
 const quoteKey = (ticker: string) => `nasdaq:q:v1:${ticker}`;
 const dailyKey = (ticker: string) => `nasdaq:d:v1:${ticker}`;
 
 async function loadQuote(ticker: string, urgent = false): Promise<ShareQuote | null> {
-  const body = await nasdaqGet<InfoBody>(`${enc(ticker)}/info?assetclass=stocks`, urgent);
+  const body = await tickerGet<InfoBody>(ticker, (cls) => `${enc(ticker)}/info?assetclass=${cls}`, urgent);
   return body ? parseInfo(body, ticker) : null;
 }
 
@@ -336,10 +352,10 @@ const ymd = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 async function loadDaily(ticker: string, urgent = false): Promise<SharePoint[] | null> {
   const now = Date.now();
   const range = `fromdate=${ymd(now - 366 * 86_400_000)}&todate=${ymd(now)}`;
-  const body = ticker.includes('.') ? null : await nasdaqGet<ChartBody & InfoBody>(`${enc(ticker)}/chart?assetclass=stocks&${range}`, urgent).catch(() => null);
+  const body = ticker.includes('.') ? null : await tickerGet<ChartBody & InfoBody>(ticker, (cls) => `${enc(ticker)}/chart?assetclass=${cls}&${range}`, urgent).catch(() => null);
   let pts = body ? parseChart(body, true) : [];
   if (pts.length < 2) {
-    const hist = await nasdaqGet<HistoricalBody & InfoBody>(`${enc(ticker)}/historical?assetclass=stocks&${range}&limit=400`, urgent);
+    const hist = await tickerGet<HistoricalBody & InfoBody>(ticker, (cls) => `${enc(ticker)}/historical?assetclass=${cls}&${range}&limit=400`, urgent);
     pts = hist ? parseHistorical(hist) : [];
   }
   return pts.length ? pts : null;
@@ -384,7 +400,7 @@ export function shareIntraday(ticker: string, waitMs = 3_000): Promise<SharePoin
   // Nasdaq's chart never answers for class shares (BRK.B): no intraday points exist for them here.
   if (ticker.includes('.')) return Promise.resolve(null);
   const load = shared(`nasdaq:i:v1:${ticker}`, (v: SharePoint[] | null) => (v ? (inSession() ? 5 * 60 : 60 * 60) : 0), async () => {
-    const body = await nasdaqGet<ChartBody & InfoBody>(`${enc(ticker)}/chart?assetclass=stocks`, true);
+    const body = await tickerGet<ChartBody & InfoBody>(ticker, (cls) => `${enc(ticker)}/chart?assetclass=${cls}`, true);
     const pts = body ? parseChart(body, false) : [];
     return pts.length > 1 ? pts : null;
   }).catch(() => null);

@@ -3,7 +3,8 @@
  * apps draw both the same way. Everything is from real sources:
  *
  *   Price and 24h move     Jupiter (live)
- *   Chart                  GeckoTerminal candles from the stock's deepest Solana pool
+ *   Chart                  GeckoTerminal candles from the stock's deepest Solana pool, else (GeckoTerminal's free
+ *                          tier is often rate-limited) the share's own chart from Nasdaq, labelled as the share
  *   Company profile        Wikidata (matched on the company's ISIN from the issuer) and Wikipedia
  *   Financials             SEC EDGAR company facts
  *   News                   Google News search
@@ -13,6 +14,8 @@
 import { shared } from '../cache.js';
 import { log as rootLog } from '../env.js';
 import { companyByIsin } from '../market/company.js';
+import { dailyWindow, thinPoints } from '../market/stockChart.js';
+import { nasdaqTicker, shareDaily, shareIntraday } from '../market/nasdaq.js';
 import { requestJson } from '../market/fetch.js';
 import { fundamentalsByCik } from '../market/fundamentals.js';
 import { newsFor } from '../market/news.js';
@@ -44,7 +47,7 @@ function topPool(mint: string) {
 /** Closing prices over a range, oldest first, in unix seconds like the Base charts. Null when there's no pool or no trades. */
 export function xstockChart(mint: string, range: ChartRange): Promise<Point[] | null> {
   const c = CANDLES[range];
-  return shared(`xstocks:chart:${mint}:${range}`, (v: Point[] | null) => (v ? (range === '1D' ? 120 : 900) : 30), async () => {
+  return shared(`xstocks:chart:${mint}:${range}`, (v: Point[] | null) => (v ? (range === '1D' ? 120 : 900) : 300), async () => {
     try {
       const pool = await topPool(mint);
       if (!pool) return null;
@@ -61,6 +64,25 @@ export function xstockChart(mint: string, range: ChartRange): Promise<Point[] | 
       return null;
     }
   });
+}
+
+export type XChart = { points: Point[] | null; source: 'pool' | 'nasdaq' | null; basis: 'token' | 'share' };
+
+/**
+ * The chart the page shows: the token's own pool candles, else the underlying share's chart from Nasdaq (the
+ * token is 1:1 backed by the share). The share chart says so (`basis: 'share'`) and is never relabelled as the token.
+ */
+export async function xstockChartFor(mint: string, ticker: string, range: ChartRange): Promise<XChart> {
+  const pool = await xstockChart(mint, range);
+  if (pool) return { points: pool, source: 'pool', basis: 'token' };
+  try {
+    const t = nasdaqTicker(ticker);
+    const raw = range === '1D' ? await shareIntraday(t, 3_000) : await shareDaily(t, 3_000).then((d) => (d ? dailyWindow(d, range) : null));
+    if (raw && raw.length > 1) return { points: thinPoints(raw, 240), source: 'nasdaq', basis: 'share' };
+  } catch (err) {
+    log.warn({ err, mint, range }, 'xstock share chart failed');
+  }
+  return { points: null, source: null, basis: 'token' };
 }
 
 function summarize(points: Point[] | null) {
@@ -93,8 +115,8 @@ export async function xstockDetail(mint: string) {
   const s = await stockForMint(mint);
   return shared(`xstocks:detail:${mint}`, 60, async () => {
     const [day, all, company] = await Promise.allSettled([
-      xstockChart(mint, '1D'),
-      xstockChart(mint, 'ALL'),
+      xstockChartFor(mint, s.symbol, '1D'),
+      xstockChartFor(mint, s.symbol, 'ALL'),
       s.isin ? companyByIsin(s.isin) : Promise.resolve(null),
     ]);
     const co = settled(company);
@@ -117,12 +139,12 @@ export async function xstockDetail(mint: string) {
               previous,
               change24h: previous != null ? price - previous : null,
               change24hPct: s.change24hPct,
-              day: summarize(settled(day)),
-              sinceListing: summarize(settled(all)),
+              day: summarize(settled(day)?.points ?? null),
+              sinceListing: summarize(settled(all)?.points ?? null),
               hasFeed: true,
             }
           : null,
-      chart: { range: '1D', points: settled(day) },
+      chart: { range: '1D', points: settled(day)?.points ?? null, source: settled(day)?.source ?? null, basis: settled(day)?.basis ?? 'token' },
       stats: {
         sharePrice: price,
         marketCap: price != null && shares != null ? price * shares : null,

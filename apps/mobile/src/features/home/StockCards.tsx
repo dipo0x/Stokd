@@ -134,7 +134,9 @@ export function StockRow({
       <TickerBadge ticker={ticker} size={46} icon={stock.icon} />
       <View style={styles.rowText}>
         <View style={styles.rowTitleLine}>
-          <Text style={styles.rowTitle}>{ticker}</Text>
+          <Text style={styles.rowTitle} numberOfLines={1}>
+            {ticker}
+          </Text>
           <StateTag state={stock.state} />
           {stock.openSquads > 0 && (
             <View style={styles.tag}>
@@ -154,7 +156,7 @@ export function StockRow({
       <View style={styles.rowRight}>
         <Text style={styles.rowPrice}>{priceLabel(stock)}</Text>
         {pct != null && <Text style={[styles.rowMove, { color: toneOf(pct) }]}>{pctLabel(pct)}</Text>}
-        <PriceSourceLine price={stock.price} notIssued={stock.state === 'not_issued'} style={{ fontSize: 10.5, maxWidth: 160 }} />
+        <PriceSourceLine price={stock.price} notIssued={stock.state === 'not_issued'} style={styles.rowSource} />
       </View>
       {onToggleWatch && (
         <Pressable
@@ -205,14 +207,16 @@ const styles = StyleSheet.create({
   chipMove: { fontFamily: fonts.extrabold, fontSize: 14 },
 
   row: { paddingVertical: 11, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  rowText: { flex: 1, gap: 3 },
+  // The name side keeps room for a 5-letter ticker; the price side gives way (its source line ellipsizes).
+  rowText: { flex: 1, minWidth: 76, gap: 3 },
   rowTitleLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  rowTitle: { fontFamily: fonts.extrabold, fontSize: 17, letterSpacing: tracking(-1.2, 17), color: colors.fg },
+  rowTitle: { flexShrink: 0, fontFamily: fonts.extrabold, fontSize: 17, letterSpacing: tracking(-1.2, 17), color: colors.fg },
   tag: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 7, backgroundColor: 'rgba(217,208,174,0.14)' },
   tagText: { fontFamily: fonts.bold, fontSize: 11.5, color: colors.goldSoft },
   rowSub: { fontFamily: fonts.medium, fontSize: 13.5, color: colors.mute },
   rowChart: { width: 56, height: 26 },
-  rowRight: { alignItems: 'flex-end', gap: 3, minWidth: 84 },
+  rowRight: { alignItems: 'flex-end', gap: 3, minWidth: 84, maxWidth: 132, flexShrink: 1 },
+  rowSource: { fontSize: 10.5, maxWidth: 132 },
   rowPrice: { fontFamily: fonts.extrabold, fontSize: 17, letterSpacing: tracking(-1, 17), color: colors.fg },
   rowMove: { fontFamily: fonts.extrabold, fontSize: 14.5 },
   star: { width: 30, height: 34, alignItems: 'center', justifyContent: 'center' },
