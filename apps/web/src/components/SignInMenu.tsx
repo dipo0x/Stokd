@@ -5,7 +5,8 @@
  *
  *   Passkey            the passkey the iPhone app made (iCloud Keychain, or the phone through the browser's QR)
  *   Stokd on iPhone    scan a QR with the phone that's signed in, approve with Face ID
- *   Browser wallet     a Base Account in this browser (also how someone without the app makes an account)
+ *   Browser wallet     a Base Account in this browser
+ *   Create an account  a new passkey, which is the account's wallet; then email and profile (FinishSignUp)
  *
  * The first two are the account that lives in the app: trades from it are approved on the phone.
  */
@@ -119,7 +120,7 @@ function PhonePairing({ onBack }: { onBack: () => void }) {
 
 export function SignInMenu({ title }: { title?: string }) {
   const t = useT();
-  const { signIn, signInPasskey, signingIn, error } = useAuth();
+  const { signIn, signInPasskey, signUpPasskey, signingIn, error } = useAuth();
   const [view, setView] = useState<'menu' | 'phone'>('menu');
   const [passkeys, setPasskeys] = useState(false);
   useEffect(() => setPasskeys(passkeysAvailable()), []);
@@ -159,10 +160,12 @@ export function SignInMenu({ title }: { title?: string }) {
         </button>
       </div>
       <div className="si-or"><span>{t('signin.or')}</span></div>
-      <button className="btn si-create" onClick={signIn} disabled={signingIn}>
+      {/* A new account starts with a passkey, which is its wallet; email and profile follow. Without passkeys
+          here (another host, an old browser) the Base Account popup makes the account as before. */}
+      <button className="btn si-create" onClick={passkeys ? signUpPasskey : signIn} disabled={signingIn}>
         {signingIn ? t('login.waiting') : t('signin.create')}
       </button>
-      <p className="si-foot">{t('signin.createSub')}</p>
+      <p className="si-foot">{t(passkeys ? 'signin.createPasskeySub' : 'signin.createSub')}</p>
       {error && <div className="err">{error}</div>}
     </div>
   );

@@ -14,6 +14,7 @@ import { LanguageMenu } from '@/components/LanguageMenu';
 import { useT, type Key } from '@/lib/i18n';
 import { AskPanel, useAskOpen } from '@/components/AskPanel';
 import { SignInMenu } from '@/components/SignInMenu';
+import { FinishSignUp } from '@/components/FinishSignUp';
 import { ResidenceHost } from '@/components/Residence';
 import { logoSrc } from '@/lib/logo';
 
@@ -38,6 +39,18 @@ function Login() {
         <h1>{t('login.title1')} <b>{t('login.title2')}</b></h1>
         <p>{t('login.body')}</p>
         <SignInMenu />
+      </div>
+    </div>
+  );
+}
+
+/** Signed in with a new passkey but no profile yet: email, then username and picture, before the app. */
+function Finish() {
+  return (
+    <div className="login">
+      <div className="box si-box">
+        <div className="brand" style={{ padding: 0, marginBottom: 24 }}><Mark size={22} />Stokd</div>
+        <FinishSignUp />
       </div>
     </div>
   );
@@ -86,13 +99,14 @@ function CashPill() {
 }
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
-  const { status, user, signOut } = useAuth();
+  const { status, user, signOut, needsProfile } = useAuth();
   const askOpen = useAskOpen();
   const t = useT();
   const path = usePathname();
   const stocks = useQuery({ queryKey: ['stocks'], queryFn: api.stocks, enabled: status === 'in' });
   if (status === 'loading') return <div className="login"><div className="skel" style={{ width: 160, height: 24 }} /></div>;
   if (status === 'out') return <Login />;
+  if (needsProfile) return <Finish />;
   const ticks = (stocks.data ?? []).filter((s) => s.price && s.buyable).slice(0, 24);
   return (
     <div className={`shell ${askOpen ? 'ask-open' : ''}`}>

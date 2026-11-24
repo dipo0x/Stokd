@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, ApiError, getToken, SESSION_ENDED, setToken, type Session, type User } from './api';
-import { isPasskeyCancel, signInWithPasskey } from './passkey';
+import { createPasskeyAccount, isPasskeyCancel, signInWithPasskey } from './passkey';
 import { setSignInMethod, signInMethod, walletProvider, type SignInMethod } from './wallet';
 
 type State = {
@@ -18,6 +18,12 @@ type State = {
   signIn: () => Promise<void>;
   /** The passkey the iPhone app made (iCloud Keychain, or the phone over the browser's QR). */
   signInPasskey: () => Promise<void>;
+  /** New account: the browser makes a passkey, which becomes the account's wallet. Email and profile follow. */
+  signUpPasskey: () => Promise<void>;
+  /** Signed in, but the account has no profile yet: the email and profile steps come before the app. */
+  needsProfile: boolean;
+  /** The profile was just saved. */
+  profileSaved: (user: User) => void;
   /** A session the phone approved by scanning the QR. */
   adoptSession: (res: Session & { token: string }, method: SignInMethod) => void;
   signOut: () => void;
@@ -34,6 +40,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
   const [method, setMethod] = useState<SignInMethod>('wallet');
+  const [needsProfile, setNeedsProfile] = useState(false);
   const qc = useQueryClient();
 
   /** Drops every trace of the session in this browser: token, saved address, cached personal data. */
@@ -45,6 +52,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {}
     qc.clear();
     setSignInMethod(null);
+    setNeedsProfile(false);
     setAddress(null);
     setUser(null);
     setStatus('out');
@@ -72,7 +80,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const r = await api.refresh();
         setToken(r.token);
         setAddress(r.address);
-        setUser(await api.me().catch(() => null));
+        setUser(
+          await api.me().catch((err) => {
+            // Only "no profile" means sign-up isn't finished; any other failure just leaves the profile unknown.
+            if (err instanceof ApiError && err.code === 'no_profile') setNeedsProfile(true);
+            return null;
+          }),
+        );
         setStatus('in');
       } catch (err) {
         // Only a real rejection ends the session. A dropped connection, a rate limit or a server
@@ -97,6 +111,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setMethod(how);
     setAddress(res.address);
     setUser(res.user);
+    setNeedsProfile(!res.user?.handle);
     setError(null);
     setStatus('in');
   }, []);
@@ -131,6 +146,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [adoptSession]);
 
+  const signUpPasskey = useCallback(async () => {
+    setError(null);
+    setSigningIn(true);
+    try {
+      adoptSession(await createPasskeyAccount(), 'passkey');
+    } catch (e) {
+      if (!isPasskeyCancel(e)) setError(e instanceof Error ? e.message : 'Couldn’t make your passkey');
+    } finally {
+      setSigningIn(false);
+    }
+  }, [adoptSession]);
+
+  const profileSaved = useCallback((saved: User) => {
+    setUser(saved);
+    setNeedsProfile(false);
+  }, []);
+
   const signOut = useCallback(() => {
     // Ask the server to end the session everywhere. Best effort: request() reads the token before its
     // first await, so forgetting it right after still sends it; a failure (offline) is ignored.
@@ -145,7 +177,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [forget]);
 
-  return <Ctx.Provider value={{ status, address, user, error, signingIn, method, signIn, signInPasskey, adoptSession, signOut }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ status, address, user, error, signingIn, method, signIn, signInPasskey, signUpPasskey, needsProfile, profileSaved, adoptSession, signOut }}>{children}</Ctx.Provider>;
 }
 
 export function useAuth() {

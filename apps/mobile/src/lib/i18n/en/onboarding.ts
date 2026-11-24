@@ -26,6 +26,9 @@ export const onboarding = {
   'onboarding.passkey.useFaceId': 'Use Face ID',
   'onboarding.passkey.saving': 'Saving…',
   'onboarding.passkey.failed': 'Your passkey wasn’t saved. Try again, or skip for now.',
+  'onboarding.passkey.you': 'you',
+  'onboarding.passkey.webTitle': 'Made on the website',
+  'onboarding.passkey.webBody': 'This passkey’s account was made on stokdapp.xyz, and its wallet is the passkey itself. Use it on the website for now; the app can’t open that wallet yet.',
 
   // Email step
   'onboarding.email.title': 'Your email',

@@ -23,8 +23,18 @@ function Dot({ active }: { active: boolean }) {
   return <Animated.View style={[styles.dot, style]} />;
 }
 
+/**
+ * Which pill is lit. Steps are 1 email, 2 profile, 3 recovery phrase (in place of the profile), 4 passkey;
+ * the passkey comes first when sign-up starts with it, last otherwise.
+ */
+function dotFor(step: number, passkeyFirst?: boolean) {
+  if (step === 3) return passkeyFirst ? 2 : 1;
+  if (passkeyFirst) return step === 4 ? 1 : step + 1;
+  return step === 4 ? 3 : step;
+}
+
 /** Back button and progress pills, shared by the sign-up steps. */
-export function OnboardingHeader({ step, onBack }: { step: number; onBack: () => void }) {
+export function OnboardingHeader({ step, onBack, passkeyFirst }: { step: number; onBack: () => void; passkeyFirst?: boolean }) {
   const t = useT();
   const insets = useSafeAreaInsets();
   return (
@@ -32,7 +42,7 @@ export function OnboardingHeader({ step, onBack }: { step: number; onBack: () =>
       <GlassIconButton icon="chevronLeft" accessibilityLabel={t('common.back')} onPress={onBack} />
       <View style={styles.dots}>
         {Array.from({ length: STEPS }, (_, i) => (
-          <Dot key={i} active={i === (step === 3 ? 1 : step === 4 ? 3 : step)} />
+          <Dot key={i} active={i === dotFor(step, passkeyFirst)} />
         ))}
       </View>
       <View style={styles.spacer} />

@@ -270,9 +270,21 @@ export function passkeyLoginOptions() {
 }
 
 /** Checks what the passkey signed and starts the session, the same as a wallet sign-in. */
-export async function verifyPasskeyLogin(response: unknown): Promise<Session> {
-  const res = await request<Session & { token: string }>('/v1/auth/passkey/login/verify', { method: 'POST', body: { response } });
-  return startSession(res);
+/**
+ * Checks what the passkey signed and starts the session. `wallet` says where the account's wallet is: `phone`
+ * (a recovery-phrase wallet, on this phone or restorable here) or `passkey` (owned by the passkey; made on the website).
+ */
+export async function verifyPasskeyLogin(response: unknown): Promise<Session & { wallet: 'passkey' | 'phone' }> {
+  const res = await request<Session & { token: string; wallet?: 'passkey' | 'phone' }>('/v1/auth/passkey/login/verify', {
+    method: 'POST',
+    body: { response },
+  });
+  return { ...(await startSession(res)), wallet: res.wallet ?? 'phone' };
+}
+
+/** Forgets one of the signed-in account's passkeys on the server. */
+export function deletePasskey(id: string) {
+  return request<{ removed: number }>(`/v1/auth/passkey/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
 /** How many passkeys the signed-in account has. */

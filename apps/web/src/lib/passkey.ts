@@ -1,15 +1,17 @@
 'use client';
 
 /**
- * Signing in on the website with the same passkey the iPhone app made. It lives in iCloud Keychain, so a
- * Mac signed in to the same Apple account offers it straight away; any other computer can use the phone
- * through the browser's own "use a phone" QR.
+ * Passkeys on the website: making a new account with one (the passkey becomes the account's wallet), and
+ * signing in with it or with the one the iPhone app made. They live in iCloud Keychain (or Google Password
+ * Manager), so a Mac signed in to the same Apple account offers them straight away; any other computer can
+ * use the phone through the browser's own "use a phone" QR.
  *
- * The passkeys belong to www.stokdapp.xyz, so this only works on that site (not on localhost or previews).
+ * The passkeys belong to www.stokdapp.xyz, so this only works on that host (not the bare domain, localhost
+ * or previews: the browser refuses a passkey for a site it isn't on).
  */
 import { api } from './api';
 
-const RP_HOST = /(^|\.)stokdapp\.xyz$/;
+const RP_HOST = /^www\.stokdapp\.xyz$/;
 
 /** True when this browser can use a passkey here. */
 export function passkeysAvailable(): boolean {
@@ -30,6 +32,44 @@ const toB64url = (buf: ArrayBuffer | null) => {
 
 /** The person closed the browser's passkey sheet, or it timed out. */
 export const isPasskeyCancel = (err: unknown) => (err as { name?: string })?.name === 'NotAllowedError';
+
+/** The browser can't make a passkey here (no WebAuthn, or not on www.stokdapp.xyz). */
+export class PasskeyUnavailable extends Error {}
+
+/**
+ * Makes a new Stokd account: the browser saves a passkey (Face ID, Touch ID, Windows Hello or a phone), and
+ * the server opens an account whose wallet that passkey owns. Returns the new session; the profile comes next.
+ */
+export async function createPasskeyAccount() {
+  if (!passkeysAvailable()) throw new PasskeyUnavailable('Passkeys work on www.stokdapp.xyz.');
+  const o = await api.passkeySignupOptions();
+  const credential = (await navigator.credentials.create({
+    publicKey: {
+      challenge: fromB64url(o.challenge),
+      rp: o.rp,
+      user: { id: fromB64url(o.user.id), name: o.user.name, displayName: o.user.displayName },
+      pubKeyCredParams: o.pubKeyCredParams,
+      timeout: o.timeout,
+      excludeCredentials: (o.excludeCredentials ?? []).map((c) => ({ id: fromB64url(c.id), type: c.type, transports: c.transports as AuthenticatorTransport[] })),
+      authenticatorSelection: o.authenticatorSelection,
+      attestation: o.attestation ?? 'none',
+    },
+  })) as PublicKeyCredential | null;
+  if (!credential) throw Object.assign(new Error('cancelled'), { name: 'NotAllowedError' });
+  const r = credential.response as AuthenticatorAttestationResponse;
+  return api.passkeySignupVerify({
+    id: credential.id,
+    rawId: toB64url(credential.rawId),
+    type: credential.type,
+    authenticatorAttachment: credential.authenticatorAttachment ?? undefined,
+    response: {
+      clientDataJSON: toB64url(r.clientDataJSON),
+      attestationObject: toB64url(r.attestationObject),
+      transports: r.getTransports?.() ?? [],
+    },
+    clientExtensionResults: credential.getClientExtensionResults(),
+  });
+}
 
 /** Asks the browser for the Stokd passkey and returns the session the server starts for it. */
 export async function signInWithPasskey() {

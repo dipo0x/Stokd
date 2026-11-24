@@ -84,6 +84,17 @@ export async function request<T>(path: string, init: { method?: string; body?: u
 // ---------------------------------------------------------------- types (mirror the backend)
 export type User = { id: string; address: string; handle: string | null; avatar: string | null; country: string | null; createdAt: string };
 export type Session = { address: string; user: User | null };
+/** WebAuthn creation options as the server sends them (binary fields base64url). */
+export type PasskeyCreationOptions = {
+  challenge: string;
+  rp: { id: string; name: string };
+  user: { id: string; name: string; displayName: string };
+  pubKeyCredParams: { type: 'public-key'; alg: number }[];
+  timeout?: number;
+  excludeCredentials?: { id: string; type: 'public-key'; transports?: string[] }[];
+  authenticatorSelection?: AuthenticatorSelectionCriteria;
+  attestation?: AttestationConveyancePreference;
+};
 export type PublicUser = { address: string; handle: string | null; avatar: string | null };
 
 /** Where a stock trades on Base (DexScreener's deepest USDC pool). */
@@ -309,7 +320,15 @@ type Api = {
   verify: (message: string, signature: string) => Promise<Session & { token: string }>;
   refresh: () => Promise<{ token: string; address: string }>;
   passkeyLoginOptions: () => Promise<{ challenge: string; rpId: string; timeout?: number; userVerification?: UserVerificationRequirement }>;
-  passkeyLoginVerify: (response: unknown) => Promise<Session & { token: string }>;
+  passkeyLoginVerify: (response: unknown) => Promise<Session & { token: string; wallet?: 'passkey' | 'phone' }>;
+  /** Creation options for a brand new account's passkey (the passkey becomes the account's wallet). */
+  passkeySignupOptions: () => Promise<PasskeyCreationOptions>;
+  passkeySignupVerify: (response: unknown) => Promise<Session & { token: string; wallet: 'passkey' }>;
+  sendEmailCode: (email: string) => Promise<{ sent: true }>;
+  /** `proof` is spent when the profile is saved; `existing` says another account already uses this email. */
+  verifyEmailCode: (email: string, code: string) => Promise<{ proof: string; email: string; existing: boolean; address: string | null }>;
+  handleStatus: (handle: string, signal?: AbortSignal) => Promise<{ handle: string; valid: boolean; available: boolean }>;
+  saveProfile: (profile: { handle: string; avatar: string; country: string; emailProof?: string; notUsPerson?: true }) => Promise<User>;
   pairStart: () => Promise<{ id: string; secret: string; link: string; expiresAt: string }>;
   pairClaim: (id: string, secret: string) => Promise<{ status: 'pending' | 'expired' | 'declined' } | ({ status: 'approved'; token: string } & Session)>;
   /** Ends every session of this wallet, on every device. */
@@ -388,6 +407,12 @@ export const api: Api = {
   refresh: () => request<{ token: string; address: string }>('/v1/auth/refresh', { method: 'POST' }),
   passkeyLoginOptions: () => request('/v1/auth/passkey/login/options', { method: 'POST', body: {} }),
   passkeyLoginVerify: (response: unknown) => request('/v1/auth/passkey/login/verify', { method: 'POST', body: { response } }),
+  passkeySignupOptions: () => request('/v1/auth/passkey/signup/options', { method: 'POST', body: {} }),
+  passkeySignupVerify: (response: unknown) => request('/v1/auth/passkey/signup/verify', { method: 'POST', body: { response } }),
+  sendEmailCode: (email) => request('/v1/auth/email/send', { method: 'POST', body: { email: email.trim() } }),
+  verifyEmailCode: (email, code) => request('/v1/auth/email/verify', { method: 'POST', body: { email: email.trim(), code: code.trim() } }),
+  handleStatus: (handle, signal) => request(`/v1/handles/${encodeURIComponent(handle)}`, { signal }),
+  saveProfile: (profile) => request<{ user: User }>('/v1/me', { method: 'PUT', body: profile }).then((r) => r.user),
   pairStart: () => request('/v1/auth/pair/start', { method: 'POST', body: {} }),
   pairClaim: (id: string, secret: string) => request(`/v1/auth/pair/${encodeURIComponent(id)}/claim`, { method: 'POST', body: { secret } }),
   logout: () => request<void>('/v1/auth/logout', { method: 'POST' }),

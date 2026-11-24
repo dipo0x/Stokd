@@ -146,15 +146,24 @@ export const passkeys = pgTable(
     transports: text(),
     /** True when the passkey syncs (iCloud Keychain and the like). */
     backedUp: boolean().notNull().default(false),
+    /**
+     * True when this passkey owns the account's wallet: a Coinbase Smart Wallet whose only owner is the passkey
+     * (accounts made on the website). False for a passkey added to an account whose wallet lives elsewhere.
+     */
+    isWallet: boolean().notNull().default(false),
     createdAt: createdAt(),
     lastUsedAt: timestamp({ withTimezone: true }),
   },
   (t) => [index('passkeys_address_idx').on(t.address)],
 );
 
-/** One-time WebAuthn challenges. `address` is set for registration, null for sign-in. Consumed on verify. */
+/**
+ * One-time WebAuthn challenges, consumed on verify. `purpose` says which ceremony it belongs to: `login`,
+ * `register` (a passkey added to the signed-in account, whose address is set) or `signup` (a new account).
+ */
 export const passkeyChallenges = pgTable('passkey_challenges', {
   challenge: text().primaryKey(),
+  purpose: text().notNull().default('login'),
   address: address(),
   createdAt: createdAt(),
   expiresAt: timestamp({ withTimezone: true }).notNull(),

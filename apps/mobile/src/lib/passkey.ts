@@ -10,7 +10,7 @@
  */
 import type { PasskeyCreateRequest, PasskeyGetRequest } from 'react-native-passkey';
 
-import { passkeyLoginOptions, passkeyRegisterOptions, verifyPasskeyLogin, verifyPasskeyRegistration, type Session } from './api';
+import { deletePasskey, passkeyLoginOptions, passkeyRegisterOptions, verifyPasskeyLogin, verifyPasskeyRegistration } from './api';
 
 type PasskeyModule = typeof import('react-native-passkey');
 
@@ -66,19 +66,28 @@ export function passkeyErrorText(err: unknown): string {
  * Makes a passkey for the signed-in account: the system sheet asks for Face ID and saves it to
  * iCloud Keychain, then the server keeps its public key. Throws on cancel or failure.
  */
-export async function createPasskey(): Promise<void> {
+export async function createPasskey(): Promise<string> {
   const lib = load();
   if (!lib) throw new Error('Passkeys need a newer build of Stokd.');
   const options = await passkeyRegisterOptions();
   const result = await lib.Passkey.createPlatformKey(options as unknown as PasskeyCreateRequest);
-  await verifyPasskeyRegistration(result);
+  return (await verifyPasskeyRegistration(result)).id;
+}
+
+/**
+ * Undoes a passkey made a moment ago for an account that turned out not to be needed (the email already had
+ * an account): the server forgets it, and iOS 26+ is told to hide it from the passwords list. Best effort.
+ */
+export async function forgetPasskey(id: string, rpId = 'www.stokdapp.xyz') {
+  await deletePasskey(id).catch(() => {});
+  await load()?.Passkey.signalUnknownCredential({ rpId, credentialId: id }).catch(() => {});
 }
 
 /**
  * Signs in with a passkey: the system sheet offers the Stokd passkey, Face ID opens it, and the server
  * checks the signature and starts the session. Throws on cancel, when there is no passkey, or on failure.
  */
-export async function signInWithPasskeyCredential(opts: { quiet?: boolean } = {}): Promise<Session> {
+export async function signInWithPasskeyCredential(opts: { quiet?: boolean } = {}) {
   const lib = load();
   if (!lib) throw new Error('Passkeys need a newer build of Stokd.');
   const options = await passkeyLoginOptions();

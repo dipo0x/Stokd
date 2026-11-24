@@ -134,6 +134,13 @@
       "when": 1795000001200,
       "tag": "0018_order_receipts",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1795000001300,
+      "tag": "0019_passkey_signup",
+      "breakpoints": true
     }
   ]
 }

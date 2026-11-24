@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { AppState, StyleSheet, View } from 'react-native';
+import { Alert, AppState, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { Ambient, topGlows } from '@/components/Ambient';
@@ -12,6 +12,7 @@ import {
   isNoPasskey,
   isPasskeyCancel,
   isPasskeyExisting,
+  forgetPasskey,
   isPasskeyMisconfigured,
   passkeyErrorText,
   passkeysSupported,
@@ -121,7 +122,13 @@ export function OnboardingFlow() {
   const [authError, setAuthError] = useState<string | null>(null);
 
   // A passkey opened the account. Sending money still needs its wallet on this phone.
-  const enterWith = async (next: Session) => {
+  const enterWith = async (next: Session & { wallet?: 'passkey' | 'phone' }) => {
+    if (next.wallet === 'passkey') {
+      // Made on the website: its wallet is the passkey itself, which the app can't sign with yet.
+      await endSession().catch(() => {});
+      Alert.alert(tr('onboarding.passkey.webTitle'), tr('onboarding.passkey.webBody'));
+      return;
+    }
     setSession(next);
     const local = (await hasWallet()) ? (await walletAddress()).toLowerCase() : null;
     if (local !== next.address.toLowerCase()) {
@@ -144,10 +151,13 @@ export function OnboardingFlow() {
     try {
       if (passkeysSupported()) {
         try {
-          await enterWith(await signInWithPasskeyCredential());
+          // Quiet: the sheet only comes up when this phone has a Stokd passkey, so "no passkey" is known at once.
+          await enterWith(await signInWithPasskeyCredential({ quiet: true }));
           return;
         } catch (e) {
           if (isPasskeyCancel(e)) return;
+          // No Stokd passkey on this phone and no wallet either: someone new. Sign-up starts with the passkey.
+          if (isNoPasskey(e) && !(e instanceof Error) && !(await hasWallet())) return await startPasskeySignUp();
           // No passkey yet, or iOS refused the request (the app isn't associated with the site, the sheet
           // failed): the passkey is a shortcut, never the only way in, so fall back to Face ID over the
           // wallet on this phone below. A server error is a real failure and is shown.
@@ -179,6 +189,22 @@ export function OnboardingFlow() {
   // only shown when the account has no passkey yet, so a returning person isn't asked every time.
   const [passkeyHandle, setPasskeyHandle] = useState('');
   const passkeyAfterSignUp = useRef(false);
+  /** Sign-up that began with the passkey: passkey, then email, then profile. */
+  const [passkeyFirst, setPasskeyFirst] = useState(false);
+  /** The passkey made during this sign-up, so it can be undone if the email belongs to another account. */
+  const madePasskey = useRef<string | null>(null);
+
+  // New account, passkey first: the wallet is made on this phone (and signed in, so the passkey can be tied to
+  // it), then the member card asks for the passkey. Email and profile come after.
+  const startPasskeySignUp = async () => {
+    const next = await createAccount();
+    setSession(next);
+    if (next.user?.handle) return finish();
+    passkeyAfterSignUp.current = true;
+    setPasskeyFirst(true);
+    setPasskeyHandle('');
+    setStep(4);
+  };
   const offerPasskey = async (handle: string | null | undefined, afterSignUp = false) => {
     if (!afterSignUp) {
       if (!passkeysSupported()) return finish();
@@ -195,7 +221,7 @@ export function OnboardingFlow() {
   const makePasskey = async () => {
     if (passkeysSupported()) {
       try {
-        await createPasskey();
+        madePasskey.current = await createPasskey();
       } catch (e) {
         if (isPasskeyCancel(e)) return false;
         // Already in this iCloud Keychain (made on another of their devices): nothing more to do.
@@ -206,14 +232,27 @@ export function OnboardingFlow() {
       }
     } else if (!(await unlockWithBiometrics())) return false;
     await setPasskeyEnabled(true);
-    finish();
+    if (passkeyFirst) startCreate();
+    else finish();
     return true;
   };
 
   const skipPasskey = async () => {
     // Right after sign-up, "Not now" also means no Face ID on return, as before.
     if (passkeyAfterSignUp.current) await setPasskeyEnabled(false);
-    finish();
+    if (passkeyFirst) startCreate();
+    else finish();
+  };
+
+  // Back: restore returns to email; passkey-first sign-up goes email -> passkey -> Welcome.
+  const back = () => {
+    if (step === 3) return setStep(1);
+    if (step === 4) {
+      setPasskeyFirst(false);
+      return setStep(0);
+    }
+    if (step === 1 && passkeyFirst) return setStep(4);
+    setStep(Math.max(0, step - 1));
   };
 
   const startCreate = () => {
@@ -237,6 +276,12 @@ export function OnboardingFlow() {
     const here = (await hasWallet()) ? (await walletAddress()).toLowerCase() : null;
 
     if (result.existing) {
+      // Coming back, not signing up: the passkey just made for a new account isn't needed.
+      if (madePasskey.current) {
+        await forgetPasskey(madePasskey.current);
+        madePasskey.current = null;
+      }
+      setPasskeyFirst(false);
       // An older server doesn't say which wallet the account uses: try the wallet on this phone, and if that
       // isn't the account, ask for the recovery phrase. A known email never makes a new account.
       if (!result.address) {
@@ -357,7 +402,7 @@ export function OnboardingFlow() {
         />
       </Layer>
       <Layer visible={step === 2}>
-        <Profile active={started && step === 2} session={session} emailProof={proof} onDone={(user) => offerPasskey(user.handle, true)} />
+        <Profile active={started && step === 2} session={session} emailProof={proof} onDone={(user) => (passkeyFirst ? finish() : offerPasskey(user.handle, true))} />
       </Layer>
       <Layer visible={step === 3}>
         <RestorePhrase active={started && step === 3} onRestore={restore} />
@@ -365,15 +410,17 @@ export function OnboardingFlow() {
       <Layer visible={step === 4}>
         <PasskeyStep
           active={started && step === 4}
-          handle={passkeyHandle}
+          handle={passkeyHandle || tr('onboarding.passkey.you')}
           supported={passkeysSupported()}
           onCreate={makePasskey}
           onSkip={skipPasskey}
         />
       </Layer>
-      {/* No way back from the passkey step: the account is already made. "Not now" moves on. */}
-      <Layer visible={step > 0 && step !== 4}>
-        <OnboardingHeader step={step} onBack={() => setStep((s) => (s === 3 ? 1 : Math.max(0, s - 1)))} />
+      {/* After sign-up there's no way back from the passkey step (the account is made; "Not now" moves on).
+          When sign-up starts with it, back returns to Welcome. */}
+      <Layer visible={step > 0 && (step !== 4 || passkeyFirst)}>
+        <OnboardingHeader
+          passkeyFirst={passkeyFirst} step={step} onBack={back} />
       </Layer>
 
       {showSplash && (
