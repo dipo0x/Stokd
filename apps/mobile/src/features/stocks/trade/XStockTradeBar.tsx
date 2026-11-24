@@ -66,7 +66,7 @@ export function XStockTradeBar({ pageDecimals, pageAddress, ...stock }: Props) {
 
   return (
     <View pointerEvents="box-none" style={styles.wrap}>
-      <View pointerEvents="none" style={[styles.fade, { backgroundImage: 'linear-gradient(180deg, rgba(12,11,10,0), rgba(12,11,10,0.72) 55%)' }]} />
+      <View pointerEvents="none" style={[styles.fade, { backgroundImage: 'linear-gradient(180deg, rgba(12,11,10,0), rgba(12,11,10,0.96) 34%, #0C0B0A)' }]} />
       <View style={[styles.bar, { paddingBottom: insets.bottom + 10 }]}>
         {held && held.shares > 0 && (
           <View style={styles.meta}>
@@ -121,7 +121,8 @@ export function XStockTradeBar({ pageDecimals, pageAddress, ...stock }: Props) {
 
 const styles = StyleSheet.create({
   wrap: { position: 'absolute', left: 0, right: 0, bottom: 0 },
-  fade: { position: 'absolute', left: 0, right: 0, top: -28, bottom: 0 },
+  // Solid behind the label and button, so the page's text never shows through them.
+  fade: { position: 'absolute', left: 0, right: 0, top: -32, bottom: 0 },
   bar: { paddingHorizontal: 16, paddingTop: 10, gap: 10 },
   meta: { alignItems: 'center' },
   metaText: { fontFamily: fonts.semibold, fontSize: 12.5, color: colors.mute },

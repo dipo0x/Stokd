@@ -28,7 +28,7 @@ import { tokenInfo } from '../market/token.js';
 import { flowsFor } from '../market/flows.js';
 import { fallbackChart, stockPagePrice } from '../market/stockChart.js';
 import { equivalents, pickEquivalent } from '../equivalents/index.js';
-import { xstockChart, xstockDetail } from '../xstocks/detail.js';
+import { xstockChart, xstockChartFor, xstockDetail } from '../xstocks/detail.js';
 
 /** A stock page id: a Base token address, or a Solana mint for a stock bought on Solana. */
 const solanaMint = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
@@ -75,13 +75,97 @@ function summarize(points: Point[] | null) {
   return { open: first, high: Math.max(...values), low: Math.min(...values), change: last - first, changePct: ((last - first) / first) * 100 };
 }
 
+/** One stock's whole page, shared by everyone for a minute and kept warm for every stock (keepStockPagesWarm). */
+export function stockDetail(address: string) {
+  return shared(`stock:detail:v3:${address.toLowerCase()}`, (v: { quote: { hasFeed: boolean } | null; price?: unknown; chart: { points: unknown }; company: unknown; token: unknown }) => ((v.quote?.hasFeed || v.price) && !v.chart.points ? 10 : !v.token || !v.company ? 5 : 60), async () => {
+    const row = await stockRow(address);
+    const feed = row.priceFeed as Address | null;
+
+    const [token, nav, day, all] = await Promise.allSettled([
+      tokenInfo(row.address),
+      feed ? readNav(feed) : null,
+      feed ? readHistory(feed, RANGES['1D'], 96) : null,
+      feed ? readHistory(feed, null, 120) : null,
+    ]);
+    const t = settled(token);
+    const company = t?.isin ? await companyByIsin(t.isin).catch(() => null) : null;
+    const [fundamentals, news] = await Promise.allSettled([
+      fundamentalsFor(company?.cik ?? null, row.symbol),
+      newsFor(company?.name ?? row.name),
+    ]);
+    const f = settled(fundamentals);
+    const n = settled(nav);
+    // The headline price and day chart from the same source chain as the list (Chainlink, pool, Nasdaq).
+    const priced = await stockPagePrice(row, settled(day));
+
+    // The token tracks the share times a multiplier (reinvested dividends etc.), so the share
+    // price is NAV / multiplier. Market cap and ratios are about the company, so they use that.
+    const multiplier = t?.multiplier ?? 1;
+    const navValue = n?.value ?? t?.nav_price ?? null;
+    const sharePrice = navValue != null ? navValue / multiplier : (priced.price?.sharePrice ?? null);
+    const shares = f?.sharesOutstanding?.value ?? null;
+    const eps = f?.ttm.eps ?? null;
+
+    return {
+      stock: { address: row.address, symbol: row.symbol, name: row.name, decimals: row.decimals, icon: row.icon },
+      // Bought on Base when it has a market there; otherwise on Solana through its xStock, when there is one.
+      chain: (await baseRoutes().catch(() => ({}) as Record<string, unknown>))[row.address.toLowerCase()] ? ('base' as const) : (await xstockFor(row.symbol)) ? ('solana' as const) : ('base' as const),
+      xstock: (await baseRoutes().catch(() => ({}) as Record<string, unknown>))[row.address.toLowerCase()] ? null : await xstockFor(row.symbol),
+      quote: navValue != null
+        ? {
+            nav: navValue,
+            updatedAt: n?.updatedAt ?? t?.nav_price_updated_at ?? null,
+            previous: n?.dayAgo ?? null,
+            change24h: n?.dayAgo != null ? navValue - n.dayAgo : null,
+            change24hPct: n?.dayAgo ? ((navValue - n.dayAgo) / n.dayAgo) * 100 : null,
+            day: summarize(settled(day)),
+            sinceListing: summarize(settled(all)),
+            hasFeed: Boolean(feed),
+          }
+        : null,
+      chart: priced.chart,
+      /** The page's price with its source (chainlink | pool | nasdaq) and label fields; `basis: 'share'` = the underlying share, no token exists. */
+      price: priced.price,
+      stats: {
+        sharePrice,
+        marketCap: sharePrice != null && shares != null ? sharePrice * shares : null,
+        peRatio: sharePrice != null && eps != null && eps > 0 ? sharePrice / eps : null,
+        dividendYield: sharePrice && f?.ttm.dividendsPerShare ? (f.ttm.dividendsPerShare / sharePrice) * 100 : null,
+      },
+      token: t
+        ? {
+            description: t.description ?? null,
+            isin: t.isin ?? null,
+            adgmIsin: t.adgm_isin ?? null,
+            multiplier,
+            totalSupply: t.total_supply ?? null,
+            /** Dollar value of every token in circulation at today's NAV. */
+            onchainValue: t.total_supply != null && navValue != null ? t.total_supply * navValue : null,
+            firstMint: t.first_mint_date ?? null,
+            pausedFeatures: t.paused_features ?? [],
+          }
+        : null,
+      company,
+      fundamentals: f,
+      news: settled(news),
+      sources: {
+        token: 'https://docs.base.org/sdks/tokenized-stocks/overview',
+        price: feed ? `https://basescan.org/address/${feed}` : null,
+        company: company?.wikipediaUrl ?? null,
+        financials: f?.source ?? null,
+      },
+    };
+  });
+}
+
 export async function marketRoutes(app: FastifyInstance) {
   app.get('/v1/stocks/:address/chart', async (req) => {
     const { address } = parse(z.object({ address: stockId }), req.params);
     const { range } = parse(z.object({ range: z.enum(['1D', '1W', '1M', 'ALL']).default('1D') }), req.query);
     if (isMint(address)) {
-      const points = await xstockChart(address, range);
-      return { range, points, summary: summarize(points) };
+      const ticker = (await xstockDetail(address).catch(() => null))?.stock.symbol;
+      const c = ticker ? await xstockChartFor(address, ticker, range) : { points: await xstockChart(address, range), source: 'pool' as const, basis: 'token' as const };
+      return { range, points: c.points, summary: summarize(c.points), source: c.source, basis: c.basis };
     }
     const row = await stockRow(address);
     // No feed: the token's pool candles, else the share's chart from Nasdaq (x multiplier). `source` says which.
@@ -100,85 +184,7 @@ export async function marketRoutes(app: FastifyInstance) {
     // A page whose price feed gave no chart is most likely a failed read: keep it only briefly.
     // Likewise a page missing its company facts or token record: a source failed, so look again in seconds.
     // (v2: drops pages cached by older code while those sources were failing.)
-    return shared(`stock:detail:v3:${address.toLowerCase()}`, (v: { quote: { hasFeed: boolean } | null; price?: unknown; chart: { points: unknown }; company: unknown; token: unknown }) => ((v.quote?.hasFeed || v.price) && !v.chart.points ? 10 : !v.token || !v.company ? 5 : 60), async () => {
-      const row = await stockRow(address);
-      const feed = row.priceFeed as Address | null;
-
-      const [token, nav, day, all] = await Promise.allSettled([
-        tokenInfo(row.address),
-        feed ? readNav(feed) : null,
-        feed ? readHistory(feed, RANGES['1D'], 96) : null,
-        feed ? readHistory(feed, null, 120) : null,
-      ]);
-      const t = settled(token);
-      const company = t?.isin ? await companyByIsin(t.isin).catch(() => null) : null;
-      const [fundamentals, news] = await Promise.allSettled([
-        fundamentalsFor(company?.cik ?? null, row.symbol),
-        newsFor(company?.name ?? row.name),
-      ]);
-      const f = settled(fundamentals);
-      const n = settled(nav);
-      // The headline price and day chart from the same source chain as the list (Chainlink, pool, Nasdaq).
-      const priced = await stockPagePrice(row, settled(day));
-
-      // The token tracks the share times a multiplier (reinvested dividends etc.), so the share
-      // price is NAV / multiplier. Market cap and ratios are about the company, so they use that.
-      const multiplier = t?.multiplier ?? 1;
-      const navValue = n?.value ?? t?.nav_price ?? null;
-      const sharePrice = navValue != null ? navValue / multiplier : (priced.price?.sharePrice ?? null);
-      const shares = f?.sharesOutstanding?.value ?? null;
-      const eps = f?.ttm.eps ?? null;
-
-      return {
-        stock: { address: row.address, symbol: row.symbol, name: row.name, decimals: row.decimals, icon: row.icon },
-        // Bought on Base when it has a market there; otherwise on Solana through its xStock, when there is one.
-        chain: (await baseRoutes().catch(() => ({}) as Record<string, unknown>))[row.address.toLowerCase()] ? ('base' as const) : (await xstockFor(row.symbol)) ? ('solana' as const) : ('base' as const),
-        xstock: (await baseRoutes().catch(() => ({}) as Record<string, unknown>))[row.address.toLowerCase()] ? null : await xstockFor(row.symbol),
-        quote: navValue != null
-          ? {
-              nav: navValue,
-              updatedAt: n?.updatedAt ?? t?.nav_price_updated_at ?? null,
-              previous: n?.dayAgo ?? null,
-              change24h: n?.dayAgo != null ? navValue - n.dayAgo : null,
-              change24hPct: n?.dayAgo ? ((navValue - n.dayAgo) / n.dayAgo) * 100 : null,
-              day: summarize(settled(day)),
-              sinceListing: summarize(settled(all)),
-              hasFeed: Boolean(feed),
-            }
-          : null,
-        chart: priced.chart,
-        /** The page's price with its source (chainlink | pool | nasdaq) and label fields; `basis: 'share'` = the underlying share, no token exists. */
-        price: priced.price,
-        stats: {
-          sharePrice,
-          marketCap: sharePrice != null && shares != null ? sharePrice * shares : null,
-          peRatio: sharePrice != null && eps != null && eps > 0 ? sharePrice / eps : null,
-          dividendYield: sharePrice && f?.ttm.dividendsPerShare ? (f.ttm.dividendsPerShare / sharePrice) * 100 : null,
-        },
-        token: t
-          ? {
-              description: t.description ?? null,
-              isin: t.isin ?? null,
-              adgmIsin: t.adgm_isin ?? null,
-              multiplier,
-              totalSupply: t.total_supply ?? null,
-              /** Dollar value of every token in circulation at today's NAV. */
-              onchainValue: t.total_supply != null && navValue != null ? t.total_supply * navValue : null,
-              firstMint: t.first_mint_date ?? null,
-              pausedFeatures: t.paused_features ?? [],
-            }
-          : null,
-        company,
-        fundamentals: f,
-        news: settled(news),
-        sources: {
-          token: 'https://docs.base.org/sdks/tokenized-stocks/overview',
-          price: feed ? `https://basescan.org/address/${feed}` : null,
-          company: company?.wikipediaUrl ?? null,
-          financials: f?.source ?? null,
-        },
-      };
-    });
+    return stockDetail(address);
   });
 
   // Tokens created and redeemed (mints and burns on Base) and how supply moved. Same for everyone: 30 s.
