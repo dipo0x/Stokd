@@ -17,7 +17,8 @@ export default function Dashboard() {
   const stocks = useQuery({ queryKey: ['stocks'], queryFn: api.stocks });
   const squads = useQuery({ queryKey: ['squads', 'open'], queryFn: () => api.squads('status=open&limit=6') });
   const p = portfolio.data?.performance;
-  const hot = [...(stocks.data ?? [])].sort((a, b) => b.openSquads - a.openSquads || Number(b.stacked) - Number(a.stacked)).slice(0, 6);
+  // Only stocks you can buy (on Base or on Solana); one you can only watch isn't hot, it's just listed.
+  const hot = (stocks.data ?? []).filter((s) => s.buyable).sort((a, b) => b.openSquads - a.openSquads || Number(b.stacked) - Number(a.stacked)).slice(0, 6);
 
   return (
     <>

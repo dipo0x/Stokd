@@ -12,6 +12,7 @@ import {
   isNoPasskey,
   isPasskeyCancel,
   isPasskeyMisconfigured,
+  passkeyErrorText,
   passkeysSupported,
   signInWithPasskeyCredential,
 } from '@/lib/passkey';
@@ -117,6 +118,21 @@ export function OnboardingFlow() {
   const [pending, setPending] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
+  // A passkey opened the account. Sending money still needs its wallet on this phone.
+  const enterWith = async (next: Session) => {
+    setSession(next);
+    const local = (await hasWallet()) ? (await walletAddress()).toLowerCase() : null;
+    if (local !== next.address.toLowerCase()) {
+      // The recovery phrase must open this account's wallet, as on the email path.
+      expected.current = next.address.toLowerCase();
+      setMode('restore');
+      setStep(3);
+      return;
+    }
+    if (next.user?.handle) finish();
+    else startCreate();
+  };
+
   // Continue with passkey: the system passkey sheet (Face ID, iCloud Keychain) signs in. When this phone
   // has no Stokd passkey, or the build can't do passkeys, Face ID opens the wallet on this phone instead.
   const authenticate = async () => {
@@ -126,25 +142,16 @@ export function OnboardingFlow() {
     try {
       if (passkeysSupported()) {
         try {
-          const next = await signInWithPasskeyCredential();
-          setSession(next);
-          // The passkey opened the account. Sending money still needs its wallet on this phone.
-          const local = (await hasWallet()) ? (await walletAddress()).toLowerCase() : null;
-          if (local !== next.address.toLowerCase()) {
-            // The recovery phrase must open this account's wallet, as on the email path.
-            expected.current = next.address.toLowerCase();
-            setMode('restore');
-            setStep(3);
-            return;
-          }
-          if (next.user?.handle) finish();
-          else startCreate();
+          await enterWith(await signInWithPasskeyCredential());
           return;
         } catch (e) {
           if (isPasskeyCancel(e)) return;
-          if (isPasskeyMisconfigured(e)) console.warn('[passkey] associated domain or AASA is wrong:', e);
-          // No passkey yet (an older account, or one made before passkeys): the wallet path below.
-          else if (!isNoPasskey(e)) throw e;
+          // No passkey yet, or iOS refused the request (the app isn't associated with the site, the sheet
+          // failed): the passkey is a shortcut, never the only way in, so fall back to Face ID over the
+          // wallet on this phone below. A server error is a real failure and is shown.
+          const fromServer = e instanceof Error && !isNoPasskey(e);
+          if (fromServer) throw e;
+          if (isPasskeyMisconfigured(e) || !isNoPasskey(e)) console.warn('[passkey] falling back to the wallet:', passkeyErrorText(e));
         }
       }
       if (!(await hasWallet())) {
@@ -190,8 +197,8 @@ export function OnboardingFlow() {
               await setPasskeyEnabled(true);
             } catch (e) {
               if (!isPasskeyCancel(e)) {
-                console.warn('[passkey] could not make a passkey:', e);
-                Alert.alert('Passkey not saved', e instanceof Error ? e.message : 'Try again from Welcome next time.');
+                console.warn('[passkey] could not make a passkey:', passkeyErrorText(e));
+                Alert.alert('Passkey not saved', passkeyErrorText(e));
               }
             }
           } else if (await unlockWithBiometrics()) await setPasskeyEnabled(true);
@@ -271,11 +278,31 @@ export function OnboardingFlow() {
     finish();
   };
 
-  // No unlock button: Face ID asks by itself. A wallet already on this phone means the person has been here
-  // before, so the Welcome screen goes straight to Face ID instead of waiting for a tap.
+  // Signing in is automatic: as the app opens, the passkey sheet comes up by itself when this phone has a
+  // Stokd passkey (quietly, so a phone without one never sees a prompt). Saying no, or having no passkey,
+  // leaves the Welcome screen with its buttons and no error. A phone without passkey support but with a
+  // wallet and Face ID turned on goes straight to Face ID as before.
   const autoTried = useRef(false);
   useEffect(() => {
     if (!started || step !== 0 || restored !== 'onboarding' || autoTried.current) return;
+    if (passkeysSupported()) {
+      // Marked when it actually runs, so an effect cleaned up before the timer fires still gets its try.
+      const autoSignIn = () => {
+        if (autoTried.current) return;
+        autoTried.current = true;
+        setPending(true);
+        signInWithPasskeyCredential({ quiet: true })
+          .then(enterWith)
+          .catch((e) => {
+            // A server error is worth showing; a cancel, no passkey or a refused sheet just shows Welcome.
+            if (e instanceof Error && !isNoPasskey(e)) setAuthError(e.message);
+            else if (!isPasskeyCancel(e) && !isNoPasskey(e)) console.warn('[passkey] automatic sign-in skipped:', passkeyErrorText(e));
+          })
+          .finally(() => setPending(false));
+      };
+      const timer = setTimeout(autoSignIn, 0);
+      return () => clearTimeout(timer);
+    }
     autoTried.current = true;
     Promise.all([hasWallet(), passkeyEnabled()]).then(([wallet, on]) => {
       if (wallet && on) void authenticate();

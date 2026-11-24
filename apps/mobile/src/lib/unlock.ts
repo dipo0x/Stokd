@@ -54,6 +54,23 @@ export async function confirmOwner(reason: string): Promise<boolean> {
   }
 }
 
+/**
+ * Face ID alone, for the lock screen: no phone-passcode fallback, because the Stokd PIN is the fallback there.
+ * `unavailable` when this phone has no Face ID / Touch ID set up (or the build lacks the module).
+ */
+export async function biometricOnly(reason: string): Promise<'ok' | 'failed' | 'unavailable'> {
+  const auth = load();
+  if (!auth) return 'unavailable';
+  try {
+    const [hasHardware, enrolled] = await Promise.all([auth.hasHardwareAsync(), auth.isEnrolledAsync()]);
+    if (!hasHardware || !enrolled) return 'unavailable';
+    const result = await auth.authenticateAsync({ promptMessage: reason, cancelLabel: t('common.cancel'), disableDeviceFallback: true, fallbackLabel: '' });
+    return result.success ? 'ok' : 'failed';
+  } catch {
+    return 'failed';
+  }
+}
+
 const PASSKEY_KEY = 'stokd.passkey.enabled';
 
 /** Whether the person chose to use Face ID ("passkey") to come back. On unless they said no. */

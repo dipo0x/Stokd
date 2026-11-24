@@ -223,3 +223,12 @@ export async function cachePing(): Promise<{ ok: boolean; ms: number } | null> {
     return { ok: false, ms: Date.now() - start };
   }
 }
+
+/**
+ * What the cache holds for `key` and when it was stored, without loading anything (null on a miss).
+ * For readers that must never wait on a source: a background job keeps the key warm with `warm`.
+ */
+export async function peek<T>(key: string): Promise<{ value: T; at: number } | null> {
+  const hit = await read<T>(key).catch(() => MISS);
+  return hit === MISS ? null : { value: (hit as Entry<T>).v, at: (hit as Entry<T>).at };
+}

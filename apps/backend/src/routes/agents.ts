@@ -22,6 +22,7 @@ import { requireAuth } from '../auth/session.js';
 import { publicClient } from '../chain/client.js';
 import { verifySpendPermission } from '../chain/spendPermission.js';
 import { db, schema } from '../db/client.js';
+import { assertCanTrade } from '../geo/eligibility.js';
 import { env } from '../env.js';
 import { addressString, HttpError, parse } from '../http.js';
 
@@ -419,6 +420,7 @@ export async function agentRoutes(app: FastifyInstance) {
 
     // Saves the limits after the person signed the spend permission in their wallet.
     authed.put('/v1/me/agent-limits', async (req) => {
+      await assertCanTrade(req, 'agents');
       if (!agentSpender) throw new HttpError(503, 'agents_off', 'Agent buying isn’t switched on for this server yet.');
       const b = parse(agentLimitsBody, req.body);
       const p = b.permission.permission;

@@ -24,7 +24,8 @@ function useCountUp(to: number, key: string | number, ms = 900, on = true) {
     let raf = 0;
     const start = performance.now();
     const tick = (t: number) => {
-      const k = Math.min(1, (t - start) / ms);
+      // A frame time can land just before `start`; never let the progress go below zero (a negative price).
+      const k = Math.min(1, Math.max(0, (t - start) / ms));
       setV(to * (1 - Math.pow(1 - k, 3)));
       if (k < 1) raf = requestAnimationFrame(tick);
     };

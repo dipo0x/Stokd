@@ -15,12 +15,14 @@ import { dollars } from '@/features/home/numbers';
 import { requestAccountDeletion } from '@/lib/api';
 import { useQuery } from '@/lib/cache';
 import { countryByCode, flagOf } from '@/lib/countries';
+import { openResidence, useTradeGate } from '@/lib/eligibility';
 import { CURRENCIES, localMoneyUnits, setCurrency, useCurrency } from '@/lib/currency';
 import { isChosen, LOCALES, needsRelaunch, setLocale, t as tr, useLocale, useT } from '@/lib/i18n';
 import { setViewNetwork, useCash } from '@/lib/network';
 import { queries } from '@/lib/queries';
 import { DEFAULT_PREFS, readAlertPrefs, saveAlertPrefs, syncPush, type AlertPrefs } from '@/lib/push';
 import { signOut } from '@/lib/wallet';
+import { openPinSetup } from '@/lib/appLock';
 import { colors, fonts, tracking, vivid } from '@/theme';
 
 import { CurrencyPicker } from './CurrencyPicker';
@@ -197,6 +199,17 @@ export function SettingsScreen() {
       : [t('settings.cash', { amount: dollars(cashUnits) }), stockUnits !== null ? t('settings.inStocks', { amount: dollars(stockUnits) }) : null].filter(Boolean).join('  ·  ');
 
   const country = user?.country ? [flagOf(user.country), countryByCode(user.country)?.name].filter(Boolean).join(' ') : '';
+  const residence = useTradeGate('base');
+  const residenceNote =
+    residence.blocked === 'connection'
+      ? t('residence.settings.connection')
+      : residence.blocked
+        ? t('residence.settings.blocked')
+        : residence.reason === 'declare'
+          ? t('residence.settings.needed')
+          : residence.eligibility
+            ? t('residence.settings.confirmed')
+            : undefined;
 
   return (
     <View style={styles.root}>
@@ -246,6 +259,14 @@ export function SettingsScreen() {
             title={user?.handle ? `@${user.handle}` : t('settings.handle')}
             note={[country, t('settings.handle.note')].filter(Boolean).join('  ·  ')}
             onPress={user?.handle ? () => router.push({ pathname: '/u/[handle]', params: { handle: user.handle! } }) : undefined}
+          />
+          <Row
+            icon="globe"
+            color={tint.teal}
+            title={t('residence.country')}
+            note={residenceNote}
+            value={residence.eligibility?.country ? (countryByCode(residence.eligibility.country)?.name ?? residence.eligibility.country) : undefined}
+            onPress={() => openResidence()}
             last
           />
         </Group>
@@ -294,6 +315,13 @@ export function SettingsScreen() {
 
         <Group title={t('settings.group.security')}>
           <Row icon="key" color={tint.indigo} title={t('settings.phrase')} note={t('settings.phrase.note')} onPress={() => setShowPhrase(true)} />
+          <Row
+            icon="lock"
+            color={tint.green}
+            title={t('settings.pin')}
+            note={t('settings.pin.note')}
+            onPress={openPinSetup}
+          />
           <Row icon="shield" color={tint.orange} title={t('settings.custody')} note={t('settings.custody.note')} />
           <Row icon="bolt" color={tint.green} title={t('status.title')} note={t('status.note')} onPress={() => router.push('/status')} last />
         </Group>

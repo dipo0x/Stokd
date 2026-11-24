@@ -13,9 +13,10 @@ import { tickerOfStock } from '@/features/home/StockCards';
 import { TickerBadge } from '@/features/home/TickerBadge';
 import { useSquadWallet } from '@/features/squads/useSquadWallet';
 import { toUnits, USDC_DECIMALS } from '@/features/stocks/trade/units';
-import { searchUsers, type PublicUser, type Stock } from '@/lib/api';
+import { contractBuyable, isMint, searchUsers, type PublicUser, type Stock } from '@/lib/api';
 import { grantIdFromTx, openCalls } from '@/lib/allowanceChain';
 import { useQuery } from '@/lib/cache';
+import { ensureCanTrade } from '@/lib/eligibility';
 import { t as tr, useT } from '@/lib/i18n';
 import { queries } from '@/lib/queries';
 import { unlockWithBiometrics } from '@/lib/unlock';
@@ -39,7 +40,9 @@ export function FundSomeone() {
   const t = useT();
   const insets = useSafeAreaInsets();
   const me = useQuery(queries.me()).data ?? null;
-  const stocks = useQuery(queries.stocks()).data ?? null;
+  // An allowance buys on Base, so only Base tokens can be picked (not stocks listed by Solana mint).
+  const allStocks = useQuery(queries.stocks()).data;
+  const stocks = useMemo(() => allStocks?.filter((s) => !isMint(s.address) && contractBuyable(s)) ?? null, [allStocks]);
   const suggested = useQuery(queries.recommended()).data ?? null;
   const { cfg, address, balance, refresh: refreshWallet } = useSquadWallet();
 
@@ -99,6 +102,7 @@ export function FundSomeone() {
 
   const fund = async () => {
     if (!person || !ready || busy) return;
+    if (!(await ensureCanTrade('base'))) return;
     if (!(await unlockWithBiometrics())) return;
     setBusy(true);
     try {

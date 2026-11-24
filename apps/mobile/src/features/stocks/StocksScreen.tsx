@@ -10,10 +10,10 @@ import { colors, fonts, tracking } from '@/theme';
 
 import { FILTER_LABELS, FILTERS, useStocks } from './useStocks';
 import { GlassChip } from '@/components/Glass';
-import { BeyondBase } from './xstocks/BeyondBase';
+import { PendingOndoBanner } from '@/features/equivalents/PendingOndoBanner';
 
 /**
- * The Stocks tab: every listed tokenized stock, with filters and a watchlist. A virtualized list,
+ * The Stocks tab: every tokenized stock, bought on Base or on Solana, in one list with filters and a watchlist. A virtualized list,
  * since there are hundreds and each row loads a logo.
  */
 export function StocksScreen() {
@@ -27,16 +27,15 @@ export function StocksScreen() {
       <View style={styles.head}>
         <View>
           <Text style={styles.title}>{t('stocks.title')}</Text>
-          <Text style={styles.sub}>{stocks ? t('stocks.countOnBase', { n: stocks.length }) : t('stocks.onBase')}</Text>
+          <Text style={styles.sub}>{stocks ? t('stocks.countAll', { n: stocks.length }) : t('stocks.allStocks')}</Text>
         </View>
       </View>
 
+      <PendingOndoBanner style={{ marginHorizontal: 20, marginTop: 14 }} />
       <Pressable accessibilityRole="search" onPress={() => router.push('/search')} style={styles.search}>
         <Icon name="search" size={18} color={colors.mute} strokeWidth={2} />
         <Text style={styles.searchText}>{t('stocks.searchPrompt')}</Text>
       </Pressable>
-
-      <BeyondBase />
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
         {FILTERS.map((name) => (

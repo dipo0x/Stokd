@@ -8,17 +8,20 @@ import type { Address } from 'viem';
 import { z } from 'zod';
 
 import { MARKET_CHAIN_ID } from '../market/sync.js';
-import { readNav, readSeries } from '../chain/nav.js';
 import { publicClient } from '../chain/client.js';
 import { parseAbi } from 'viem';
 
 import { shared } from '../cache.js';
-import { dexMarkets } from '../market/dex.js';
+import { baseRoute, baseRoutes } from '../market/routable.js';
+import { listPrices } from '../market/prices.js';
+import { equivalents, pickEquivalent, type Equivalent } from '../equivalents/index.js';
 import { db, schema } from '../db/client.js';
 import { requireAuth } from '../auth/session.js';
 import { signFill } from '../chain/quotes.js';
+import { assertBuyingOpen } from '../market/session.js';
 import { buildSwap } from '../market/swap.js';
 import { env } from '../env.js';
+import { assertCanTrade } from '../geo/eligibility.js';
 import { HttpError, addressParam, cursorParam, decodeCursor, encodeCursor, isoTime, limitParam, pageLimit, parse, uintDigits, uintString } from '../http.js';
 import { agentSpender } from './agents.js';
 import { toPublicUser } from './users.js';
@@ -107,47 +110,86 @@ export async function buildStockList() {
         .where(and(eq(seats.chainId, chainId), eq(squads.status, 'filled'), eq(seats.refunded, false)))
         .groupBy(squads.stock);
 
-      const dex = await dexMarkets().catch(() => ({}) as Awaited<ReturnType<typeof dexMarkets>>);
+      const [routes, prices, equiv] = await Promise.all([
+        baseRoutes().catch(() => ({}) as Awaited<ReturnType<typeof baseRoutes>>),
+        listPrices(rows.map((r) => ({ address: r.address, symbol: r.symbol, priceFeed: r.priceFeed, multiplier: r.multiplier }))),
+        equivalents().catch(() => [] as Equivalent[]),
+      ]);
       const byStock = new Map(activity.map((a) => [a.stock, a]));
       const holderCount = new Map(holders.map((h) => [h.stock, h.holders]));
+      const used = new Set<string>();
+      const xinfo = (e: Equivalent) => ({ mint: e.mint, costPct: e.costPct, liquidityUsd: e.liquidityUsd });
 
-      const list = await Promise.all(
-          rows.map(async ({ chainId: _c, active: _a, priceFeed, ...s }) => {
-            const a = byStock.get(s.address);
-            const [nav, spark] = priceFeed
-              ? await Promise.all([
-                  readNav(priceFeed as Address),
-                  // A slow feed must not hold the whole list: no chart this time, it fills in once cached.
-                  Promise.race([readSeries(priceFeed as Address), new Promise<null>((r) => setTimeout(() => r(null), 4000))]),
-                ])
-              : [null, null];
-            return {
-              ...s,
-              price: nav
-                ? {
-                    value: nav.value.toFixed(2),
-                    updatedAt: nav.updatedAt,
-                    change24hPct: nav.dayAgo ? ((nav.value - nav.dayAgo) / nav.dayAgo) * 100 : null,
-                    /** Last 7 days of NAV readings, oldest first; null when the feed has too little history. */
-                    spark,
-                  }
-                : null,
-              /** Where it can be bought on Base right now; null means no market yet. */
-              market: dex[s.address.toLowerCase()] ?? null,
-              openSquads: a?.openSquads ?? 0,
-              stacked: a?.stacked ?? '0',
-              filledSquads: a?.filledSquads ?? 0,
-              bought: a?.bought ?? '0',
-              holders: holderCount.get(s.address) ?? 0,
-            };
-          }),
-      );
-      // Priced stocks first, biggest move today (up or down) at the top, so the order changes with the
-      // market; then the rest A-Z (rows already arrive sorted by symbol).
-      const move = (s: (typeof list)[number]) => Math.abs(s.price?.change24hPct ?? 0);
-      const priced = list.filter((s) => s.price).sort((a, b) => move(b) - move(a));
-      return { stocks: [...priced, ...list.filter((s) => !s.price)] };
+      const merged = rows.map(({ chainId: _c, active: _a, priceFeed: _f, totalSupply, firstMintAt: _m, ...s }) => {
+        const a = byStock.get(s.address);
+        // A route: a router passed the price check (market/routable.ts). Its DexScreener pool, if any, is `market`.
+        const route = routes[s.address.toLowerCase()] ?? null;
+        const market = route?.pool ?? null;
+        const supply = totalSupply == null ? null : Number(totalSupply);
+        // A stock with no market on Base is offered through a 1:1 equivalent from another issuer, if one passes.
+        const eq = route ? null : pickEquivalent(equiv, s);
+        if (eq) used.add(eq.mint);
+        /**
+         * base: buy the Coinbase token on Base. equivalent: buy another issuer's token (on Solana).
+         * issued: Coinbase tokens exist but nothing can fill a buy. not_issued: no tokens exist yet.
+         */
+        const state: StockState = route ? 'base' : eq ? 'equivalent' : supply && supply > 0 ? 'issued' : 'not_issued';
+        return {
+          ...s,
+          supply,
+          price: prices.get(s.address.toLowerCase()) ?? null,
+          /** The deepest DexScreener USDC pool on Base; null when it has none (it may still trade: see `route`). */
+          market,
+          /** How it's bought on Base (routers that passed the price check); null means no market on Base. */
+          route,
+          state,
+          equivalent: eq,
+          /** Which chain it's bought on, for the badge: Base with a market, Solana through an equivalent. */
+          chain: (eq ? 'solana' : 'base') as 'base' | 'solana',
+          xstock: eq ? xinfo(eq) : null,
+          buyable: state === 'base' || state === 'equivalent',
+          openSquads: a?.openSquads ?? 0,
+          stacked: a?.stacked ?? '0',
+          filledSquads: a?.filledSquads ?? 0,
+          bought: a?.bought ?? '0',
+          holders: holderCount.get(s.address) ?? 0,
+        };
+      });
+      // Equivalents for stocks Coinbase doesn't list at all get their own rows, keyed by their Solana mint.
+      const solanaOnly = equiv
+        .filter((e) => !used.has(e.mint) && e.price != null)
+        .map((e) => ({
+          address: e.mint,
+          symbol: e.ticker,
+          name: e.name,
+          decimals: e.decimals,
+          icon: e.logo,
+          isin: e.isin,
+          multiplier: 1,
+          supply: null,
+          price: { value: e.price!.toFixed(2), updatedAt: new Date().toISOString(), change24hPct: e.change24hPct, spark: null, source: 'jupiter' as const },
+          market: null,
+          state: 'equivalent' as StockState,
+          equivalent: e,
+          chain: 'solana' as const,
+          xstock: xinfo(e),
+          buyable: true,
+          openSquads: 0,
+          stacked: '0',
+          filledSquads: 0,
+          bought: '0',
+          holders: 0,
+        }));
+      const all = [...merged, ...solanaOnly];
+      // Stocks you can buy come first, then priced ones you can only watch, then the rest A-Z (rows already
+      // arrive sorted by symbol). Inside each group the biggest move today leads.
+      const move = (s: (typeof all)[number]) => Math.abs(s.price?.change24hPct ?? 0);
+      const rank = (s: (typeof all)[number]) => (s.buyable ? 0 : s.price ? 1 : 2);
+      return { stocks: all.sort((a, b) => rank(a) - rank(b) || move(b) - move(a)) };
 }
+
+/** See buildStockList: what can be done with a stock today. */
+export type StockState = 'base' | 'equivalent' | 'issued' | 'not_issued';
 
 export async function squadRoutes(app: FastifyInstance) {
   // Every listed stock with what Stokd knows about it: squad activity from our own tables, and the
@@ -218,6 +260,8 @@ export async function squadRoutes(app: FastifyInstance) {
     '/v1/squads/:squadId/fill',
     { preHandler: requireAuth, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } },
     async (req) => {
+      await assertCanTrade(req, 'squads');
+      assertBuyingOpen();
       const { squadId } = parse(z.object({ squadId: uintString }), req.params);
       const { slippageBps } = parse(z.object({ slippageBps: z.coerce.number().int().min(10).max(300).default(100) }), req.query);
       if (chainId !== 8453 || !env.SQUAD_ADDRESS) throw new HttpError(409, 'fill_unavailable', 'Squad buys run on Base mainnet only.');
@@ -231,6 +275,11 @@ export async function squadRoutes(app: FastifyInstance) {
       if (row.squad.status !== 'open') throw new HttpError(409, 'not_open', 'This squad has already been filled or refunded.');
       if (row.squad.seatsTaken < row.squad.seats) throw new HttpError(409, 'not_full', 'Every seat has to be taken first.');
       if (!row.stock) throw new HttpError(409, 'not_tradable', 'This stock has no market on Base yet.');
+      // Squad.fill pins Velora's router: a stock only KyberSwap routes can't be filled by the contract.
+      const fillRoute = await baseRoute(row.stock.address);
+      if (!fillRoute || (fillRoute.via.length && !fillRoute.via.includes('velora'))) {
+        throw new HttpError(409, 'not_tradable', 'This stock can’t be bought by a squad right now.');
+      }
       const member = await db.query.seats.findFirst({
         where: and(eq(seats.chainId, chainId), eq(seats.squadId, squadId), eq(seats.member, req.address)),
       });

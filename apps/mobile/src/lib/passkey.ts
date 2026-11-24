@@ -50,6 +50,16 @@ export const isNoPasskey = (err: unknown) =>
 export const isPasskeyMisconfigured = (err: unknown) => errorCode(err) === 'BadConfiguration';
 
 /**
+ * A short, readable description of a passkey failure. The library rejects with plain `{ error, message }`
+ * objects, not Errors, so `instanceof Error` checks miss them and the real reason gets lost.
+ */
+export function passkeyErrorText(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  const e = err as { error?: string; message?: string } | null;
+  return [e?.error, e?.message].filter(Boolean).join(': ') || 'unknown passkey error';
+}
+
+/**
  * Makes a passkey for the signed-in account: the system sheet asks for Face ID and saves it to
  * iCloud Keychain, then the server keeps its public key. Throws on cancel or failure.
  */
@@ -65,7 +75,7 @@ export async function createPasskey(): Promise<void> {
  * Signs in with a passkey: the system sheet offers the Stokd passkey, Face ID opens it, and the server
  * checks the signature and starts the session. Throws on cancel, when there is no passkey, or on failure.
  */
-export async function signInWithPasskeyCredential(): Promise<Session> {
+export async function signInWithPasskeyCredential(opts: { quiet?: boolean } = {}): Promise<Session> {
   const lib = load();
   if (!lib) throw new Error('Passkeys need a newer build of Stokd.');
   const options = await passkeyLoginOptions();
@@ -75,6 +85,8 @@ export async function signInWithPasskeyCredential(): Promise<Session> {
     timeout: options.timeout,
     userVerification: options.userVerification ?? 'required',
   };
-  const result = await lib.Passkey.getPlatformKey(request);
+  // Quiet: the sheet only appears when this phone has a Stokd passkey; otherwise it fails silently with
+  // NoCredentials. Used when the app opens, so nobody gets a passkey prompt they can't answer.
+  const result = opts.quiet ? await lib.Passkey.getImmediate(request) : await lib.Passkey.getPlatformKey(request);
   return verifyPasskeyLogin(result);
 }

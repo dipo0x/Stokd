@@ -10,10 +10,14 @@ import { z } from 'zod';
 import { requireAuth } from '../auth/session.js';
 import { marketClient } from '../chain/market.js';
 import { db, schema } from '../db/client.js';
+import { assertCanTrade } from '../geo/eligibility.js';
 import { addressParam, HttpError, parse, uintString } from '../http.js';
-import { BASE_USDC, dexMarket, dexMarkets } from '../market/dex.js';
+import { BASE_USDC, dexMarket } from '../market/dex.js';
 import { liveSeries } from '../market/live.js';
-import { buildSwap, quoteSwap } from '../market/swap.js';
+import { baseRoute, baseRoutes, independentReference } from '../market/routable.js';
+import { impactVsReference, impliedUsdPerToken, TRADE_MAX_WORSE } from '../market/routeCheck.js';
+import { buildSwap, quoteSwap, type Quote } from '../market/swap.js';
+import { assertBuyingOpen, buyingState, sharesTrading } from '../market/session.js';
 import { recentTrades } from '../market/trades.js';
 import { MARKET_CHAIN_ID } from '../market/sync.js';
 
@@ -23,6 +27,8 @@ const swapQuery = z.object({
   /** Base units of what is being spent: USDC (6) for a buy, the token for a sell. */
   amount: uintString,
   slippageBps: z.coerce.number().int().min(10).max(500).default(100),
+  /** Price through one router only: a sponsor's allowance buys through Velora (its contract pins that router). */
+  router: z.enum(['velora', 'kyber']).optional(),
 });
 
 async function stockRow(address: string) {
@@ -33,19 +39,39 @@ async function stockRow(address: string) {
   return row;
 }
 
+/** A stock that can be traded on Base now: a router passed the route scan's price check (market/routable.ts). */
 async function tradable(address: string) {
-  const [row, market] = await Promise.all([stockRow(address), dexMarket(address)]);
-  if (!market) throw new HttpError(409, 'not_tradable', 'This stock has no market on Base yet.');
-  return { row, market };
+  const [row, route] = await Promise.all([stockRow(address), baseRoute(address)]);
+  if (!route) throw new HttpError(409, 'not_tradable', 'This stock has no market on Base yet.');
+  // Only the routers that passed the price check; before the first scan has finished, any router.
+  return { row, route, routers: route.via.length ? route.via : undefined };
+}
+
+/**
+ * A quote judged against Stokd's own price for the token, never the router's USD figures: KyberSwap's
+ * impact comes from it, and a price far worse than fair value (a thin route "filling" a big order) is refused.
+ */
+async function judged(row: { address: string; symbol: string; decimals: number; priceFeed: string | null; multiplier: number }, quote: Quote): Promise<Quote> {
+  // A slow price source must not hold the trade: without a reference the quote stands as the router gave it.
+  const reference = await Promise.race([independentReference(row), new Promise<null>((r) => setTimeout(() => r(null), 5_000))]).catch(() => null);
+  const impact = impactVsReference(impliedUsdPerToken(quote, row.decimals), quote.side, reference);
+  if (impact != null && impact < -TRADE_MAX_WORSE * 100) {
+    throw new HttpError(422, 'price_off', 'This amount would trade far from the stock’s price. Try a smaller one.');
+  }
+  // A buy quote says when buying is paused, so the app can say so before anyone presses Buy.
+  const state = { marketClosed: !sharesTrading(), ...(quote.side === 'buy' ? buyingState() : {}) };
+  return quote.router === 'kyber' || quote.priceImpactPct == null ? { ...quote, priceImpactPct: impact, ...state } : { ...quote, ...state };
 }
 
 export async function tradeRoutes(app: FastifyInstance) {
   // Which stocks can be bought right now, with the venue and depth.
-  app.get('/v1/markets', async () => ({ markets: await dexMarkets() }));
+  app.get('/v1/markets', async () => ({ markets: await baseRoutes() }));
 
   app.get('/v1/stocks/:address/market', { config: { rateLimit: { max: 240, timeWindow: '1 minute' } } }, async (req) => {
     const { address } = parse(params, req.params);
-    return { market: await dexMarket(address) };
+    // `market` is the deepest DexScreener pool (the pool card, live chart); `route` is whether and how it trades.
+    const [market, route] = await Promise.all([dexMarket(address), baseRoute(address)]);
+    return { market, route };
   });
 
   // Minute-by-minute price on Base, for the live chart. Moves while the US market is closed too.
@@ -75,7 +101,7 @@ export async function tradeRoutes(app: FastifyInstance) {
   app.get('/v1/stocks/:address/quote', { config: { rateLimit: { max: 90, timeWindow: '1 minute' } } }, async (req) => {
     const { address } = parse(params, req.params);
     const q = parse(swapQuery, req.query);
-    const { row } = await tradable(address);
+    const { row, routers } = await tradable(address);
     const amountIn = BigInt(q.amount);
     if (amountIn <= 0n) throw new HttpError(400, 'invalid_request', 'Amount must be above zero');
     const { quote } = await quoteSwap({
@@ -84,8 +110,9 @@ export async function tradeRoutes(app: FastifyInstance) {
       tokenDecimals: row.decimals,
       amountIn,
       slippageBps: q.slippageBps,
+      routers: q.router ? [q.router] : routers,
     });
-    return { quote };
+    return { quote: await judged(row, quote) };
   });
 
   app.register(async (authed) => {
@@ -93,19 +120,23 @@ export async function tradeRoutes(app: FastifyInstance) {
 
     // The calls to hand the wallet: approve, then swap.
     authed.get('/v1/stocks/:address/swap', { config: { rateLimit: { max: 40, timeWindow: '1 minute' } } }, async (req) => {
+      await assertCanTrade(req, 'base');
       const { address } = parse(params, req.params);
       const q = parse(swapQuery, req.query);
-      const { row } = await tradable(address);
+      if (q.side === 'buy') assertBuyingOpen();
+      const { row, routers } = await tradable(address);
       const amountIn = BigInt(q.amount);
       if (amountIn <= 0n) throw new HttpError(400, 'invalid_request', 'Amount must be above zero');
-      return buildSwap({
+      const built = await buildSwap({
         side: q.side,
         token: row.address as Address,
         tokenDecimals: row.decimals,
         amountIn,
         slippageBps: q.slippageBps,
         taker: req.address,
+        routers,
       });
+      return { ...built, quote: await judged(row, built.quote) };
     });
 
     // Cash and (optionally) one stock position, read live from Base mainnet.

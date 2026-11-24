@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import type { StockDetail } from '@/lib/api';
 import { useI18n, useT } from '@/lib/i18n';
-import { basescan, bigUsd, longDate, short } from './fmt';
+import { basescan, bigUsd, isMint, longDate, short } from './fmt';
 import { SIcon } from './icons';
 import { safeHref } from '@/lib/safeUrl';
 
@@ -35,6 +35,8 @@ export function About({ detail }: { detail: StockDetail }) {
     } catch {}
   };
   const site = company?.website?.replace(/^https?:\/\/(www\.)?|\/$/g, '');
+  // A stock not on Base has no Coinbase token record or Chainlink feed: its price comes from its xStock's market.
+  const mint = isMint(stock.address);
 
   return (
     <div className="tm-pad tm-about">
@@ -52,7 +54,7 @@ export function About({ detail }: { detail: StockDetail }) {
             {safeHref(company?.wikipediaUrl) && <Row k={t('stock.about.moreLink')}><a className="tm-hl" href={safeHref(company?.wikipediaUrl)} target="_blank" rel="noreferrer">Wikipedia</a></Row>}
           </dl>
         </div>
-        <div>
+        {!mint && <div>
           <h3>{t('stock.about.token')}</h3>
           {token ? (
             <>
@@ -74,10 +76,10 @@ export function About({ detail }: { detail: StockDetail }) {
           ) : (
             <p className="tm-prose mute">{t('stock.about.noToken')}</p>
           )}
-        </div>
+        </div>}
       </div>
       <div className="tm-sources">
-        <p className="tm-fine">{t('stock.about.sources')}</p>
+        <p className="tm-fine">{t(mint ? 'stock.about.sourcesMarket' : 'stock.about.sources')}</p>
         <div className="tm-sourcelinks">
           {safeHref(sources.price) && <a href={safeHref(sources.price)} target="_blank" rel="noreferrer">{t('stock.about.priceFeed')} <SIcon name="external" size={11} /></a>}
           {safeHref(sources.financials) && <a href={safeHref(sources.financials)} target="_blank" rel="noreferrer">{t('stock.about.secFilings')} <SIcon name="external" size={11} /></a>}

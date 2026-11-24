@@ -1,12 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
-import { fetchConfig } from '@/lib/api';
 import { useQuery } from '@/lib/cache';
 import { queries } from '@/lib/queries';
-import { squadUsdcBalance } from '@/lib/squadChain';
-import { walletAddress } from '@/lib/wallet';
 
 /**
  * Which network the app shows balances for. "mainnet" is real USDC on Base; "testnet" is the faucet
@@ -16,12 +13,13 @@ export type ViewNetwork = 'mainnet' | 'testnet';
 
 const KEY = 'stokd.viewNetwork';
 let current: ViewNetwork = 'mainnet';
-let started = false;
 const listeners = new Set<() => void>();
 
-async function load() {
-  if (started) return;
-  started = true;
+/**
+ * The saved choice, read once at launch. The root layout waits for it (with the cache) before the first
+ * frame, so Home never flashes the other network's balance while this loads.
+ */
+export const viewNetworkReady: Promise<void> = (async () => {
   try {
     const saved = await AsyncStorage.getItem(KEY);
     if (saved === 'testnet' || saved === 'mainnet') {
@@ -31,7 +29,10 @@ async function load() {
   } catch {
     // Mainnet stands.
   }
-}
+})();
+
+/** The selected network right now (after `viewNetworkReady`), for code outside React such as the preloader. */
+export const viewNetwork = () => current;
 
 export function setViewNetwork(next: ViewNetwork) {
   current = next;
@@ -43,56 +44,33 @@ export function useViewNetwork(): ViewNetwork {
   return useSyncExternalStore(
     (cb) => {
       listeners.add(cb);
-      void load();
       return () => listeners.delete(cb);
     },
     () => current,
   );
 }
 
-/** The wallet's test-network USDC, or null when it can't be read (the caller keeps the last value). */
-async function testBalance(): Promise<bigint | null> {
-  try {
-    const [cfg, address] = await Promise.all([fetchConfig(), walletAddress()]);
-    return await squadUsdcBalance(cfg, address);
-  } catch {
-    return null;
-  }
-}
-
-/** The wallet's cash (USDC base units) on whichever network is selected. Null while loading. */
+/**
+ * The wallet's cash (USDC base units) on whichever network is selected. Both networks' balances are
+ * cached and saved on the phone, so this is the last known balance from the first frame, refreshed
+ * underneath. Null only on the very first run, before anything was ever read.
+ */
 export function useCash() {
   const network = useViewNetwork();
-  const main = useQuery(queries.balance());
-  const [test, setTest] = useState<bigint | null>(null);
-
-  const loadTest = useCallback(async () => {
-    const balance = await testBalance();
-    if (balance !== null) setTest(balance);
-  }, []);
-
-  useEffect(() => {
-    if (network !== 'testnet') return;
-    let live = true;
-    testBalance().then((balance) => {
-      if (live && balance !== null) setTest(balance);
-    });
-    return () => {
-      live = false;
-    };
-  }, [network]);
+  const testnet = network === 'testnet';
+  const main = useQuery(testnet ? null : queries.balance());
+  const test = useQuery(testnet ? queries.testBalance() : null);
+  const active = testnet ? test : main;
 
   // New money shows up on its own: check again every few seconds while the app is open, and the moment
   // the person comes back to it.
-  const mainRefresh = useRef(main.refresh);
+  const refreshActive = useRef(active.refresh);
   useLayoutEffect(() => {
-    mainRefresh.current = main.refresh;
+    refreshActive.current = active.refresh;
   });
   useEffect(() => {
     const check = () => {
-      if (AppState.currentState !== 'active') return;
-      if (network === 'testnet') void loadTest();
-      else void mainRefresh.current();
+      if (AppState.currentState === 'active') void refreshActive.current();
     };
     const timer = setInterval(check, 6000);
     const sub = AppState.addEventListener('change', (state) => state === 'active' && check());
@@ -100,11 +78,8 @@ export function useCash() {
       clearInterval(timer);
       sub.remove();
     };
-  }, [network, loadTest]);
+  }, [network]);
 
-  const cash = network === 'testnet' ? test : main.data != null ? BigInt(main.data) : null;
-  const refresh = async () => {
-    await Promise.all([main.refresh(), network === 'testnet' ? loadTest() : Promise.resolve()]);
-  };
-  return { network, cash, refresh };
+  const cash = active.data != null ? BigInt(active.data as string) : null;
+  return { network, cash, refresh: () => active.refresh() };
 }

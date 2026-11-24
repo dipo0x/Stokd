@@ -1,0 +1,7 @@
+/* Activity: orders bought as another issuer's token on Solana. Rows reuse .act-row; these only make them open. */
+.eqo-row { width: 100%; text-align: left; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
+.eqo-row:hover { background: color-mix(in srgb, var(--fg, #fff) 4%, transparent); }
+.eqo-done { color: var(--up); background: color-mix(in srgb, var(--up) 12%, transparent); }
+.eqo-moving, .eqo-phone { color: var(--gold, var(--mute)); }
+.eqo-detail { padding: 4px 16px 14px 62px; }
+.eqo-note { margin: 0 0 10px; color: var(--mute); font-size: 13.5px; }

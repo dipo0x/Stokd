@@ -1,0 +1,19 @@
+# The website (Vercel project stokd-web, root directory apps/web) needs only apps/web, the workspace
+# manifests and the lockfile. Everything else stays local when deploying from the CLI.
+node_modules
+**/node_modules
+**/.next
+**/.turbo
+**/dist
+**/.env
+**/.env.*
+!**/.env.example
+.vercel
+
+# Other workspaces: keep only their package.json so pnpm's frozen lockfile install still matches.
+/apps/mobile/*
+!/apps/mobile/package.json
+/apps/backend/*
+!/apps/backend/package.json
+/contracts
+/docs

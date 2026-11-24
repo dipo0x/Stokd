@@ -183,6 +183,8 @@ async function send<T>(path: string, init: RequestInit) {
 
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => ({}));
+  // 451: the server won't trade for this person (lib/eligibility.ts opens the residence sheet or says why).
+  if (res.status === 451) restrictedListener?.(data.error ?? 'region_restricted', data.message ?? t('errors.generic'), path);
   if (!res.ok) throw new ApiError(res.status, data.error ?? 'unknown', data.message ?? t('errors.generic'));
   return data as T;
 }
@@ -393,7 +395,7 @@ export function checkHandle(handle: string, signal?: AbortSignal) {
   );
 }
 
-export async function saveProfile(profile: { handle: string; avatar: string; country: string; emailProof?: string }) {
+export async function saveProfile(profile: { handle: string; avatar: string; country: string; emailProof?: string; notUsPerson?: true }) {
   const { user } = await request<{ user: User }>('/v1/me', { method: 'PUT', body: profile });
   setCached('me', user);
   await rememberUser(user);
@@ -621,7 +623,7 @@ export type Stock = {
   /** Company icon from Coinbase's Tokenized Stocks API, when it has one. */
   icon: string | null;
   /** Chainlink NAV, when this stock has a feed. Freezes while the US market is closed. */
-  price: { value: string; updatedAt: string; change24hPct: number | null; spark: number[] | null } | null;
+  price: ({ value: string; updatedAt: string; change24hPct: number | null; spark: number[] | null; source?: PriceSource } & PriceMeta) | null;
   /** Where it can be bought on Base right now; null means there is no market yet. */
   market?: DexMarket | null;
   openSquads: number;
@@ -631,7 +633,108 @@ export type Stock = {
   /** USDC base units bought through filled squads, all time. */
   bought: string;
   holders: number;
+  /** Where it's bought: on Base through its market, or on Solana through its xStock. Older servers leave it out. */
+  chain?: StockChain;
+  /** The xStock it's bought through when it's bought on Solana (null otherwise). */
+  xstock?: XStockRef | null;
+  /** True when it can be bought anywhere: a Base market or an xStock. */
+  buyable?: boolean;
+  /** What can be done with it today. Older servers leave it out. */
+  state?: StockState;
+  /** Coinbase tokens in existence (whole tokens); 0 = never issued, null = unknown. */
+  supply?: number | null;
+  /** Shares per token: a token is worth the share price times this. */
+  multiplier?: number;
+  isin?: string | null;
+  /** Another issuer's 1:1 token it can be bought as instead, when there's no market on Base. */
+  equivalent?: StockEquivalent | null;
+  /** How it's bought on Base: the routers that passed Stokd's price check. Null: no market on Base. */
+  route?: BaseRoute | null;
 };
+
+export type StockChain = 'base' | 'solana';
+export type XStockRef = { mint: string; costPct: number | null; liquidityUsd: number };
+/**
+ * base: buy the Coinbase token on Base. equivalent: buy another issuer's 1:1 token instead.
+ * issued: Coinbase tokens exist but nothing can fill a buy on Base. not_issued: Coinbase hasn't minted any yet.
+ */
+export type StockState = 'base' | 'equivalent' | 'issued' | 'not_issued';
+export type PriceSource = 'chainlink' | 'pool' | 'nasdaq' | 'jupiter';
+/** US market session as Nasdaq last reported it. */
+export type MarketStatus = 'open' | 'pre' | 'after' | 'closed';
+/** What a price is and where it came from, for its source label. Older servers leave these out. */
+export type PriceMeta = {
+  /** Plain English source name from the server (the app builds its own, translated). */
+  label?: string;
+  marketStatus?: MarketStatus | null;
+  /** nasdaq: where the underlying share is listed ("Nasdaq", "NYSE", ...). */
+  exchange?: string | null;
+  /** nasdaq: last sale of one underlying share (value = sharePrice x multiplier). */
+  sharePrice?: number | null;
+  multiplier?: number;
+  /** nasdaq: false when the last sale is a close given as a date only. */
+  hasTime?: boolean;
+  /** pool: the venue ("aerodrome", "uniswap", ...). */
+  venue?: string | null;
+  /** Stock page only: 'share' = the underlying share itself (no token has been issued). */
+  basis?: 'token' | 'share';
+};
+/** The price as the stock page and list show it. */
+export type PriceInfo = { value: string; updatedAt: string; change24hPct: number | null; spark: number[] | null; source?: PriceSource } & PriceMeta;
+export type ChartSource = 'chainlink' | 'pool' | 'nasdaq';
+/** Tokens created and redeemed on Base (mints and burns), and how supply moved. Amounts are whole tokens. */
+export type StockFlows = {
+  supply: number | null;
+  supplyChange24h: number | null;
+  supplyChange7d: number | null;
+  created24h: number | null;
+  redeemed24h: number | null;
+  recent: { kind: 'created' | 'redeemed'; wallet: string; amount: number; at: string; txHash: string }[];
+  /** How far back creations and redemptions are tracked; null while not tracked yet. */
+  since: string | null;
+};
+export type SwapRouter = 'velora' | 'kyber';
+export type BaseRoute = {
+  /** Routers whose live $25 buy passed the price check; empty until the first check has run. */
+  via: SwapRouter[];
+  check: 'reference' | 'routers_agree' | 'pending';
+  quotedUsdPerToken: number | null;
+  checkedAt: string | null;
+  /** Its deepest DexScreener pool, when it has one. */
+  pool: DexMarket | null;
+};
+
+/**
+ * Can a contract buy this stock: squads and sponsor allowances pin Velora's router, so a stock only KyberSwap
+ * routes can be bought by a person but not by them. Before the first route check (`via` empty) the pool decides.
+ */
+export function contractBuyable(s: { market?: DexMarket | null; route?: BaseRoute | null }): boolean {
+  if (s.route === undefined) return !!s.market;
+  return !!s.route && (s.route.via.length === 0 || s.route.via.includes('velora'));
+}
+export type StockEquivalent = {
+  issuer: string;
+  chain: 'solana';
+  mint: string;
+  symbol: string;
+  name: string;
+  decimals: number;
+  logo: string | null;
+  isin: string | null;
+  ticker: string;
+  route: 'relay' | 'ondo';
+  costPct: number | null;
+  liquidityUsd: number | null;
+  price: number | null;
+  change24hPct: number | null;
+};
+
+/** A stock page id that is a Solana mint (base58) rather than a Base token address. */
+export const isMint = (id: string) => !id.startsWith('0x');
+/** Where a stock is bought; an older server that doesn't say only lists Base stocks. */
+export const chainOf = (s: Pick<Stock, 'chain'>): StockChain => s.chain ?? 'base';
+/** Whether the stock can be bought at all, on either chain. */
+export const isBuyable = (s: Pick<Stock, 'buyable' | 'market' | 'xstock'>) => s.buyable ?? !!(s.market || s.xstock);
 
 export async function fetchStocks(opts: ReadOptions = {}) {
   const { stocks } = await request<{ stocks: Stock[] }>('/v1/stocks', opts);
@@ -652,7 +755,10 @@ export type RangeSummary = { open: number; high: number; low: number; change: nu
 
 export type StockDetail = {
   stock: { address: string; symbol: string; name: string; decimals: number; icon: string | null };
-  /** Chainlink NAV. Null for stocks without a feed or a published NAV. */
+  /** Where it's bought. For a Solana mint the page is built from Solana sources: `token` is null. */
+  chain?: StockChain;
+  xstock?: XStockRef | null;
+  /** Chainlink NAV (for a stock bought on Solana, its live market price). Null for stocks without a feed or a published NAV. */
   quote: {
     nav: number;
     updatedAt: string | null;
@@ -664,7 +770,9 @@ export type StockDetail = {
     sinceListing: RangeSummary | null;
     hasFeed: boolean;
   } | null;
-  chart: { range: ChartRange; points: ChartPoint[] | null };
+  chart: { range: ChartRange; points: ChartPoint[] | null; source?: ChartSource | null; basis?: 'token' | 'share' };
+  /** The page's headline price with its source; null when no source prices it. Older servers leave it out. */
+  price?: PriceInfo | null;
   stats: { sharePrice: number | null; marketCap: number | null; peRatio: number | null; dividendYield: number | null };
   token: {
     description: string | null;
@@ -714,10 +822,15 @@ export function fetchStockDetail(address: string, opts: ReadOptions = {}) {
 }
 
 export function fetchStockChart(address: string, range: ChartRange, opts: ReadOptions = {}) {
-  return request<{ range: ChartRange; points: ChartPoint[] | null; summary: RangeSummary | null }>(
+  return request<{ range: ChartRange; points: ChartPoint[] | null; summary: RangeSummary | null; source?: ChartSource | null }>(
     `/v1/stocks/${address}/chart?range=${range}`,
     { ...opts, timeoutMs: 30_000 },
   );
+}
+
+/** Tokens created and redeemed on Base for one stock (mints and burns), and its net supply change. */
+export function fetchStockFlows(address: string, opts: ReadOptions = {}) {
+  return request<StockFlows>(`/v1/stocks/${address}/flows`, opts);
 }
 
 // ------------------------------------------------------------------ stock page extras
@@ -771,15 +884,22 @@ export type SwapQuote = {
   gasUsd: number | null;
   venues: string[];
   slippageBps: number;
-};
+  /** Which aggregator found the price and builds the swap. Older servers leave it out (Velora). */
+  router?: SwapRouter;
+  /** US shares aren't trading: the price was checked against the last close (up to 6% allowed, not 3%). */
+  marketClosed?: boolean;
+} & BuyingPause;
 
 export type WalletCall = { to: string; data: string; value: string };
 
 export const fetchStockMarket = (address: string, opts: ReadOptions = {}) =>
   request<{ market: DexMarket | null }>(`/v1/stocks/${address}/market`, opts).then((r) => r.market);
 
-export const fetchSwapQuote = (address: string, side: TradeSide, amount: string, signal?: AbortSignal) =>
-  request<{ quote: SwapQuote }>(`/v1/stocks/${address}/quote?side=${side}&amount=${amount}`, { signal, timeoutMs: 12_000 }).then((r) => r.quote);
+export const fetchSwapQuote = (address: string, side: TradeSide, amount: string, signal?: AbortSignal, router?: SwapRouter) =>
+  request<{ quote: SwapQuote }>(`/v1/stocks/${address}/quote?side=${side}&amount=${amount}${router ? `&router=${router}` : ''}`, {
+    signal,
+    timeoutMs: 12_000,
+  }).then((r) => r.quote);
 
 /**
  * The wallet calls for a swap. They are checked against values built into the app before they go
@@ -1034,6 +1154,13 @@ export type XOrder = {
   baseTx: string | null;
   solanaTx: string | null;
   createdAt: string;
+  /** The receipt on Base (EAS attestation), once Stokd has written it. Older servers leave these out. */
+  attestationUid?: string | null;
+  attestationUrl?: string | null;
+  /** The Solana token account holding what was delivered, once the delivery was checked. */
+  tokenAccount?: string | null;
+  route?: string;
+  jupiter?: { signature?: string } | null;
 };
 export type XHolding = { symbol: string; name: string; mint: string; logo: string | null; shares: number; price: number | null; value: number | null };
 
@@ -1064,4 +1191,174 @@ export async function fetchXOrders() {
 }
 export async function fetchXHoldings() {
   return request<{ solana: string | null; holdings: XHolding[] }>('/v1/me/xstocks/holdings');
+}
+
+/** A website sign-in waiting for this phone: which browser asked. Throws `pairing_expired` when it's gone. */
+export function fetchPairing(id: string) {
+  return request<{ device: string; createdAt: string; expiresAt: string }>(`/v1/auth/pair/${encodeURIComponent(id)}`);
+}
+
+/** Lets that website in as this account. */
+export function approvePairing(id: string) {
+  return request<{ ok: true }>(`/v1/auth/pair/${encodeURIComponent(id)}/approve`, { method: 'POST', body: {} });
+}
+
+/** Turns that website away. */
+export function declinePairing(id: string) {
+  return request<{ ok: true }>(`/v1/auth/pair/${encodeURIComponent(id)}/decline`, { method: 'POST', body: {} });
+}
+
+// ---------------------------------------------------------------- residence and eligibility (Reg S: no US persons)
+
+export type TradeRoute = 'base' | 'squads' | 'xstocks' | 'backpack' | 'ondo' | 'agents';
+export type EligibilityReason = 'sign_in' | 'declare' | 'us_person' | 'country' | 'connection';
+export type Eligibility = {
+  /** May trade on at least the Base route. */
+  allowed: boolean;
+  reason: EligibilityReason | null;
+  /** Declared country of residence. */
+  country: string | null;
+  /** Where the connection comes from, when the server could tell. */
+  ipCountry: string | null;
+  /** Confirmed "I am not a US person". */
+  declared: boolean;
+  routes: Record<TradeRoute, boolean>;
+};
+
+type RestrictedListener = (code: string, message: string, path: string) => void;
+let restrictedListener: RestrictedListener | null = null;
+/** Called on every HTTP 451 (residence_required or region_restricted), before the request throws. */
+export function onRestricted(listener: RestrictedListener | null) {
+  restrictedListener = listener;
+}
+
+export function fetchEligibility(opts: ReadOptions = {}) {
+  return request<Eligibility>('/v1/me/eligibility', opts);
+}
+
+/** Saves where the person lives with their "not a US person" confirmation. Answers with the new eligibility. */
+export async function saveResidence(country: string) {
+  const next = await request<Eligibility>('/v1/me/residence', { method: 'PUT', body: { country, notUsPerson: true } });
+  setCached('me:eligibility', next);
+  const me = getCached<User>('me');
+  if (me) {
+    const user = { ...me, country: next.country };
+    setCached('me', user);
+    await rememberUser(user);
+  }
+  return next;
+}
+
+// ---------------------------------------------------------------- equivalents (another issuer's 1:1 token on Solana)
+
+/** One equivalent as the server offers it (apps/backend/src/equivalents/index.ts). */
+export type Equivalent = StockEquivalent & {
+  issuerName: string;
+  /** 1: pay on Base. 2: pay on Base, then approve the Solana step on this phone (Ondo). */
+  signatures: 1 | 2;
+  hours: '24/5' | '24/7';
+  tradingOpen: boolean;
+  opensAt: string | null;
+  sharesPerToken: number | null;
+  referenceSource: string | null;
+  checkedAt: string | null;
+};
+export type OndoMarket = { open: boolean; session: string; opensAt: string | null; source: 'schedule' | 'jupiter'; checkedAt: string | null };
+/** A quote: Relay's (one step) or the Ondo route's (bridge, then Jupiter), with `bridgedUsdc` and `router`. */
+/** marketClosed: US shares aren't trading, so the price was checked against the last close (up to 6%, not 3%). */
+/** buyingPaused: Stokd isn't taking buys over a weekend or US market holiday; buyingResumesAt is when it opens again. */
+export type BuyingPause = { buyingPaused?: boolean; buyingResumesAt?: string | null };
+export type EquivalentQuote = XQuote & { bridgedUsdc?: string; router?: string; marketClosed?: boolean } & BuyingPause;
+
+/** When buying opens again after a pause, in the viewer's own time zone ("Monday 10:00 AM"). */
+export const resumeTime = (iso: string | null | undefined) =>
+  iso ? new Date(iso).toLocaleString(undefined, { weekday: 'long', hour: 'numeric', minute: '2-digit' }) : 'Monday 4:00 AM New York time';
+export type EquivalentStage = 'bridging' | 'awaiting_signature' | 'swapping' | 'done' | 'failed' | 'returning' | 'returned';
+export type EquivalentOrder = {
+  requestId: string;
+  symbol: string;
+  mint: string;
+  issuer: string;
+  route: string;
+  stage: EquivalentStage | null;
+  origin: 'phone' | 'web';
+  status: XOrder['status'];
+  amountIn: string;
+  amountOut: string | null;
+  baseTx: string | null;
+  solanaTx: string | null;
+  bridgeTx: string | null;
+  returnTx: string | null;
+  recipient: string | null;
+  error: { code: string; message: string; at: string } | null;
+  /** An Ondo order waiting for this phone to approve the Solana step. */
+  needsPhone: boolean;
+  attestationUid: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+export type OndoSwap = {
+  requestId: string;
+  transaction: string;
+  jupiterRequestId: string;
+  inAmount: string;
+  outAmount: string;
+  router: string;
+  valueOutUsd: number | null;
+  costPct: number | null;
+  equivalent: Equivalent;
+};
+type Calls = { to: string; data: string; value: string }[];
+
+export async function fetchEquivalent(mint: string) {
+  return request<{ equivalent: Equivalent; ondo: OndoMarket }>(`/v1/equivalents/${mint}`);
+}
+/** `amount` in USDC base units (6 decimals). */
+export async function equivalentQuote(mint: string, amount: string, signal?: AbortSignal) {
+  return (await request<{ quote: EquivalentQuote }>(`/v1/equivalents/${mint}/quote?amount=${amount}`, { signal })).quote;
+}
+/** One-step (Relay) buy: the wallet calls, checked by the server to be only Relay's contracts on Base. */
+export async function equivalentBuy(mint: string, amount: string) {
+  return request<{ quote: XQuote; calls: Calls; requestId: string; recipient: string }>(`/v1/equivalents/${mint}/buy?amount=${amount}`);
+}
+export async function recordEquivalentOrder(body: { requestId: string; mint: string; amountIn: string; amountOut?: string }) {
+  return request<{ requestId: string; status: XOrder['status']; baseTx: string | null; solanaTx: string | null }>('/v1/equivalents/orders', {
+    method: 'POST',
+    body: { ...body, origin: 'phone' },
+  });
+}
+/** Ondo, step 1: the Base calls that move the USDC to this wallet's Solana address. The order exists from here. */
+export async function startOndo(mint: string, amount: string) {
+  return request<{ requestId: string; calls: Calls; quote: EquivalentQuote; recipient: string }>(`/v1/equivalents/${mint}/ondo`, {
+    method: 'POST',
+    body: { amount, origin: 'phone' },
+  });
+}
+export async function fetchEquivalentOrders(pendingOnly = false) {
+  return (await request<{ orders: EquivalentOrder[] }>(`/v1/me/equivalents/orders${pendingOnly ? '?pending=1' : ''}`)).orders;
+}
+export async function fetchEquivalentOrder(requestId: string) {
+  return (await request<{ order: EquivalentOrder }>(`/v1/me/equivalents/orders/${requestId}`)).order;
+}
+/** Ondo, step 2: a fresh Jupiter order for this phone's Solana key to sign. */
+export async function ondoSwap(requestId: string) {
+  return request<OndoSwap>(`/v1/me/equivalents/orders/${requestId}/swap`);
+}
+/** Ondo, step 3: the signed order, executed through Jupiter. */
+export async function submitOndoSwap(requestId: string, signedTransaction: string, jupiterRequestId: string) {
+  return request<{ order: EquivalentOrder; outcome: 'done' | 'expired' | 'failed' }>(`/v1/me/equivalents/orders/${requestId}/swap`, {
+    method: 'POST',
+    body: { signedTransaction, jupiterRequestId },
+  });
+}
+/** Bringing an Ondo order's USDC back to Base: the transaction for this phone's Solana key. */
+export async function ondoReturn(requestId: string) {
+  return request<{ transaction: string; returnRequestId: string; amount: string; toBase: string }>(`/v1/me/equivalents/orders/${requestId}/return`);
+}
+export async function submitOndoReturn(requestId: string, signedTransaction: string) {
+  return (await request<{ order: EquivalentOrder }>(`/v1/me/equivalents/orders/${requestId}/return`, { method: 'POST', body: { signedTransaction } })).order;
+}
+/** Every issuer's equivalents held at the linked Solana address. */
+export async function fetchEquivalentHoldings() {
+  return request<{ solana: string | null; holdings: (XHolding & { issuer: string; issuerName: string; ticker: string })[] }>('/v1/me/equivalents/holdings');
 }

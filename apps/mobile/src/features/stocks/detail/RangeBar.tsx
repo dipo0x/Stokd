@@ -160,7 +160,6 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
     padding: 3,
     borderRadius: 20,
   },
@@ -172,14 +171,16 @@ const styles = StyleSheet.create({
     borderRadius: 17,
     backgroundColor: "rgba(255,255,255,0.16)",
   },
+  // Equal segments, label centred, so the sliding pill always fills one whole slot.
   tab: {
-    height: 34,
-    paddingHorizontal: 12,
+    flex: 1,
+    height: 32,
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
     gap: 6,
   },
-  tabText: { fontFamily: fonts.bold, fontSize: 14, color: colors.mute },
+  tabText: { fontFamily: fonts.bold, fontSize: 13.5, letterSpacing: 0.2, color: colors.mute },
   tabTextOn: { color: "#FFFFFF" },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.up },
   tools: {

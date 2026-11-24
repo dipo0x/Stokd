@@ -78,6 +78,10 @@ function detect(): Locale {
   return 'en';
 }
 
+/** The language on screen, for text made outside React (errors thrown from lib code). */
+let current: Locale = 'en';
+export const translate: T = (k, v) => fill(DICTS[current][k] ?? en[k] ?? k, v);
+
 type Ctx = { locale: Locale; setLocale: (l: Locale) => void; t: T };
 const I18n = createContext<Ctx>({ locale: 'en', setLocale: () => {}, t: (k, v) => fill(en[k] ?? k, v) });
 
@@ -88,6 +92,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     setLocaleState(detect());
   }, []);
   useEffect(() => {
+    current = locale;
     document.documentElement.lang = locale;
     document.documentElement.dir = RTL.has(locale) ? 'rtl' : 'ltr';
   }, [locale]);

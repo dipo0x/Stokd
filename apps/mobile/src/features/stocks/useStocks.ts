@@ -1,22 +1,26 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { loadWatchlist, saveWatchlist } from '@/features/home/watchlist';
+import { isBuyable, type Stock } from '@/lib/api';
 import { useQuery } from '@/lib/cache';
 import type { Key } from '@/lib/i18n';
 import { queries } from '@/lib/queries';
 
-export const FILTERS = ['All', 'On Base', 'With squads', 'Gainers', 'Losers', 'Watchlist', 'Most stacked'] as const;
+export const FILTERS = ['All', 'Buyable', 'With squads', 'Gainers', 'Losers', 'Watchlist', 'Most stacked'] as const;
 export type StockFilter = (typeof FILTERS)[number];
 /** What each filter chip says on screen. */
 export const FILTER_LABELS: Record<StockFilter, Key> = {
   All: 'stocks.filter.all',
-  'On Base': 'stocks.filter.onBase',
+  Buyable: 'stocks.filter.buyable',
   'With squads': 'stocks.filter.withSquads',
   Gainers: 'stocks.filter.gainers',
   Losers: 'stocks.filter.losers',
   Watchlist: 'stocks.filter.watchlist',
   'Most stacked': 'stocks.filter.mostStacked',
 };
+
+/** How deep the market it's bought in is: its Base pool, or its xStock's on Solana. */
+const depth = (s: Stock) => s.market?.liquidityUsd ?? s.xstock?.liquidityUsd ?? 0;
 
 /** The stock list with the user's watchlist and the filter chips applied. */
 export function useStocks() {
@@ -41,27 +45,30 @@ export function useStocks() {
 
   const visible = useMemo(() => {
     const all = stocks ?? [];
+    // Within any list, stocks you can buy (on Base or Solana) come before watch-only ones.
+    const buyable = (a: Stock, b: Stock) => Number(isBuyable(b)) - Number(isBuyable(a));
     switch (filter) {
-      // Stocks with a pool on Base right now, deepest pool first (what the web's market list shows).
-      case 'On Base':
-        return all.filter((s) => s.market).sort((a, b) => (b.market?.liquidityUsd ?? 0) - (a.market?.liquidityUsd ?? 0));
+      // Everything you can buy right now, deepest market first, whichever chain it's on.
+      case 'Buyable':
+        return all.filter(isBuyable).sort((a, b) => depth(b) - depth(a));
       case 'With squads':
-        return all.filter((s) => s.openSquads > 0).sort((a, b) => b.openSquads - a.openSquads);
+        return all.filter((s) => s.openSquads > 0).sort((a, b) => buyable(a, b) || b.openSquads - a.openSquads);
       case 'Most stacked':
-        return [...all].sort((a, b) => (BigInt(b.stacked) > BigInt(a.stacked) ? 1 : BigInt(b.stacked) < BigInt(a.stacked) ? -1 : 0));
+        return [...all].sort((a, b) => buyable(a, b) || (BigInt(b.stacked) > BigInt(a.stacked) ? 1 : BigInt(b.stacked) < BigInt(a.stacked) ? -1 : 0));
       // Today's real moves: these lists reshuffle as prices change.
       case 'Gainers':
         return all
           .filter((s) => (s.price?.change24hPct ?? 0) > 0)
-          .sort((a, b) => b.price!.change24hPct! - a.price!.change24hPct!);
+          .sort((a, b) => buyable(a, b) || b.price!.change24hPct! - a.price!.change24hPct!);
       case 'Losers':
         return all
           .filter((s) => (s.price?.change24hPct ?? 0) < 0)
-          .sort((a, b) => a.price!.change24hPct! - b.price!.change24hPct!);
+          .sort((a, b) => buyable(a, b) || a.price!.change24hPct! - b.price!.change24hPct!);
       case 'Watchlist':
-        return all.filter((s) => watch.includes(s.address));
+        return all.filter((s) => watch.includes(s.address)).sort(buyable);
+      // Stocks you can buy first, deepest market first; the watch-only ones keep their order after.
       default:
-        return all;
+        return [...all].sort((a, b) => buyable(a, b) || depth(b) - depth(a));
     }
   }, [stocks, filter, watch]);
 

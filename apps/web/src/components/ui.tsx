@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import { Fragment, useMemo, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { StateTag } from '@/components/StateTag';
+import { PriceSourceTag } from '@/components/stock/PriceSourceTag';
 import { api, type Stock } from '@/lib/api';
 import { pct } from '@/lib/format';
 import { logoSrc } from '@/lib/logo';
@@ -51,13 +53,14 @@ export function StockRow({ s }: { s: Stock }) {
     <Link className="row" href={`/stocks/${s.address}`}>
       <Logo icon={s.icon} symbol={s.symbol} />
       <div className="col">
-        <div className="t">{s.symbol}</div>
+        <div className="t">{s.symbol}<StateTag state={s.state} /></div>
         <div className="s">{s.name}</div>
       </div>
       <Spark data={s.price?.spark ?? null} up={(s.price?.change24hPct ?? 0) >= 0} />
-      <div className="right" style={{ width: 92 }}>
+      <div className="right" style={{ minWidth: 92 }}>
         <div className="t num">{s.price ? `$${Number(s.price.value).toFixed(2)}` : '–'}</div>
         <div className="s"><Change value={s.price?.change24hPct} /></div>
+        <PriceSourceTag price={s.price} notIssued={s.state === 'not_issued'} style={{ display: 'block', maxWidth: 170, overflow: 'hidden', textOverflow: 'ellipsis' }} />
       </div>
     </Link>
   );

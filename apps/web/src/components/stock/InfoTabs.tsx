@@ -18,23 +18,26 @@ type Props = {
   detail: StockDetail;
   ticker: string;
   tradable: boolean;
+  /** Bought on Solana with no Base market: squads and holders on Base don't apply. */
+  onSolana: boolean;
   trades: { data: StockTrade[] | undefined; loading: boolean };
   squads: { data: OpenSquad[] | undefined; loading: boolean };
   holders: { data: { holders: Holder[]; count: number } | undefined; loading: boolean };
 };
 
-export function InfoTabs({ detail, ticker, tradable, trades, squads, holders }: Props) {
+export function InfoTabs({ detail, ticker, tradable, onSolana, trades, squads, holders }: Props) {
   const t = useT();
-  const [tab, setTab] = useState<Tab>(tradable ? 'trades' : 'squads');
+  const first: Tab = tradable ? 'trades' : onSolana ? 'about' : 'squads';
+  const [tab, setTab] = useState<Tab>(first);
   const [picked, setPicked] = useState(false);
   useEffect(() => {
-    if (!picked) setTab(tradable ? 'trades' : 'squads');
-  }, [tradable, picked]);
+    if (!picked) setTab(first);
+  }, [first, picked]);
 
   const tabs: { id: Tab; label: string; count?: number; hide?: boolean }[] = [
     { id: 'trades', label: t('stock.tabs.trades'), hide: !tradable },
-    { id: 'squads', label: t('stock.tabs.squads'), count: squads.data?.length },
-    { id: 'holders', label: t('stock.tabs.holders'), count: holders.data?.count },
+    { id: 'squads', label: t('stock.tabs.squads'), count: squads.data?.length, hide: onSolana },
+    { id: 'holders', label: t('stock.tabs.holders'), count: holders.data?.count, hide: onSolana },
     { id: 'financials', label: t('stock.tabs.financials') },
     { id: 'about', label: t('stock.tabs.about') },
     { id: 'news', label: t('stock.tabs.news'), count: detail.news?.length },

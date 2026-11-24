@@ -8,6 +8,8 @@ export type LStock = {
   icon: string | null;
   price: { value: string; change24hPct: number | null; spark: number[] | null } | null;
   market?: { dex: string } | null;
+  /** Has a Base market or an xStock on Solana. Missing from an API older than Solana stocks. */
+  buyable?: boolean;
 };
 export type LSquad = {
   id: string;
@@ -19,6 +21,8 @@ export type LSquad = {
   deadline: string;
   status?: 'open' | 'filled' | 'refunded';
 };
+
+const canBuy = (s: LStock) => s.buyable ?? !!s.market;
 
 async function get<T>(path: string, revalidate = 30): Promise<T | null> {
   try {
@@ -40,7 +44,7 @@ export async function landingData() {
   const all = stocks?.stocks ?? [];
   const priced = all.filter((s) => s.price && s.price.change24hPct != null);
   // Biggest movers first, like "Hot stocks" in the app.
-  const hot = [...priced].sort((a, b) => Math.abs(b.price!.change24hPct!) - Math.abs(a.price!.change24hPct!));
+  const hot = priced.filter(canBuy).sort((a, b) => Math.abs(b.price!.change24hPct!) - Math.abs(a.price!.change24hPct!));
   // Squads on the test network hold stand-in tokens the stock list does not name; the config does.
   const byAddress = new Map<string, string>();
   for (const [symbol, address] of Object.entries(config?.testStocks ?? {})) byAddress.set(address.toLowerCase(), symbol);
@@ -57,7 +61,7 @@ export async function landingData() {
   return {
     ok: !!stocks,
     listed: all.length,
-    tradable: all.filter((s) => s.market).length,
+    tradable: all.filter(canBuy).length,
     hot,
     squads: open,
     seatsOpen: open.reduce((n, q) => n + q.seatsLeft, 0),

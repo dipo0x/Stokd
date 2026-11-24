@@ -14,11 +14,12 @@ import { t } from './i18n';
  * launch quietly re-registers the token (it can change). A build without the native module (one
  * made before expo-notifications was added) does nothing rather than crash, like Face ID in lib/unlock.
  */
-type PushData = { kind?: string; grantId?: string | number; requestId?: string | number; squadId?: string | number };
+type PushData = { kind?: string; grantId?: string | number; requestId?: string | number; squadId?: string | number; mint?: string };
 
 type PushRoute =
   | { pathname: '/sponsor/[grantId]'; params: { grantId: string } }
-  | { pathname: '/squad/[id]/chat'; params: { id: string } };
+  | { pathname: '/squad/[id]/chat'; params: { id: string } }
+  | { pathname: '/stock/[address]'; params: { address: string; order: string } };
 
 type NotificationsModule = typeof import('expo-notifications');
 type Response = import('expo-notifications').NotificationResponse;
@@ -201,6 +202,10 @@ export function routeForPush(data: PushData | null | undefined): PushRoute | nul
   if (!data) return null;
   if (data.kind === 'allowance_request' && data.grantId != null) return { pathname: '/sponsor/[grantId]', params: { grantId: String(data.grantId) } };
   if (data.kind === 'squad_chat' && data.squadId != null) return { pathname: '/squad/[id]/chat', params: { id: String(data.squadId) } };
+  // An Ondo purchase whose USDC reached Solana: open its token page on the order, ready to approve.
+  if (data.kind === 'ondo_sign' && typeof data.mint === 'string' && typeof data.requestId === 'string') {
+    return { pathname: '/stock/[address]', params: { address: data.mint, order: data.requestId } };
+  }
   return null;
 }
 

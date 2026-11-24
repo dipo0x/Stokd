@@ -69,6 +69,11 @@ export const users = pgTable(
     pushBoosts: boolean().notNull().default(true),
     /** The person's own Solana address, where xStocks (stocks not on Base) are delivered. Proven by a signature. */
     solanaAddress: text().unique(),
+    /**
+     * When this person confirmed they are not a US person (Reg S). Trading endpoints refuse until it is set,
+     * alongside the declared country and the connection's country (geo/eligibility.ts).
+     */
+    notUsPersonAt: timestamp({ withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
@@ -230,8 +235,47 @@ export const stocks = pgTable(
     /** Company icon URL from Coinbase's Tokenized Stocks API, when it has one. */
     icon: text(),
     active: boolean().notNull().default(true),
+    /** Tokens in existence, from Coinbase's list (whole tokens, decimal string). 0 = never minted: nothing to buy. */
+    totalSupply: numeric({ precision: 40, scale: 18 }),
+    /** Shares per token (reinvested dividends etc.): fair token value = share price x multiplier. */
+    multiplier: doublePrecision().notNull().default(1),
+    /** The security's ISIN: how an equivalent from another issuer is matched, never by ticker alone. */
+    isin: text(),
+    firstMintAt: timestamp({ withTimezone: true }),
   },
   (t) => [primaryKey({ columns: [t.chainId, t.address] })],
+);
+
+/** Total supply of each stock token over time (from Coinbase's list): net tokens created or redeemed between snapshots. */
+export const stockSupply = pgTable(
+  'stock_supply',
+  {
+    chainId: integer().notNull(),
+    address: address().notNull(),
+    at: timestamp({ withTimezone: true }).notNull(),
+    supply: numeric({ precision: 40, scale: 18 }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.chainId, t.address, t.at] })],
+);
+
+/** Each creation (mint) and redemption (burn) of a stock token, read from Transfer logs from/to the zero address. */
+export const stockFlows = pgTable(
+  'stock_flows',
+  {
+    chainId: integer().notNull(),
+    txHash: text().notNull(),
+    logIndex: integer().notNull(),
+    address: address().notNull(),
+    /** created | redeemed */
+    kind: text().notNull(),
+    /** Who received the new tokens, or whose tokens were burned. */
+    wallet: address().notNull(),
+    /** Token base units. */
+    amount: uint().notNull(),
+    blockNumber: bigint({ mode: 'bigint' }).notNull(),
+    blockTime: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.chainId, t.txHash, t.logIndex] }), index().on(t.address, t.blockTime)],
 );
 
 // ---------------------------------------------------------------- raw chain log
@@ -711,8 +755,70 @@ export const xstockOrders = pgTable(
     status: text().notNull().default('pending'),
     baseTx: text(),
     solanaTx: text(),
+    /** relay: one Base signature, Relay delivers the token. ondo: Relay delivers USDC to Solana, then a Jupiter order the Solana key signs. */
+    route: text().notNull().default('relay'),
+    /** Whose token was bought: xstocks | backpack | ondo. */
+    issuer: text().notNull().default('xstocks'),
+    /** Ondo orders only: bridging | awaiting_signature | swapping | done | failed, and returning | returned when the USDC is brought back to Base (equivalents/ondo.ts). */
+    stage: text(),
+    /** Where the order was started: phone | web. A web Ondo order waits for the linked phone to sign the Solana step. */
+    origin: text().notNull().default('phone'),
+    /** Jupiter leg of an Ondo order: { requestId, inAmount, outAmount, signature }. */
+    jupiter: jsonb(),
+    /** EAS attestation on Base recording the delivery (base.easscan.org). */
+    attestationUid: text(),
     createdAt: createdAt(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index().on(t.userId, t.createdAt)],
+  (t) => [index().on(t.userId, t.createdAt), index().on(t.stage)],
 );
+
+/**
+ * Signing in on the web with the phone: the website shows a QR for `id`, the signed-in app approves it,
+ * and the website (which alone holds the secret behind `secretHash`) collects one session for that address.
+ */
+export const devicePairings = pgTable(
+  'device_pairings',
+  {
+    id: text().primaryKey(),
+    /** sha256 of the secret only the website knows, base64url. */
+    secretHash: text().notNull(),
+    /** Short "Chrome on Mac" description, shown on the phone before approving. */
+    device: text().notNull(),
+    /** Set by the phone that approved. */
+    address: address(),
+    approvedAt: timestamp({ withTimezone: true }),
+    declinedAt: timestamp({ withTimezone: true }),
+    /** Set once the website has taken its session, so it can never be taken twice. */
+    claimedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [index().on(t.expiresAt)],
+);
+
+/**
+ * The Base receipt (EAS attestation) for an xstock_orders row, while it's being written: receipts/worker.ts.
+ * The signed transaction is saved before it's broadcast, so a crash or a failed write never leads to a second
+ * attestation: the next pass re-sends the same bytes or reads their receipt. The finished UID is also copied to
+ * xstock_orders.attestation_uid, which is what the apps read.
+ */
+export const orderReceipts = pgTable('order_receipts', {
+  requestId: text()
+    .primaryKey()
+    .references(() => xstockOrders.requestId, { onDelete: 'cascade' }),
+  /** Raw signed EAS.attest transaction of the current attempt (0x hex). */
+  signedTx: text(),
+  txHash: text(),
+  signedAt: timestamp({ withTimezone: true }),
+  tries: integer().notNull().default(0),
+  /** Not before: the claim lease and the retry backoff. */
+  nextAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  lastError: text(),
+  /** The attestation UID once it's on Base. */
+  uid: text(),
+  /** The buyer's Solana token account the delivery went to (read from the delivery transaction): their balance. */
+  tokenAccount: text(),
+  createdAt: createdAt(),
+  updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+});

@@ -6,7 +6,10 @@ import { z } from 'zod';
 
 import { requireAuth } from '../auth/session.js';
 import { db, schema } from '../db/client.js';
+import { assertCanTrade } from '../geo/eligibility.js';
+import { assertBuyingOpen } from '../market/session.js';
 import { HttpError, parse, uintString } from '../http.js';
+import { withReceipts } from '../receipts/index.js';
 import { buildBuy, holdings, listXStocks, ordersFor, quoteBuy, relayStatus, xstockByMint } from '../xstocks/index.js';
 
 const mintParam = z.object({ mint: z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/, 'not a Solana mint') });
@@ -66,6 +69,8 @@ export async function xstockRoutes(app: FastifyInstance) {
 
     // The wallet calls for a buy. The stock goes to the person's linked Solana address, never anywhere else.
     authed.get('/v1/xstocks/:mint/buy', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
+      await assertCanTrade(req, 'xstocks');
+      assertBuyingOpen();
       const { mint } = parse(mintParam, req.params);
       const { amount } = parse(z.object({ amount: usdcAmount }), req.query);
       const user = await me(req.address);
@@ -76,6 +81,7 @@ export async function xstockRoutes(app: FastifyInstance) {
 
     // Called once the wallet has sent the buy, so the order shows in the person's history with both transactions.
     authed.post('/v1/xstocks/orders', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
+      await assertCanTrade(req, 'xstocks');
       const body = parse(
         z.object({ requestId: z.string().regex(/^0x[0-9a-fA-F]{64}$/), mint: mintParam.shape.mint, amountIn: usdcAmount, amountOut: uintString.optional() }),
         req.body,
@@ -90,7 +96,7 @@ export async function xstockRoutes(app: FastifyInstance) {
       return reply.code(201).send({ requestId: body.requestId.toLowerCase(), ...status });
     });
 
-    authed.get('/v1/me/xstocks/orders', async (req) => ({ orders: await ordersFor((await me(req.address)).id) }));
+    authed.get('/v1/me/xstocks/orders', async (req) => ({ orders: await withReceipts(await ordersFor((await me(req.address)).id)) }));
 
     authed.get('/v1/me/xstocks/holdings', async (req) => {
       const user = await me(req.address);

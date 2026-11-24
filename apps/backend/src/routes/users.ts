@@ -11,14 +11,14 @@ import { BASE_USDC } from '../market/dex.js';
 import { forget, shared } from '../cache.js';
 import { db, schema } from '../db/client.js';
 import { env } from '../env.js';
+import { residenceBlocked } from '../geo/eligibility.js';
 import { readEmailProof } from './emailAuth.js';
 import { HttpError, handleParam, limitParam, parse } from '../http.js';
 
 /**
- * B20 tokenized stocks are Reg S: no US persons. This blocks the country the user
- * declares at sign up; an IP-based check belongs in front of this before mainnet.
+ * Tokenized stocks are Reg S: no US persons. A blocked country of residence (geo/eligibility.ts, one list for
+ * the whole server) can't make a profile; trading endpoints also check the connection (assertCanTrade).
  */
-const BLOCKED_COUNTRIES = new Set(['US', 'PR', 'GU', 'VI', 'AS', 'MP', 'UM']);
 
 /** Profile pictures the app ships (mobile: src/features/avatars). Ids are stored, not images. */
 const AVATARS = Array.from({ length: 7 }, (_, i) => `pfp-${String(i + 1).padStart(2, '0')}`) as [string, ...string[]];
@@ -45,6 +45,8 @@ const profileBody = z.object({
     .transform((v) => v.toUpperCase()),
   /** From POST /v1/auth/email/verify. Required the first time, while the account has no email. */
   emailProof: z.string().max(600).optional(),
+  /** "I am not a US person and I'm not acting for one", ticked with this country. See routes/residence.ts. */
+  notUsPerson: z.literal(true).optional(),
 });
 
 const pushBody = z.object({
@@ -243,8 +245,8 @@ export async function userRoutes(app: FastifyInstance) {
 
     // Create or update the signed-in user's profile.
     authed.put('/v1/me', async (req, reply) => {
-      const { emailProof, ...body } = parse(profileBody, req.body);
-      if (BLOCKED_COUNTRIES.has(body.country)) {
+      const { emailProof, notUsPerson, ...body } = parse(profileBody, req.body);
+      if (residenceBlocked(body.country)) {
         throw new HttpError(403, 'region_unavailable', 'Tokenized stocks are not available in your region');
       }
       if (await handleTaken(body.handle, req.address)) {
@@ -252,7 +254,10 @@ export async function userRoutes(app: FastifyInstance) {
       }
 
       // Email is required, and it is only ever one Stokd emailed a code to. Typed-in addresses are not trusted.
-      const current = await db.query.users.findFirst({ where: eq(schema.users.address, req.address), columns: { email: true } });
+      const current = await db.query.users.findFirst({ where: eq(schema.users.address, req.address), columns: { email: true, country: true } });
+      // The not-a-US-person confirmation belongs to the country it was given with: a new country clears it
+      // unless this request confirms it again. Same country, no confirmation: left as it was.
+      const declaration = notUsPerson ? { notUsPersonAt: new Date() } : current?.country !== body.country ? { notUsPersonAt: null } : {};
       let email = current?.email ?? null;
       if (!email) {
         email = emailProof ? readEmailProof(emailProof) : null;
@@ -267,10 +272,10 @@ export async function userRoutes(app: FastifyInstance) {
       try {
         const [user] = await db
           .insert(schema.users)
-          .values({ address: req.address, ...body, email })
+          .values({ address: req.address, ...body, ...declaration, email })
           .onConflictDoUpdate({
             target: schema.users.address,
-            set: { ...body, email, updatedAt: new Date() },
+            set: { ...body, ...declaration, email, updatedAt: new Date() },
           })
           .returning();
         await forgetPeople();

@@ -10,8 +10,9 @@ import { PrimaryButton } from '@/components/PrimaryButton';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { TickerBadge } from '@/features/home/TickerBadge';
 import { StockRow } from '@/features/home/StockCards';
-import { fetchConfig } from '@/lib/api';
+import { contractBuyable, fetchConfig, isMint } from '@/lib/api';
 import { useQuery } from '@/lib/cache';
+import { ensureCanTrade } from '@/lib/eligibility';
 import { intlTag, t as tr, useT, type Key } from '@/lib/i18n';
 import { isUserCancel, sendBaseCalls } from '@/lib/wallet';
 import { syncPush } from '@/lib/push';
@@ -55,7 +56,9 @@ export function CreateSquad() {
   const t = useT();
   const now = useNow(15_000);
   const insets = useSafeAreaInsets();
-  const stocks = useQuery(queries.stocks()).data ?? null;
+  // Squads buy a Base token: stocks bought on Solana (listed by mint) can't be a squad's stock.
+  const allStocks = useQuery(queries.stocks()).data;
+  const stocks = useMemo(() => allStocks?.filter((s) => !isMint(s.address) && contractBuyable(s)) ?? null, [allStocks]);
   const params = useLocalSearchParams<{ stock?: string }>();
   const [stock, setStock] = useState<string | null>(params.stock ?? null);
   const [changing, setChanging] = useState(false);
@@ -99,6 +102,7 @@ export function CreateSquad() {
   const [busy, setBusy] = useState(false);
   const create = async () => {
     if (!chosenStock || busy) return;
+    if (!(await ensureCanTrade('squads'))) return;
     setBusy(true);
     try {
       const cfg = await fetchConfig();

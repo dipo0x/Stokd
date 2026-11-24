@@ -16,6 +16,7 @@ import { toUnits, USDC_DECIMALS } from '@/features/stocks/trade/units';
 import { fetchAllowanceSwap, type AllowanceStock, type RequestView } from '@/lib/api';
 import { approveCall, cancelCall, closeCall, declineCall, topUpCalls, withdrawCall } from '@/lib/allowanceChain';
 import { useQuery } from '@/lib/cache';
+import { ensureCanTrade } from '@/lib/eligibility';
 import { t as tr, useT } from '@/lib/i18n';
 import { queries } from '@/lib/queries';
 import { unlockWithBiometrics } from '@/lib/unlock';
@@ -90,11 +91,13 @@ export function GrantDetail() {
     }
   };
 
-  const approve = (r: RequestView) =>
-    act(`approve:${r.requestId}`, async () => {
+  const approve = async (r: RequestView) => {
+    if (!(await ensureCanTrade('base'))) return;
+    return act(`approve:${r.requestId}`, async () => {
       const swap = await fetchAllowanceSwap(grant.grantId, r.stock.address, r.amount);
       await sendBaseCalls([approveCall(cfg!, r.requestId, BigInt(swap.minOut), swap.swapData)], cfg!.squadChainId);
     });
+  };
   const decline = (r: RequestView) => act(`decline:${r.requestId}`, () => sendBaseCalls([declineCall(cfg!, r.requestId)], cfg!.squadChainId));
   const cancel = (r: RequestView) => act(`cancel:${r.requestId}`, () => sendBaseCalls([cancelCall(cfg!, r.requestId)], cfg!.squadChainId));
 

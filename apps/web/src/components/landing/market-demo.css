@@ -99,6 +99,23 @@
   .md-main { padding: 22px 18px; } .md-stats { gap: 24px; } .md-chart { height: 170px; padding-right: 62px; } .md-xaxis { padding-right: 62px; } .md-dot { margin-left: calc(-62px - 4.5px); }
   .md-side-body { padding: 20px 18px; } .md-amount { font-size: 44px; }
 }
+/* Phones: one screen tall, not three. Keep the story (stock, price, chart, approve) and drop the detail. */
+@media (max-width: 600px) {
+  .md-frame { padding: 6px; border-radius: 20px; }
+  .md-main { padding: 16px 16px 14px; }
+  .md-stock { gap: 11px; }
+  .md-stock b { font-size: 16.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .md-stock small { font-size: 12.5px; }
+  .md-chip, .md-range, .md-week { display: none; }
+  .md-price { margin-top: 12px; font-size: 34px; }
+  .md-chart { height: 120px; margin-top: 14px; padding-right: 58px; } .md-xaxis { padding-right: 58px; } .md-dot { margin-left: calc(-58px - 4.5px); }
+  .md-side-head { padding: 12px 16px; }
+  .md-side-body { padding: 14px 16px 16px; }
+  .md-amount { font-size: 32px; }
+  .md-rows > div:nth-child(n + 3), .md-check, .md-fine { display: none; }
+  .md-rows { margin-top: 18px; gap: 12px; padding-bottom: 16px; }
+  .md-approve { margin-top: 16px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .md-frame { opacity: 1; transform: none; filter: none; transition: none; }
   .md-line { animation: none; stroke-dashoffset: 0; } .md-area, .md-dot { animation: none; opacity: 1; }
