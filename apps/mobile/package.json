@@ -6,7 +6,7 @@
     "@expo-google-fonts/plus-jakarta-sans": "^0.4.2",
     "@mobile-wallet-protocol/client": "^1.0.0",
     "@noble/curves": "1.9.7",
-    "@noble/hashes": "1.8.0",
+    "@noble/hashes": "2.4.0",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@react-native-masked-view/masked-view": "0.3.2",
     "@scure/base": "1.2.6",
