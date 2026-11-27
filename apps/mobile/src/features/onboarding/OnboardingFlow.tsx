@@ -16,7 +16,7 @@ import {
   passkeysSupported,
   signInWithPasskeyCredential,
 } from '@/lib/passkey';
-import { passkeyEnabled, setPasskeyEnabled, unlockWithBiometrics } from '@/lib/unlock';
+import { markPasskeyOffered, passkeyEnabled, passkeyOffered, setPasskeyEnabled, unlockWithBiometrics } from '@/lib/unlock';
 import { createAccount, discardWallet, hasWallet, restoreAccount, signInWithPasskey, signOut, walletAddress } from '@/lib/wallet';
 import { ease } from '@/motion';
 import { colors } from '@/theme';
@@ -133,14 +133,15 @@ export function OnboardingFlow() {
     else startCreate();
   };
 
-  // Continue with passkey: the system passkey sheet (Face ID, iCloud Keychain) signs in. When this phone
-  // has no Stokd passkey, or the build can't do passkeys, Face ID opens the wallet on this phone instead.
+  // Continue: when this phone already has the account's wallet, Face ID opens it and that's it (no passkey sheet,
+  // nothing to choose). The system passkey sheet is only for a phone without the wallet (a new phone), where it
+  // finds the account's passkey in iCloud Keychain.
   const authenticate = async () => {
     if (pending) return;
     setPending(true);
     setAuthError(null);
     try {
-      if (passkeysSupported()) {
+      if (passkeysSupported() && !(await hasWallet())) {
         try {
           await enterWith(await signInWithPasskeyCredential());
           return;
@@ -164,9 +165,11 @@ export function OnboardingFlow() {
       if (!next) return;
       setSession(next);
       if (!next.user?.handle) return startCreate();
-      // Signed in the old way: offer a real passkey so next time is one Face ID tap on any of their devices.
-      if (passkeysSupported()) offerPasskey();
-      else finish();
+      // Offered once, ever: asking on every sign-in is what people tune out.
+      if (passkeysSupported() && !(await passkeyOffered())) {
+        await markPasskeyOffered();
+        offerPasskey();
+      } else finish();
     } catch (e) {
       setAuthError(e instanceof Error ? e.message : tr('onboarding.welcome.signInFailed'));
     } finally {
@@ -278,35 +281,35 @@ export function OnboardingFlow() {
     finish();
   };
 
-  // Signing in is automatic: as the app opens, the passkey sheet comes up by itself when this phone has a
-  // Stokd passkey (quietly, so a phone without one never sees a prompt). Saying no, or having no passkey,
-  // leaves the Welcome screen with its buttons and no error. A phone without passkey support but with a
-  // wallet and Face ID turned on goes straight to Face ID as before.
+  // Signing in is automatic: as the app opens, Face ID signs in with the wallet on this phone and goes straight
+  // Home. Only a phone without the wallet gets the system passkey sheet (quietly, so a phone with no passkey never
+  // sees a prompt). Saying no, or having no passkey, leaves the Welcome screen with its buttons and no error.
   const autoTried = useRef(false);
   useEffect(() => {
     if (!started || step !== 0 || restored !== 'onboarding' || autoTried.current) return;
-    if (passkeysSupported()) {
-      // Marked when it actually runs, so an effect cleaned up before the timer fires still gets its try.
-      const autoSignIn = () => {
-        if (autoTried.current) return;
-        autoTried.current = true;
-        setPending(true);
-        signInWithPasskeyCredential({ quiet: true })
-          .then(enterWith)
-          .catch((e) => {
-            // A server error is worth showing; a cancel, no passkey or a refused sheet just shows Welcome.
-            if (e instanceof Error && !isNoPasskey(e)) setAuthError(e.message);
-            else if (!isPasskeyCancel(e) && !isNoPasskey(e)) console.warn('[passkey] automatic sign-in skipped:', passkeyErrorText(e));
-          })
-          .finally(() => setPending(false));
-      };
-      const timer = setTimeout(autoSignIn, 0);
-      return () => clearTimeout(timer);
-    }
-    autoTried.current = true;
-    Promise.all([hasWallet(), passkeyEnabled()]).then(([wallet, on]) => {
-      if (wallet && on) void authenticate();
-    });
+    const autoSignIn = async () => {
+      if (autoTried.current) return;
+      autoTried.current = true;
+      const [wallet, on] = await Promise.all([hasWallet(), passkeyEnabled()]);
+      if (wallet) {
+        // The account's wallet is here: Face ID opens it. (Turned off in Settings: Welcome, with its button.)
+        if (on) void authenticate();
+        return;
+      }
+      if (!passkeysSupported()) return;
+      setPending(true);
+      signInWithPasskeyCredential({ quiet: true })
+        .then(enterWith)
+        .catch((e) => {
+          // A server error is worth showing; a cancel, no passkey or a refused sheet just shows Welcome.
+          if (e instanceof Error && !isNoPasskey(e)) setAuthError(e.message);
+          else if (!isPasskeyCancel(e) && !isNoPasskey(e)) console.warn('[passkey] automatic sign-in skipped:', passkeyErrorText(e));
+        })
+        .finally(() => setPending(false));
+    };
+    // Marked when it actually runs, so an effect cleaned up before the timer fires still gets its try.
+    const timer = setTimeout(() => void autoSignIn(), 0);
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [started, step, restored]);
 
