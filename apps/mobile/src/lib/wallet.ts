@@ -6,7 +6,8 @@ import { createPublicClient, createWalletClient, http, type Chain, type Hex } fr
 import { english, generateMnemonic, mnemonicToAccount, type HDAccount } from 'viem/accounts';
 import { base, baseSepolia } from 'viem/chains';
 
-import { getSignInMessage, signOut as endSession, verifySignIn, type Session } from './api';
+import { getSignInMessage, setReauth, signOut as endSession, verifySignIn, type Session } from './api';
+import { sessionAddress } from './api';
 import { t } from './i18n';
 import { clearPin } from './pin';
 
@@ -160,6 +161,9 @@ export async function signInWithPasskey(): Promise<Session | null> {
   return account ? signIn(account) : null;
 }
 
+// The server ended the session: sign in again with the wallet on this phone, no phrase needed.
+setReauth(() => signInWithPasskey());
+
 /** Sign-up: makes the wallet on this phone and signs in with it. */
 export async function createAccount(): Promise<Session> {
   const existing = await loadAccount();
@@ -188,6 +192,32 @@ export async function recoveryPhrase(): Promise<string> {
 /** The wallet's address. */
 export async function walletAddress(): Promise<string> {
   return (await requireAccount()).address;
+}
+
+/** The address to show things for: the wallet's, or the signed-in account's on a phone that doesn't hold the wallet yet. */
+export async function accountAddress(): Promise<string> {
+  const account = await loadAccount().catch(() => null);
+  if (account) return account.address;
+  const address = await sessionAddress();
+  if (!address) throw new Error(t('errors.noWalletSignIn'));
+  return address;
+}
+
+/**
+ * Puts the wallet back on this phone from its 12 words, for an account that's already signed in here. The words
+ * must be this account's own; any other wallet is refused and nothing is stored.
+ */
+export async function addWallet(raw: string, expected: string | null): Promise<void> {
+  const phrase = cleanPhrase(raw);
+  if (!phrase) throw new Error(t('errors.phraseLength'));
+  let account: HDAccount;
+  try {
+    account = accountFrom(phrase);
+  } catch {
+    throw new Error(t('errors.phraseInvalid'));
+  }
+  if (expected && account.address.toLowerCase() !== expected.toLowerCase()) throw new Error(t('errors.phraseOtherAccount'));
+  await importWallet(phrase);
 }
 
 /** Signs out and clears the wallet from this phone. Without the recovery phrase it cannot be brought back. */

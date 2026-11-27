@@ -154,7 +154,46 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
 }
 
-async function send<T>(path: string, init: RequestInit) {
+/**
+ * Set by the wallet: signs in again with the wallet on this phone and stores the new session. Used when the
+ * server stops accepting the session mid-use (signed out elsewhere, secret changed), so nobody has to type
+ * their 12 words just because a session ended.
+ */
+let reauth: (() => Promise<unknown>) | null = null;
+let reauthing: Promise<boolean> | null = null;
+export function setReauth(fn: () => Promise<unknown>) {
+  reauth = fn;
+}
+
+/** One re-sign-in at a time, however many requests were rejected together. False if there's no wallet to do it with. */
+function signBackIn(): Promise<boolean> {
+  if (!reauth) return Promise.resolve(false);
+  reauthing ??= reauth()
+    .then((session) => !!session)
+    .finally(() => {
+      reauthing = null;
+    });
+  return reauthing;
+}
+
+async function send<T>(path: string, init: RequestInit): Promise<T> {
+  try {
+    return await sendOnce<T>(path, init);
+  } catch (err) {
+    // A rejected session on a normal request: sign back in with the wallet here (the session only; the wallet is
+    // never touched) and try once more. Sign-in calls themselves are excluded, so this can't loop.
+    if (!(err instanceof ApiError) || err.status !== 401 || path.startsWith('/v1/auth/') || !token) throw err;
+    const signedBack = await signBackIn().catch((e) => {
+      // Offline or server trouble while signing back in: say that, not "signed out", so nobody is logged out for it.
+      if (e instanceof ApiError && e.code === 'offline') throw e;
+      return false;
+    });
+    if (!signedBack) throw err;
+    return sendOnce<T>(path, init);
+  }
+}
+
+async function sendOnce<T>(path: string, init: RequestInit) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), init.timeoutMs ?? TIMEOUT_MS);
   init.signal?.addEventListener('abort', () => controller.abort());
@@ -438,6 +477,14 @@ export async function signOut() {
   await Promise.all([TOKEN_KEY, ADDRESS_KEY, USER_KEY, PUSH_TOKEN_KEY].map((key) => SecureStore.deleteItemAsync(key)));
   // An alert-switch change that never reached the server belongs to this account; don't send it for the next one.
   await AsyncStorage.removeItem('stokd.prefs.pending').catch(() => {});
+}
+
+/** The address of the account signed in on this phone, whether or not its wallet is here. */
+export async function sessionAddress(): Promise<string | null> {
+  const stored = await readSecure(ADDRESS_KEY);
+  if (stored) return stored;
+  const current = token ?? (await readSecure(TOKEN_KEY));
+  return current ? addressFromToken(current) : null;
 }
 
 /** Whether a session is held on this phone (not whether the server still accepts it). */
