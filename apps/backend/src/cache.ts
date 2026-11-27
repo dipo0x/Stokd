@@ -14,7 +14,8 @@ const log = rootLog.child({ mod: 'cache' });
  * Bump when a cached shape changes, so a deploy never reads the old one. The chain is in it so staging (Base Sepolia)
  * and production (Base mainnet) can share one Redis without ever reading each other's answers.
  */
-const PREFIX = `stokd:v2:${env.SQUAD_CHAIN_ID}:`;
+// Local runs share the Redis but never the production keys.
+const PREFIX = `stokd:v2:${env.NODE_ENV === 'production' ? '' : 'dev:'}${env.SQUAD_CHAIN_ID}:`;
 const MISS = Symbol('miss');
 
 const redis = env.REDIS_URL
@@ -22,7 +23,7 @@ const redis = env.REDIS_URL
       // Fail fast while disconnected rather than queueing: the source is always a fallback.
       enableOfflineQueue: false,
       maxRetriesPerRequest: 1,
-      connectTimeout: 2_000,
+      connectTimeout: env.NODE_ENV === 'production' ? 2_000 : 8_000,
       // A Redis that is up but stuck must not hang requests either: give up on a command after 1s.
       commandTimeout: 1_000,
       // Reconnect forever, backing off to at most 5s apart with jitter, so a Redis outage is not hammered.
