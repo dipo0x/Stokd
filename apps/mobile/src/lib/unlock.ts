@@ -91,3 +91,24 @@ export async function setPasskeyEnabled(on: boolean) {
     /* the default (on) applies */
   }
 }
+
+const OFFERED_KEY = 'stokd.passkey.offered';
+
+/** Whether "turn on passkey?" was already put to the person on this phone. It is asked once, never on every sign-in. */
+export async function passkeyOffered(): Promise<boolean> {
+  try {
+    const SecureStore = require('expo-secure-store') as typeof import('expo-secure-store');
+    return (await SecureStore.getItemAsync(OFFERED_KEY)) === 'yes';
+  } catch {
+    return true;
+  }
+}
+
+export async function markPasskeyOffered() {
+  try {
+    const SecureStore = require('expo-secure-store') as typeof import('expo-secure-store');
+    await SecureStore.setItemAsync(OFFERED_KEY, 'yes');
+  } catch {
+    /* it may be asked again next time */
+  }
+}
