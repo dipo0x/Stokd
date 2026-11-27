@@ -38,7 +38,7 @@
 /* ---------------------------------------------------------------- grid */
 .tm-grid {
   display: grid; gap: var(--tm-gap); align-items: start;
-  grid-template-columns: 252px minmax(0, 1fr) 324px;
+  grid-template-columns: 272px minmax(0, 1fr) 348px;
   grid-template-areas: "list head side" "list chart side" "list tabs side";
   grid-template-rows: auto auto 1fr;
 }
@@ -47,12 +47,16 @@
 .tm-a-chart { grid-area: chart; min-width: 0; }
 .tm-a-tabs { grid-area: tabs; min-width: 0; }
 .tm-a-side { grid-area: side; display: flex; flex-direction: column; gap: var(--tm-gap); min-width: 0; }
+/* Tighter, but the list stays down the left side until there really is no room (Ask Stokd open eats width). */
 @container (max-width: 1120px) {
+  .tm-grid { grid-template-columns: 224px minmax(0, 1fr) 308px; }
+}
+@container (max-width: 880px) {
   .tm-grid { grid-template-columns: minmax(0, 1fr) 316px; grid-template-areas: "head side" "chart side" "tabs side" "list list"; grid-template-rows: auto auto auto auto; }
   .tm-a-list { position: static; }
   .tm-markets { max-height: 460px !important; }
 }
-@container (max-width: 800px) {
+@container (max-width: 700px) {
   .tm-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "chart" "side" "tabs" "list"; }
 }
 
@@ -437,7 +441,6 @@
 
 /* Quieter edges, rounder cards. */
 .tm { --tm-r: 16px; --tm-gap: 14px; --tm-hair: color-mix(in srgb, var(--fg) 8%, transparent); }
-.tm-grid { grid-template-columns: 272px minmax(0, 1fr) 348px; }
 .tm-a-list { top: calc(var(--bar-h) + 14px); }
 .tm-markets { max-height: calc(100vh - var(--bar-h) - 28px); }
 
