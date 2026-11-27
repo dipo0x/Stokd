@@ -10,8 +10,14 @@ import { cachePing, shared } from '../cache.js';
 
 // A short in-process memo, not the shared cache: that one serves stale answers on failure, which a status page must never do.
 let last: { at: number; report: Promise<Awaited<ReturnType<typeof build>>> } | null = null;
+// The newest report that actually finished, for the front page to show while the next one is still running.
+let finished: Awaited<ReturnType<typeof build>> | null = null;
 function fresh() {
-  if (!last || Date.now() - last.at > 20_000) last = { at: Date.now(), report: build() };
+  if (!last || Date.now() - last.at > 20_000) {
+    const report = build();
+    last = { at: Date.now(), report };
+    report.then((r) => (finished = r)).catch(() => {});
+  }
   return last.report;
 }
 import { publicClient } from '../chain/client.js';
@@ -135,6 +141,17 @@ async function build() {
     chainId: env.SQUAD_CHAIN_ID,
     checks,
   } as const;
+}
+
+/**
+ * The overall state for the API's front page. Shares the 20-second report above (so the page can't be used to
+ * hammer anything) and waits for it only briefly: `unknown` rather than a slow page or a made-up "up".
+ */
+export async function healthSummary(waitMs = 2000): Promise<{ status: 'up' | 'degraded' | 'down' | 'unknown'; checkedAt: string | null }> {
+  const now = await Promise.race([fresh(), new Promise<null>((done) => setTimeout(() => done(null), waitMs).unref?.())]).catch(() => null);
+  // Still running: the last finished report, if it is recent enough to mean something (the page says how old it is).
+  const report = now ?? (finished && Date.now() - new Date(finished.checkedAt).getTime() < 10 * 60_000 ? finished : null);
+  return report ? { status: report.status, checkedAt: report.checkedAt } : { status: 'unknown', checkedAt: null };
 }
 
 export async function healthRoutes(app: FastifyInstance) {

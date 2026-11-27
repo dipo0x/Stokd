@@ -7,9 +7,9 @@
  * A native Modal, so it sits above sheets that are already open (Settings, Ask) as well as the tabs.
  */
 import * as Haptics from 'expo-haptics';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { router } from 'expo-router';
-import { Alert, Animated, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Animated, AppState, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GlassSurface } from '@/components/Glass';
@@ -78,7 +78,21 @@ function LockScreen({ setupOnly, cancellable }: { setupOnly: boolean; cancellabl
     } else if (r === 'unavailable') setBio(false);
   }, [busy, t]);
 
-  // Which screen, and Face ID straight away when it's on.
+  // The lock shows the moment the app goes to the background, where iOS refuses a Face ID prompt. So it is asked
+  // again each time the app comes back (from the background only: the Face ID sheet itself only makes the app
+  // inactive, and asking on that would loop).
+  const latest = useRef({ ask: faceId, ready: false });
+  latest.current = { ask: faceId, ready: step.kind === 'enter' && bio };
+  useEffect(() => {
+    let was = AppState.currentState;
+    const sub = AppState.addEventListener('change', (next) => {
+      if (was === 'background' && next === 'active' && latest.current.ready) void latest.current.ask();
+      was = next;
+    });
+    return () => sub.remove();
+  }, []);
+
+  // Which screen, and Face ID straight away when it's on and the app is in front.
   useEffect(() => {
     // Change PIN: the current one first, on this keypad. No PIN yet: straight to making one.
     if (setupOnly) return void hasPin().then((pin) => setStep({ kind: pin ? 'current' : 'create' }));
@@ -88,7 +102,7 @@ function LockScreen({ setupOnly, cancellable }: { setupOnly: boolean; cancellabl
       if (tries >= MAX_TRIES) return setStep({ kind: 'tooMany' });
       setStep({ kind: 'enter' });
       setBio(on);
-      if (on) void faceId();
+      if (on && AppState.currentState === 'active') void faceId();
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setupOnly]);
