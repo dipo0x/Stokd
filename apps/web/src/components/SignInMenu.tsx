@@ -108,7 +108,7 @@ function PhonePairing({ onBack }: { onBack: () => void }) {
         <li>{t('signin.phone.step2')}</li>
       </ol>
       <div className="si-status">
-        {state === 'waiting' && <><span className="si-pulse" />{t('signin.phone.waiting', { s: left })}</>}
+        {state === 'waiting' && t('signin.phone.waiting', { s: left })}
         {state === 'expired' && t('signin.phone.expired')}
         {state === 'declined' && t('signin.phone.declined')}
         {state === 'error' && t('signin.phone.error')}

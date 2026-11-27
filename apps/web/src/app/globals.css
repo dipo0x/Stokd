@@ -409,8 +409,6 @@ a.row:hover { background: var(--card2); }
 .si-steps { margin: 18px 0 0; padding: 0 0 0 20px; color: var(--mute); font-size: 13.5px; line-height: 1.5; display: grid; gap: 4px; width: 100%; max-width: 320px; }
 .si-steps li::marker { color: var(--dim); font-weight: 600; }
 .si-status { display: flex; align-items: center; gap: 8px; margin-top: 14px; min-height: 20px; color: var(--mute); font-size: 12.5px; }
-.si-pulse { width: 7px; height: 7px; border-radius: 99px; background: var(--up); animation: si-pulse 1.6s ease-in-out infinite; }
-@keyframes si-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
 .login .box.si-box .si-card { margin-top: 4px; }
 .cx-signin { margin-top: 22px; }
 .cx-signin .si-card { padding: 0; border: 0; background: none; box-shadow: none; }
