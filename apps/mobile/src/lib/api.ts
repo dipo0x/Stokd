@@ -547,6 +547,9 @@ export async function fetchOpenSquads(limit = 30, opts: ReadOptions = {}) {
   return squads;
 }
 
+/** Whether Stokd is taking buys right now (it isn't over a weekend or US market holiday), the same for every stock. */
+export const fetchBuying = (opts: ReadOptions = {}) => request<BuyingPause>('/v1/buying', opts);
+
 /** The signed-in wallet's USDC cash balance, in 6-decimal base units. */
 export async function fetchBalance(opts: ReadOptions = {}) {
   const { usdc } = await request<{ usdc: string; configured: boolean }>('/v1/me/balance', opts);

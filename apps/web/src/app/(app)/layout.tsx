@@ -15,6 +15,7 @@ import { useT, type Key } from '@/lib/i18n';
 import { AskPanel, useAskOpen } from '@/components/AskPanel';
 import { SignInMenu } from '@/components/SignInMenu';
 import { ResidenceHost } from '@/components/Residence';
+import { NavProgress } from '@/components/NavProgress';
 import { logoSrc } from '@/lib/logo';
 
 const NAV: { href: string; label: Key; icon: string }[] = [
@@ -137,6 +138,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <AskPanel />
       {/* Where you live + "not a US person": opened by any Buy button or a 451 from the server. */}
       <ResidenceHost />
+      <NavProgress />
     </div>
   );
 }

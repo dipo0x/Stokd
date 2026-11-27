@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api, ApiError, type Equivalent, type EquivalentOrder, type EquivalentQuote, type StockEquivalent, type TradeRoute } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { useBuying } from '@/lib/buying';
 import { ensureCanTrade, useTradeGate } from '@/lib/eligibility';
 import { TradeBlocked } from '@/components/Residence';
 import { ReceiptLinks } from '@/components/ReceiptLinks';
@@ -71,12 +72,15 @@ function EquivalentPanel({ e, symbol, unitPrice }: { e: Equivalent; symbol: stri
   const units = dollars >= MIN_USD && dollars <= MAX_USD ? String(Math.round(dollars * 1e6)) : null;
   const shares = quote ? Number(quote.amountOut) / 10 ** e.decimals : null;
   const closed = ondo && !e.tradingOpen;
+  // Buying is paused for every stock at once: don't price an order that can't be placed.
+  const buyingNow = useBuying();
+  const paused = buyingNow.paused || !!quote?.buyingPaused;
 
   // Price the amount after a short pause; a newer amount cancels the older request.
   useEffect(() => {
     setQuote(null);
     setProblem(null);
-    if (!units || order || closed) {
+    if (!units || order || closed || buyingNow.paused) {
       setQuoting(false);
       return;
     }
@@ -99,7 +103,7 @@ function EquivalentPanel({ e, symbol, unitPrice }: { e: Equivalent; symbol: stri
       clearTimeout(timer);
       ctl.abort();
     };
-  }, [units, e.mint, order, closed, t]);
+  }, [units, e.mint, order, closed, buyingNow.paused, t]);
 
   // Follow the order until it's finished: Relay's delivery, or every stage of an Ondo order.
   useEffect(() => {
@@ -214,6 +218,8 @@ function EquivalentPanel({ e, symbol, unitPrice }: { e: Equivalent; symbol: stri
             <b className={`num ${quoting ? 'tm-pulse' : ''}`}>{shares == null ? (quoting ? '…' : '—') : `${tokenAmount(shares)} ${e.symbol}`}</b>
           </div>
 
+          {paused && !quote && <div className="tm-note">{t('stock.trade.buyingPaused', { when: resumeTime(buyingNow.resumesAt) })}</div>}
+
           {quote ? (
             <>
             <dl className="tm-details">
@@ -245,8 +251,8 @@ function EquivalentPanel({ e, symbol, unitPrice }: { e: Equivalent; symbol: stri
         <div className="tm-note">{ondo ? t('stock.eq.needAppOndo', { symbol: e.symbol }) : t('stock.xtrade.needApp')}</div>
       ) : (
         <>
-          <button className="tm-btn full buy" disabled={closed || !units || !quote || quoting || busy || !solana.data || !!quote?.buyingPaused} onClick={buy}>
-            {busy ? <><span className="tm-spin" />{t('stock.trade.confirmPasskey')}</> : quote?.buyingPaused ? t('stock.trade.buyingPausedButton') : label}
+          <button className="tm-btn full buy" disabled={closed || paused || !units || !quote || quoting || busy || !solana.data} onClick={buy}>
+            {busy ? <><span className="tm-spin" />{t('stock.trade.confirmPasskey')}</> : paused ? t('stock.trade.buyingPausedButton') : label}
           </button>
           {problem && <div className="tm-note bad">{problem}</div>}
         </>

@@ -1,17 +1,19 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { StateTag } from '@/components/StateTag';
 import type { Stock } from '@/lib/api';
 import { useT } from '@/lib/i18n';
-import { price, signedPct, tickerOf, tone } from './fmt';
+import { price, resumeTime, signedPct, tickerOf, tone } from './fmt';
 import { SIcon } from './icons';
 import { Sparkline } from './Sparkline';
 import { PriceSourceTag } from './PriceSourceTag';
 import { logoSrc } from '@/lib/logo';
+import { useBuying } from '@/lib/buying';
 
 type Filter = 'buyable' | 'all';
+type Group = 'open' | 'paused' | 'watch';
 
 /** How deep a stock's market is, wherever it's bought: its Base pool, else its xStock on Solana. */
 const depth = (s: Stock) => s.market?.liquidityUsd ?? s.xstock?.liquidityUsd ?? 0;
@@ -19,6 +21,7 @@ const depth = (s: Stock) => s.market?.liquidityUsd ?? s.xstock?.liquidityUsd ?? 
 /** Every stock as a market row; the open one is highlighted. Buyable ones first by default. */
 export function MarketList({ stocks, loading, current }: { stocks: Stock[] | undefined; loading: boolean; current: string }) {
   const t = useT();
+  const buying = useBuying();
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<Filter>('buyable');
   const onRef = useRef<HTMLAnchorElement>(null);
@@ -26,6 +29,9 @@ export function MarketList({ stocks, loading, current }: { stocks: Stock[] | und
   const buyable = (stocks ?? []).filter((s) => s.buyable);
   // Fall back to every stock if the list carries no market data.
   const useAll = filter === 'all' || buyable.length === 0;
+
+  /** Where a stock sits: buyable right now, buyable but paused (the weekend and market holiday pause covers every stock), or watch only. */
+  const groupOf = (s: Stock): Group => (!s.buyable ? 'watch' : buying.paused ? 'paused' : 'open');
 
   const list = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -64,13 +70,21 @@ export function MarketList({ stocks, loading, current }: { stocks: Stock[] | und
       </div>
       <div className="tm-markets-list" ref={listRef}>
         {loading && Array.from({ length: 9 }, (_, i) => <div key={i} className="skel" style={{ height: 44, margin: '6px 10px', borderRadius: 10 }} />)}
-        {list.map((s) => {
+        {list.map((s, i) => {
+          const group = groupOf(s);
+          const heading = i === 0 || groupOf(list[i - 1]) !== group;
           const on = s.address.toLowerCase() === current.toLowerCase();
           // The listed price (Chainlink NAV, or the xStock's market price); otherwise the price in its Base pool.
           const nav = s.price ? Number(s.price.value) : (s.market?.priceUsd ?? null);
           const ch = s.price ? s.price.change24hPct : (s.market?.change24hPct ?? null);
           return (
-            <Link key={s.address} ref={on ? onRef : undefined} href={`/stocks/${s.address}`} className={`tm-mrow ${on ? 'on' : ''}`} aria-current={on ? 'page' : undefined}>
+            <Fragment key={s.address}>
+            {heading && (
+              <div className={`tm-msect ${group}`}>
+                {group === 'open' ? t('stock.market.openNow') : group === 'paused' ? t('stock.market.pausedUntil', { when: resumeTime(buying.resumesAt) }) : t('stock.market.watchOnly')}
+              </div>
+            )}
+            <Link ref={on ? onRef : undefined} href={`/stocks/${s.address}`} className={`tm-mrow ${on ? 'on' : ''}`} aria-current={on ? 'page' : undefined}>
               <div className="tm-mlogo">{s.icon ? <img src={logoSrc(s.icon)} alt="" /> : tickerOf(s.symbol).slice(0, 3)}</div>
               <div className="tm-mname">
                 <div className="t">{tickerOf(s.symbol)}<StateTag state={s.state} /></div>
@@ -83,6 +97,7 @@ export function MarketList({ stocks, loading, current }: { stocks: Stock[] | und
                 {s.price && <PriceSourceTag price={s.price} notIssued={s.state === 'not_issued'} style={{ display: 'block', fontSize: 10, maxWidth: 110, overflow: 'hidden', textOverflow: 'ellipsis' }} />}
               </div>
             </Link>
+            </Fragment>
           );
         })}
         {!loading && list.length === 0 && <div className="tm-empty sm">{t('stock.market.noMatch', { q })}</div>}

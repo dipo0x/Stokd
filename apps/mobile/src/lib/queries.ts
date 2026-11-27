@@ -3,6 +3,7 @@ import {
   fetchAllowance,
   fetchMyAllowances,
   fetchBalance,
+  fetchBuying,
   fetchBoosts,
   fetchWalletBoosts,
   fetchStockMarket,
@@ -41,6 +42,8 @@ export const queries = {
   me: () => ({ key: 'me', staleMs: 5 * MINUTE, fetch: (priority, signal) => fetchMe({ priority, signal }) }) satisfies Query<unknown>,
   balance: () =>
     ({ key: 'me:balance', staleMs: 30 * SECOND, fetch: (priority, signal) => fetchBalance({ priority, signal }) }) satisfies Query<unknown>,
+  /** Whether buying is open right now. Same for everyone; checked before any quote so a paused stock isn't priced. */
+  buying: () => ({ key: 'buying', staleMs: MINUTE, fetch: (priority, signal) => fetchBuying({ priority, signal }) }) satisfies Query<unknown>,
   /**
    * The wallet's test-network USDC (base units, as a string), read straight from Base Sepolia. Cached and
    * saved like every other query, so Home opens with the last balance instead of $0 while the chain is read.

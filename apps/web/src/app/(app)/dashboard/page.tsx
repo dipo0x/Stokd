@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
+import { LoadError } from '@/components/LoadError';
 import { Skel, Stat, StockRow, Logo, useStockOf } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -59,6 +60,8 @@ export default function Dashboard() {
       <div className="sec"><h2>{t('dash.hot.title')}</h2><Link href="/stocks">{t('dash.hot.all')}</Link></div>
       <div className="card flat">
         {stocks.isLoading && <div style={{ padding: 18 }}><Skel h={160} /></div>}
+        {stocks.isError && <div style={{ padding: 14 }}><LoadError error={stocks.error} onRetry={() => void stocks.refetch()} /></div>}
+        {!stocks.isLoading && !stocks.isError && hot.length === 0 && <div style={{ padding: 18, color: 'var(--mute)' }}>{t('dash.hot.empty')}</div>}
         {hot.map((s) => <StockRow key={s.address} s={s} />)}
       </div>
     </>

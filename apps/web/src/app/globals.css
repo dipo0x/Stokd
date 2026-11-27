@@ -413,3 +413,12 @@ a.row:hover { background: var(--card2); }
 .cx-signin { margin-top: 22px; }
 .cx-signin .si-card { padding: 0; border: 0; background: none; box-shadow: none; }
 .cx-signin .si-back { top: -6px; left: -6px; }
+
+/* Navigation feedback (NavProgress): a bar along the top the moment a link is tapped, and a note when the next page is slow or offline. */
+.nav-bar { position: fixed; top: 0; left: 0; right: 0; height: 2px; z-index: 200; pointer-events: none; transform: scaleX(0); transform-origin: left; opacity: 0; background: var(--sage); }
+.nav-bar.on { opacity: 1; animation: nav-bar 12s cubic-bezier(.1, .6, .2, 1) forwards; }
+.nav-bar.off { background: var(--amber); }
+@keyframes nav-bar { 0% { transform: scaleX(0); } 12% { transform: scaleX(.35); } 100% { transform: scaleX(.92); } }
+.nav-note { position: fixed; top: 14px; left: 50%; z-index: 200; transform: translate(-50%, -8px); opacity: 0; pointer-events: none; max-width: calc(100vw - 32px); padding: 9px 16px; border-radius: 99px; border: 1px solid var(--line2); background: var(--card); color: var(--fg); font-size: 13px; box-shadow: 0 8px 28px rgba(0, 0, 0, .22); transition: opacity .2s, transform .2s; }
+.nav-note.on { opacity: 1; transform: translate(-50%, 0); }
+@media (prefers-reduced-motion: reduce) { .nav-bar.on { animation: none; transform: scaleX(.6); } .nav-note { transition: none; } }
