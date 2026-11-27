@@ -3,10 +3,12 @@ import { createRequire } from 'node:module';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { env } from '../env.js';
+import { healthSummary } from './health.js';
 
 /**
- * The API's front door. Whoever knocks gets an answer in their own language: a small page for a browser,
- * a banner for curl, JSON for everything else. Every value is live (version, uptime, chain); nothing is made up.
+ * The API's front door. Whoever knocks gets an answer in their own language: a reference page for a browser,
+ * plain text for curl, JSON for everything else. Every value is live (the dependency checks, version, uptime,
+ * network); nothing on it is decoration or made up.
  */
 
 const { version } = createRequire(import.meta.url)('../../package.json') as { version: string };
@@ -15,24 +17,37 @@ const CHAINS: Record<number, string> = { 8453: 'Base', 84532: 'Base Sepolia' };
 const API = env.API_PUBLIC_URL.replace(/\/$/, '');
 const APP = env.APP_URL.replace(/\/$/, '');
 
-function uptime() {
-  const s = Math.floor((Date.now() - BOOTED) / 1000);
+type State = 'up' | 'degraded' | 'down' | 'unknown';
+const STATE_LABEL: Record<State, string> = { up: 'Operational', degraded: 'Degraded', down: 'Down', unknown: 'Not yet checked' };
+
+/** The public routes worth knowing first. Each one exists; the table is not a full listing. */
+const ROUTES = [
+  { method: 'GET', path: '/v1/stocks', note: 'Every listed stock with its price and 24-hour change.' },
+  { method: 'GET', path: '/v1/stocks/{address}/detail', note: 'One stock’s page: quote, chart, company, financials, news.' },
+  { method: 'GET', path: '/v1/stocks/{address}/chart', note: 'Price history. Add ?range=1D, 1W, 1M or ALL.' },
+  { method: 'GET', path: '/v1/health', note: 'Dependency checks. Answers 503 when a critical one fails.' },
+  { method: 'POST', path: '/mcp', note: 'Model Context Protocol server, for AI agents.' },
+] as const;
+
+function span(ms: number) {
+  const s = Math.max(0, Math.floor(ms / 1000));
   const d = Math.floor(s / 86_400);
   const h = Math.floor((s % 86_400) / 3600);
   const m = Math.floor((s % 3600) / 60);
-  return d ? `${d}d ${h}h ${m}m` : h ? `${h}h ${m}m` : m ? `${m}m ${s % 60}s` : `${s}s`;
+  return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : m ? `${m}m ${s % 60}s` : `${s}s`;
 }
 
-function about() {
-  const chain = CHAINS[env.SQUAD_CHAIN_ID] ?? `chain ${env.SQUAD_CHAIN_ID}`;
+async function about() {
+  const health = await healthSummary();
   return {
     name: 'Stokd API',
-    tagline: 'Buy tokenized US stocks with your friends, one squad at a time. On Base.',
-    status: 'up',
+    tagline: 'The service behind the Stokd app and website: stock prices, squads and accounts.',
+    status: health.status,
     version,
-    uptime: uptime(),
+    uptime: span(Date.now() - BOOTED),
     time: new Date().toISOString(),
-    squads: { chain, chainId: env.SQUAD_CHAIN_ID },
+    checkedAt: health.checkedAt,
+    squads: { chain: CHAINS[env.SQUAD_CHAIN_ID] ?? `chain ${env.SQUAD_CHAIN_ID}`, chainId: env.SQUAD_CHAIN_ID },
     links: {
       app: APP,
       status: `${APP}/status`,
@@ -42,84 +57,62 @@ function about() {
     },
   };
 }
+type About = Awaited<ReturnType<typeof about>>;
 
-const BANNER = String.raw`
-   ███████╗████████╗ ██████╗ ██╗  ██╗██████╗
-   ██╔════╝╚══██╔══╝██╔═══██╗██║ ██╔╝██╔══██╗
-   ███████╗   ██║   ██║   ██║█████╔╝ ██║  ██║
-   ╚════██║   ██║   ██║   ██║██╔═██╗ ██║  ██║
-   ███████║   ██║   ╚██████╔╝██║  ██╗██████╔╝
-   ╚══════╝   ╚═╝    ╚═════╝ ╚═╝  ╚═╝╚═════╝ `;
+function text(a: About) {
+  const pad = (k: string) => k.padEnd(9);
+  return `Stokd API
 
-function text() {
-  const a = about();
-  return `${BANNER}
+${pad('status')}${STATE_LABEL[a.status].toLowerCase()}
+${pad('network')}${a.squads.chain} (${a.squads.chainId})
+${pad('version')}${a.version}
+${pad('uptime')}${a.uptime}
 
-   ${a.tagline}
+${ROUTES.map((r) => `${r.method.padEnd(5)}${r.path}`).join('\n')}
 
-   status   ● ${a.status}
-   version  ${a.version}
-   uptime   ${a.uptime}
-   squads   ${a.squads.chain} (${a.squads.chainId})
+${pad('app')}${a.links.app}
+${pad('status')}${a.links.status}
+${pad('agents')}${a.links.agents.setup}
 
-   app      ${a.links.app}
-   status   ${a.links.status}
-   stocks   ${a.links.stocks}
-   agents   ${a.links.agents.mcp}
-
-   Ask for JSON with: curl -H 'accept: application/json' ${API}/
+JSON: curl -H 'accept: application/json' ${API}/
 `;
 }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+const host = (url: string) => url.replace(/^https?:\/\//, '');
 
-function html() {
-  const a = about();
-  const link = (label: string, href: string) => `<a href="${esc(href)}"><span>${esc(label)}</span><b>${esc(href.replace(/^https?:\/\//, ''))}</b></a>`;
+function html(a: About) {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Stokd API</title><meta name="robots" content="noindex">
+<meta name="color-scheme" content="dark light"><meta name="robots" content="noindex">
+<title>Stokd API</title>
 <style>
-:root{--bg:#0c0b0a;--card:#171614;--line:#2a2825;--fg:#edebe6;--mute:#8f8b83;--gold:#d9d0ae;--up:#2fd574}
-*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--fg)}
-body{min-height:100vh;display:grid;place-items:center;padding:32px 16px;font:15px/1.6 ui-sans-serif,-apple-system,"Segoe UI",sans-serif;
-background:radial-gradient(60% 50% at 50% 0%,rgba(217,208,174,.13),transparent 70%),var(--bg)}
-main{width:min(560px,100%)}
-.mark{font-size:13px;letter-spacing:.18em;text-transform:uppercase;color:var(--gold)}
-h1{margin:10px 0 6px;font-size:clamp(34px,7vw,48px);line-height:1.05;letter-spacing:-.04em}
-h1 em{font-style:normal;color:var(--gold)}
-p{margin:0;color:var(--mute)}
-.live{margin-top:22px;display:inline-flex;align-items:center;gap:10px;padding:8px 14px;border:1px solid var(--line);border-radius:999px;background:var(--card);font-size:13px}
-.live i{width:8px;height:8px;border-radius:50%;background:var(--up);box-shadow:0 0 0 0 rgba(47,213,116,.6);animation:pulse 2s infinite}
-@keyframes pulse{70%{box-shadow:0 0 0 9px rgba(47,213,116,0)}100%{box-shadow:0 0 0 0 rgba(47,213,116,0)}}
-dl{margin:22px 0 0;display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-dl div{padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
-dt{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--mute)}dd{margin:4px 0 0;font:600 15px ui-monospace,Menlo,monospace}
-nav{margin-top:22px;display:grid;gap:8px}
-nav a{display:flex;justify-content:space-between;gap:16px;padding:13px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--fg);text-decoration:none;transition:border-color .2s,transform .2s}
-nav a:hover{border-color:var(--gold);transform:translateX(3px)}
-nav span{color:var(--mute)}nav b{font:500 13px ui-monospace,Menlo,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-footer{margin-top:22px;font:12px ui-monospace,Menlo,monospace;color:var(--mute)}
-@media (max-width:480px){dl{grid-template-columns:1fr 1fr}}
-@media (prefers-reduced-motion:reduce){.live i{animation:none}nav a{transition:none}}
+:root{--bg:#0b0b0a;--fg:#e9e7e1;--mute:#8b877f;--line:#252320;--accent:#d3cba9}
+@media (prefers-color-scheme:light){:root{--bg:#fbfaf7;--fg:#1b1a17;--mute:#6d6961;--line:#e3dfd6;--accent:#5d5434}}
+*{box-sizing:border-box}
+html{background:var(--bg);color:var(--fg);-webkit-text-size-adjust:100%}
+body{margin:0;font:15px/1.6 ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:720px;margin:0 auto;padding:72px 24px 96px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600;letter-spacing:-.01em}
+.brand svg{display:block}
+.brand span{color:var(--mute);font-weight:500}
+h1{margin:56px 0 0;font-size:34px;line-height:1.15;font-weight:600;letter-spacing:-.025em}
+a{color:var(--fg);text-decoration-color:var(--line);text-underline-offset:3px}
+a:hover{text-decoration-color:var(--accent);color:var(--accent)}
+footer{margin-top:56px;display:flex;flex-wrap:wrap;gap:8px 28px;color:var(--mute);font-size:14px}
+@media (max-width:560px){main{padding-top:48px}h1{margin-top:40px;font-size:28px}}
 </style></head>
 <body><main>
-<div class="mark">Stokd · API</div>
-<h1>You found the <em>engine room.</em></h1>
-<p>${esc(a.tagline)} The app lives at the link below; this is what powers it.</p>
-<div class="live"><i></i>All systems answering · up ${esc(a.uptime)}</div>
-<dl>
-<div><dt>Version</dt><dd>${esc(a.version)}</dd></div>
-<div><dt>Squads on</dt><dd>${esc(a.squads.chain)}</dd></div>
-<div><dt>Chain id</dt><dd>${a.squads.chainId}</dd></div>
-</dl>
-<nav>
-${link('Open the app', a.links.app)}
-${link('Live status', a.links.status)}
-${link('Stocks, as JSON', a.links.stocks)}
-${link('Connect an AI agent', a.links.agents.setup)}
-</nav>
-<footer>curl ${esc(API)}/ for the banner · ask for application/json for data</footer>
+<div class="brand"><svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><rect x="1" y="11" width="4.5" height="8" rx="2.25"/><rect x="7.75" y="6" width="4.5" height="13" rx="2.25"/><rect x="14.5" y="1" width="4.5" height="18" rx="2.25"/></svg>Stokd <span>API</span></div>
+
+<h1>Stokd API</h1>
+
+<footer>
+<a href="${esc(a.links.app)}">${esc(host(a.links.app))}</a>
+<a href="${esc(a.links.status)}">Full status</a>
+<a href="${esc(a.links.agents.setup)}">Agents</a>
+<a href="${esc(a.links.health)}">Health JSON</a>
+</footer>
 </main></body></html>`;
 }
 
@@ -134,17 +127,18 @@ function wants(req: FastifyRequest) {
 export async function rootRoutes(app: FastifyInstance) {
   app.get('/', async (req, reply) => {
     reply.header('vary', 'accept, user-agent').header('cache-control', 'no-store');
+    const a = await about();
     switch (wants(req)) {
       case 'html':
         // Inline styles only, no scripts, nothing loaded from elsewhere.
         return reply
           .header('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
           .type('text/html; charset=utf-8')
-          .send(html());
+          .send(html(a));
       case 'text':
-        return reply.type('text/plain; charset=utf-8').send(text());
+        return reply.type('text/plain; charset=utf-8').send(text(a));
       default:
-        return about();
+        return a;
     }
   });
 }
