@@ -31,7 +31,7 @@ import {
 import { fetchConfig } from './api';
 import type { Query } from './cache';
 import { squadUsdcBalance } from './squadChain';
-import { walletAddress } from './wallet';
+import { accountAddress } from './wallet';
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -50,7 +50,7 @@ export const queries = {
       key: 'me:balance:testnet',
       staleMs: 30 * SECOND,
       fetch: async () => {
-        const [cfg, address] = await Promise.all([fetchConfig(), walletAddress()]);
+        const [cfg, address] = await Promise.all([fetchConfig(), accountAddress()]);
         return (await squadUsdcBalance(cfg, address)).toString();
       },
     }) satisfies Query<unknown>,

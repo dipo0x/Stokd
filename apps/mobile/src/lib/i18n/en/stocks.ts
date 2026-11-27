@@ -118,8 +118,8 @@ export const stocks = {
   'stocks.fin.equity': 'Shareholders’ equity',
 
   // Stock page: squads, holders, news
-  'stocks.squads.title': 'Buy {ticker} together',
-  'stocks.squads.note': 'Squads split one purchase. Shares go to each person’s own wallet.',
+  'stocks.squads.title': 'Or buy {ticker} with friends',
+  'stocks.squads.note': 'Optional. Squads split one purchase. Shares go to each person’s own wallet.',
   'stocks.squads.none': 'No squads open for {ticker} right now.',
   'stocks.holders.title': 'Holders on Stokd',
   'stocks.holders.note': 'Members whose wallet holds this token right now',

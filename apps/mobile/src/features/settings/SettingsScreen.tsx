@@ -21,12 +21,13 @@ import { isChosen, LOCALES, needsRelaunch, setLocale, t as tr, useLocale, useT }
 import { setViewNetwork, useCash } from '@/lib/network';
 import { queries } from '@/lib/queries';
 import { DEFAULT_PREFS, readAlertPrefs, saveAlertPrefs, syncPush, type AlertPrefs } from '@/lib/push';
-import { signOut } from '@/lib/wallet';
+import { hasWallet, signOut } from '@/lib/wallet';
 import { openPinSetup } from '@/lib/appLock';
 import { colors, fonts, tracking, vivid } from '@/theme';
 
 import { CurrencyPicker } from './CurrencyPicker';
 import { LanguagePicker } from './LanguagePicker';
+import { AddWallet } from './AddWallet';
 import { RecoveryPhrase } from './RecoveryPhrase';
 
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
@@ -126,10 +127,13 @@ export function SettingsScreen() {
   const [currencyOpen, setCurrencyOpen] = useState(false);
   const [networkOpen, setNetworkOpen] = useState(false);
   const [showPhrase, setShowPhrase] = useState(false);
+  const [showAdd, setShowAdd] = useState(false);
+  const [walletHere, setWalletHere] = useState(true);
   const currency = useCurrency();
   const activeCurrency = CURRENCIES.find((c) => c.code === currency);
 
   useEffect(() => {
+    void hasWallet().then(setWalletHere);
     readAlertPrefs().then(setPrefs);
   }, []);
 
@@ -314,7 +318,11 @@ export function SettingsScreen() {
         </Group>
 
         <Group title={t('settings.group.security')}>
-          <Row icon="key" color={tint.indigo} title={t('settings.phrase')} note={t('settings.phrase.note')} onPress={() => setShowPhrase(true)} />
+          {walletHere ? (
+            <Row icon="key" color={tint.indigo} title={t('settings.phrase')} note={t('settings.phrase.note')} onPress={() => setShowPhrase(true)} />
+          ) : (
+            <Row icon="key" color={tint.indigo} title={t('settings.addWallet')} note={t('settings.addWallet.note')} onPress={() => setShowAdd(true)} />
+          )}
           <Row
             icon="lock"
             color={tint.green}
@@ -341,6 +349,7 @@ export function SettingsScreen() {
       </ScrollView>
 
       <RecoveryPhrase visible={showPhrase} onClose={() => setShowPhrase(false)} />
+      <AddWallet visible={showAdd} onClose={() => setShowAdd(false)} onAdded={() => setWalletHere(true)} />
 
       <OptionSheet
         visible={networkOpen}

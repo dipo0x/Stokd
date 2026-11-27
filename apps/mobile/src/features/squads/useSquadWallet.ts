@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { fetchConfig, type AppConfig } from '@/lib/api';
 import { squadUsdcBalance } from '@/lib/squadChain';
-import { walletAddress } from '@/lib/wallet';
+import { accountAddress } from '@/lib/wallet';
 
 type SquadWallet = { cfg: AppConfig; address: string; balance: bigint | null };
 
@@ -12,7 +12,7 @@ type SquadWallet = { cfg: AppConfig; address: string; balance: bigint | null };
  */
 async function load(): Promise<SquadWallet | null> {
   try {
-    const [cfg, address] = await Promise.all([fetchConfig(), walletAddress()]);
+    const [cfg, address] = await Promise.all([fetchConfig(), accountAddress()]);
     return { cfg, address, balance: await squadUsdcBalance(cfg, address).catch(() => null) };
   } catch {
     return null;

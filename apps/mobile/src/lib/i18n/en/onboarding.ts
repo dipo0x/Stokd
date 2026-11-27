@@ -7,7 +7,7 @@ export const onboarding = {
   'onboarding.welcome.headline1': 'Buy stocks with',
   'onboarding.welcome.headline2': 'your ',
   'onboarding.welcome.headline3': 'people.',
-  'onboarding.welcome.body': 'Tokenized stocks, bought together, held in your own wallet.',
+  'onboarding.welcome.body': 'Tokenized stocks, bought on your own or together, held in your own wallet.',
   'onboarding.welcome.passkey': 'Continue with passkey',
   'onboarding.welcome.continueEmail': 'Continue with email',
   'onboarding.welcome.signInFailed': 'Couldn’t sign in. Try again.',
