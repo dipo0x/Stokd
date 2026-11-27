@@ -14,6 +14,7 @@ const P = {
   plus: 'M12 5v14M5 12h14',
   news: 'M5 5h11v14H6a1 1 0 0 1-1-1zM16 9h3v9a1 1 0 0 1-1 1h-2M8 9h5M8 12h5M8 15h3',
   layers: 'M12 4 3 9l9 5 9-5zM3 14l9 5 9-5',
+  sliders: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
 } as const;
 
 export type StockIconName = keyof typeof P;

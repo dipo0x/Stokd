@@ -149,7 +149,7 @@ export type PriceMeta = {
 };
 /** The price as the stock page and list show it. */
 export type PriceInfo = { value: string; updatedAt: string; change24hPct: number | null; spark: number[] | null; source?: PriceSource } & PriceMeta;
-export type ChartSource = 'chainlink' | 'pool' | 'nasdaq';
+export type ChartSource = 'chainlink' | 'pool' | 'nasdaq' | 'history';
 /** Tokens created and redeemed on Base (mints and burns), and how supply moved. Amounts are whole tokens. */
 export type StockFlows = {
   supply: number | null;
@@ -346,6 +346,8 @@ type Api = {
   market: (a: string) => Promise<DexMarket | null>;
   live: (a: string, signal?: AbortSignal) => Promise<LiveSeries>;
   trades: (a: string, signal?: AbortSignal) => Promise<{ dex: string | null; trades: StockTrade[] }>;
+  /** Whether Stokd is taking buys right now; asked before any quote so a paused stock isn't priced for nothing. */
+  buying: () => Promise<BuyingPause>;
   quote: (a: string, side: TradeSide, amount: string, signal?: AbortSignal, router?: SwapRouter) => Promise<SwapQuote>;
   /** Unchecked: pass the result through assertSafeSwapCalls (lib/swapGuard) before it reaches the wallet. */
   swap: (a: string, side: TradeSide, amount: string) => Promise<{ quote: SwapQuote; calls: WalletCall[] }>;
@@ -429,6 +431,7 @@ export const api: Api = {
   market: (a) => request<{ market: DexMarket | null }>(`/v1/stocks/${a}/market`).then((r) => r.market),
   live: (a, signal) => request<LiveSeries>(`/v1/stocks/${a}/live`, { signal }),
   trades: (a, signal) => request<{ dex: string | null; trades: StockTrade[] }>(`/v1/stocks/${a}/trades`, { signal }),
+  buying: () => request<BuyingPause>('/v1/buying'),
   quote: (a, side, amount, signal, router) =>
     request<{ quote: SwapQuote }>(`/v1/stocks/${a}/quote?side=${side}&amount=${amount}${router ? `&router=${router}` : ''}`, { signal }).then((r) => r.quote),
   swap: (a, side, amount) => request<{ quote: SwapQuote; calls: WalletCall[] }>(`/v1/stocks/${a}/swap?side=${side}&amount=${amount}`),

@@ -10,10 +10,11 @@ import { TradeBlocked } from '@/components/Residence';
 import { useT } from '@/lib/i18n';
 import { assertSafeSwapCalls, UnsafeSwapError } from '@/lib/swapGuard';
 import { isUserCancel, sendCalls } from '@/lib/wallet';
+import { useBuying } from '@/lib/buying';
 import { basescan, fromUnits, price, resumeTime, short, tickerOf, toUnits, tokenAmount, usd, USDC_DECIMALS, venueName } from './fmt';
 import { useWalletFor } from './hooks';
 import { SIcon } from './icons';
-import { logoSrc } from '@/lib/logo';
+import { LogoImg } from '@/components/LogoImg';
 
 type Phase = 'edit' | 'sending' | 'waiting' | 'done';
 type Result = { amountOut: number; settled: boolean; requested?: boolean };
@@ -70,6 +71,9 @@ export function TradePanel({ stock, market, unitPrice, state }: Props) {
   const [phase, setPhase] = useState<Phase>('edit');
   const [quote, setQuote] = useState<SwapQuote | null>(null);
   const [quoting, setQuoting] = useState(false);
+  const buyingNow = useBuying();
+  // Buying is paused for every stock at once: don't price an order that can't be placed.
+  const closedBuy = side === 'buy' && buyingNow.paused;
   const [problem, setProblem] = useState<string | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   const [copied, setCopied] = useState(false);
@@ -109,7 +113,7 @@ export function TradePanel({ stock, market, unitPrice, state }: Props) {
   useEffect(() => {
     setQuote(null);
     setProblem(null);
-    if (!canTrade || phase !== 'edit' || !usable || (signedIn && short_)) {
+    if (closedBuy || !canTrade || phase !== 'edit' || !usable || (signedIn && short_)) {
       setQuoting(false);
       return;
     }
@@ -132,7 +136,7 @@ export function TradePanel({ stock, market, unitPrice, state }: Props) {
       clearTimeout(timer);
       ctl.abort();
     };
-  }, [canTrade, onlyVelora, phase, usable, short_, signedIn, amountIn, side, stock.address, t]);
+  }, [closedBuy, canTrade, onlyVelora, phase, usable, short_, signedIn, amountIn, side, stock.address, t]);
 
   const out = quote ? fromUnits(quote.amountOut, buy ? stock.decimals : USDC_DECIMALS) : null;
   const minOut = quote ? fromUnits(quote.minOut, buy ? stock.decimals : USDC_DECIMALS) : null;
@@ -226,7 +230,7 @@ export function TradePanel({ stock, market, unitPrice, state }: Props) {
             ? t('stock.trade.buyWithSponsor', { symbol: ticker, name: sponsorName })
             : t(buy ? 'stock.trade.buySymbol' : 'stock.trade.sellSymbol', { symbol: ticker });
   // Stokd doesn't take buys over a weekend or US market holiday; the quote says so, and when it opens again.
-  const paused = buy && !!quote?.buyingPaused;
+  const paused = buy && (buyingNow.paused || !!quote?.buyingPaused);
   const canSubmit = usable && !busy && !short_ && !paused && (asking || (!!quote && !quoting));
   const spendable = grant ? toInvestNow(grant) : usdc;
 
@@ -334,7 +338,7 @@ export function TradePanel({ stock, market, unitPrice, state }: Props) {
           <span className="unit">
             {buy ? 'USDC' : (
               <>
-                <span className="tm-unit-logo">{stock.icon ? <img src={logoSrc(stock.icon)} alt="" /> : null}</span>
+                <span className="tm-unit-logo"><LogoImg icon={stock.icon} fallback={null} /></span>
                 {ticker}
               </>
             )}
@@ -369,6 +373,8 @@ export function TradePanel({ stock, market, unitPrice, state }: Props) {
           </select>
         </label>
       )}
+
+      {paused && !quote && <div className="tm-note">{t('stock.trade.buyingPaused', { when: resumeTime(buyingNow.resumesAt) })}</div>}
 
       {quote ? (
         <>

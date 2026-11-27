@@ -65,6 +65,10 @@ async function judged(row: { address: string; symbol: string; decimals: number; 
 
 export async function tradeRoutes(app: FastifyInstance) {
   // Which stocks can be bought right now, with the venue and depth.
+  // Whether Stokd is taking buys right now (it isn't over a weekend or US market holiday), so apps can say so
+  // before asking for a quote. The same for every stock; the clock decides, and it changes at most hourly.
+  app.get('/v1/buying', async () => buyingState());
+
   app.get('/v1/markets', async () => ({ markets: await baseRoutes() }));
 
   app.get('/v1/stocks/:address/market', { config: { rateLimit: { max: 240, timeWindow: '1 minute' } } }, async (req) => {

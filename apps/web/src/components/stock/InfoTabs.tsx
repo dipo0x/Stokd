@@ -48,7 +48,6 @@ export function InfoTabs({ detail, ticker, tradable, onSolana, trades, squads, h
       <div className="tm-tabs" role="tablist">
         {tabs.filter((x) => !x.hide).map((x) => (
           <button key={x.id} role="tab" aria-selected={tab === x.id} className={tab === x.id ? 'on' : ''} onClick={() => { setPicked(true); setTab(x.id); }}>
-            {x.id === 'trades' && <i className="tm-livedot" />}
             {x.label}
             {x.count != null && x.count > 0 && <span className="tm-count num">{x.count}</span>}
           </button>

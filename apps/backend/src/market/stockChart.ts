@@ -7,9 +7,10 @@
 import { listPrices, type ListPrice } from './prices.js';
 import { dexMarkets, type DexMarket } from './dex.js';
 import { nasdaqTicker, shareDaily, shareIntraday, type SharePoint } from './nasdaq.js';
+import { shareHistory } from './shareHistory.js';
 import { poolCandlesWithin, type PoolRange } from './poolChart.js';
 
-export type ChartSource = 'chainlink' | 'pool' | 'nasdaq';
+export type ChartSource = 'chainlink' | 'pool' | 'nasdaq' | 'history';
 export type ChartRange = PoolRange;
 type Point = { t: number; v: number };
 
@@ -75,4 +76,17 @@ export async function stockPagePrice(row: StockRowLike, feedDay: Point[] | null)
     price: price ? { ...price, basis, ...(basis === 'share' && price.sharePrice != null ? { value: price.sharePrice.toFixed(2), multiplier: 1 } : {}) } : null,
     chart: { range: '1D' as const, points: chart.points, source: chart.source, basis: chart.basis },
   };
+}
+
+/**
+ * The chart's "All" range: the share's whole history since it listed (weekly closes), times the token's multiplier.
+ * Null when the history source has nothing, so the caller falls back to the shorter chart it had before.
+ */
+export async function allTimeChart(row: StockRowLike): Promise<{ points: Point[]; source: 'history'; basis: 'token' | 'share' } | null> {
+  const hist = await shareHistory(nasdaqTicker(row.symbol));
+  if (!hist) return null;
+  const shareOnly = isNotIssued(row);
+  const m = shareOnly ? 1 : row.multiplier || 1;
+  // About 450 points is plenty for a line, and keeps the reply small for a 40-year history.
+  return { points: thinPoints(hist, 450).map((p) => ({ t: p.t, v: p.v * m })), source: 'history', basis: shareOnly ? 'share' : 'token' };
 }

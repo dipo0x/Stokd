@@ -5,7 +5,7 @@ import { StateTag } from '@/components/StateTag';
 import { PriceSourceTag } from '@/components/stock/PriceSourceTag';
 import { api, type Stock } from '@/lib/api';
 import { pct } from '@/lib/format';
-import { logoSrc } from '@/lib/logo';
+import { LogoImg } from '@/components/LogoImg';
 
 /** A translated line whose [bracketed] words get their own style, so the sentence stays one key in every language. */
 export function marked(text: string, accent: (words: string) => ReactNode) {
@@ -33,7 +33,7 @@ export function useStockOf() {
 }
 
 export function Logo({ icon, symbol }: { icon?: string | null; symbol?: string | null }) {
-  return <div className="logo">{icon ? <img src={logoSrc(icon)} alt="" /> : (symbol ?? '?').slice(0, 3)}</div>;
+  return <div className="logo"><LogoImg icon={icon} fallback={(symbol ?? '?').slice(0, 3)} /></div>;
 }
 export function Change({ value }: { value: number | null | undefined }) {
   return <span className={`num ${value == null ? 'mute' : value >= 0 ? 'up' : 'down'}`}>{pct(value)}</span>;

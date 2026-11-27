@@ -75,8 +75,9 @@ export function priceSourceTitle(p: P | null | undefined, t: T, opts: { notIssue
 }
 
 /** The chart's source line when it isn't the Chainlink feed: the token's pool, or the underlying share. */
-export function chartSourceText(c: { source?: 'chainlink' | 'pool' | 'nasdaq' | null; basis?: 'token' | 'share' } | null | undefined, t: T, multiplier = 1): string | null {
+export function chartSourceText(c: { source?: 'chainlink' | 'pool' | 'nasdaq' | 'history' | null; basis?: 'token' | 'share' } | null | undefined, t: T, multiplier = 1): string | null {
   if (c?.source === 'pool') return t('chart.sourcePool');
+  if (c?.source === 'history') return c.basis !== 'share' && hasMultiplier(multiplier) ? t('chart.sourceHistoryX', { m: multiplierText(multiplier) }) : t('chart.sourceHistory');
   if (c?.source === 'nasdaq') return c.basis !== 'share' && hasMultiplier(multiplier) ? t('chart.sourceShareX', { m: multiplierText(multiplier) }) : t('chart.sourceShare');
   return null;
 }
