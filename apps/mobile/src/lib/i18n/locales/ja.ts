@@ -870,6 +870,8 @@ export const ja: Dict = {
   'stocks.sub.paused': '一時停止中',
   'stocks.sub.noneOpen': '現在購入できる銘柄はありません。購入は{when}に再開します。',
   'stocks.sub.nonePaused': '一時停止中の銘柄はありません。購入は受付中です。',
+  'chart.sourceHistory': '原株式、上場来の週次 · Yahoo Finance',
+  'chart.sourceHistoryX': '原株式 × {m}、上場来の週次 · Yahoo Finance',
   'stocks.detail.loadingTitle': 'データを読み込み中',
   'stocks.detail.loadingSub': '少々お待ちください',
   'stocks.filter.buyable': '購入可能',

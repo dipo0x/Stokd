@@ -572,6 +572,8 @@ export const vi: Dict = {
   'stock.market.paused': 'Tạm dừng',
   'stock.market.noneOpen': 'Hiện chưa có gì mở để mua. Việc mua sẽ mở lại {when}.',
   'stock.market.nonePaused': 'Không có gì bị tạm dừng. Việc mua đang mở.',
+  'chart.sourceHistory': 'Cổ phiếu cơ sở, theo tuần từ khi niêm yết · Yahoo Finance',
+  'chart.sourceHistoryX': 'Cổ phiếu cơ sở × {m}, theo tuần từ khi niêm yết · Yahoo Finance',
   'stock.filter.title': 'Bộ lọc',
   'stock.filter.sort': 'Sắp xếp theo',
   'stock.filter.sort.depth': 'Thị trường lớn nhất',

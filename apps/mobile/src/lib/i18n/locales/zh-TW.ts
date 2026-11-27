@@ -874,6 +874,8 @@ export const zh_TW: Dict = {
   'stocks.sub.paused': '已暫停',
   'stocks.sub.noneOpen': '目前沒有可購買的股票。購買將於{when}重新開放。',
   'stocks.sub.nonePaused': '沒有已暫停的股票。購買已開放。',
+  'chart.sourceHistory': '標的股票，自上市以來按週 · Yahoo Finance',
+  'chart.sourceHistoryX': '標的股票 × {m}，自上市以來按週 · Yahoo Finance',
   'stocks.detail.loadingTitle': '正在載入資料',
   'stocks.detail.loadingSub': '請稍候',
   'stocks.filter.buyable': '可購買',

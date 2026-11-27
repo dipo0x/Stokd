@@ -570,6 +570,8 @@ export const ru: Dict = {
   'stock.market.paused': 'На паузе',
   'stock.market.noneOpen': 'Сейчас нет акций, доступных для покупки. Покупки откроются {when}.',
   'stock.market.nonePaused': 'Ничего не на паузе. Покупки открыты.',
+  'chart.sourceHistory': 'Базовая акция, по неделям с момента листинга · Yahoo Finance',
+  'chart.sourceHistoryX': 'Базовая акция × {m}, по неделям с момента листинга · Yahoo Finance',
   'stock.filter.title': 'Фильтры',
   'stock.filter.sort': 'Сортировка',
   'stock.filter.sort.depth': 'Крупнейший рынок',

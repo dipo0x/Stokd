@@ -870,6 +870,8 @@ export const uk: Dict = {
   'stocks.sub.paused': 'На паузі',
   'stocks.sub.noneOpen': 'Зараз немає акцій, доступних для купівлі. Купівля відкриється {when}.',
   'stocks.sub.nonePaused': 'Нічого не на паузі. Купівля відкрита.',
+  'chart.sourceHistory': 'Базова акція, по тижнях з моменту лістингу · Yahoo Finance',
+  'chart.sourceHistoryX': 'Базова акція × {m}, по тижнях з моменту лістингу · Yahoo Finance',
   'stocks.detail.loadingTitle': 'Завантаження даних',
   'stocks.detail.loadingSub': 'Зачекайте хвилинку',
   'stocks.filter.buyable': 'Можна купити',

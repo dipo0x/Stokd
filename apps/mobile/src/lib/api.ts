@@ -731,7 +731,7 @@ export type PriceMeta = {
 };
 /** The price as the stock page and list show it. */
 export type PriceInfo = { value: string; updatedAt: string; change24hPct: number | null; spark: number[] | null; source?: PriceSource } & PriceMeta;
-export type ChartSource = 'chainlink' | 'pool' | 'nasdaq';
+export type ChartSource = 'chainlink' | 'pool' | 'nasdaq' | 'history';
 /** Tokens created and redeemed on Base (mints and burns), and how supply moved. Amounts are whole tokens. */
 export type StockFlows = {
   supply: number | null;

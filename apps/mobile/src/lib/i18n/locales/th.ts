@@ -870,6 +870,8 @@ export const th: Dict = {
   'stocks.sub.paused': 'หยุดชั่วคราว',
   'stocks.sub.noneOpen': 'ตอนนี้ไม่มีหุ้นที่เปิดให้ซื้อ การซื้อจะเปิด {when}',
   'stocks.sub.nonePaused': 'ไม่มีหุ้นที่หยุดชั่วคราว การซื้อเปิดอยู่',
+  'chart.sourceHistory': 'หุ้นอ้างอิง รายสัปดาห์ตั้งแต่จดทะเบียน · Yahoo Finance',
+  'chart.sourceHistoryX': 'หุ้นอ้างอิง × {m} รายสัปดาห์ตั้งแต่จดทะเบียน · Yahoo Finance',
   'stocks.detail.loadingTitle': 'กำลังโหลดข้อมูล',
   'stocks.detail.loadingSub': 'โปรดรอสักครู่',
   'stocks.filter.buyable': 'ซื้อได้',

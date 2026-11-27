@@ -870,6 +870,8 @@ export const id: Dict = {
   'stocks.sub.paused': 'Dijeda',
   'stocks.sub.noneOpen': 'Tidak ada yang terbuka untuk dibeli saat ini. Pembelian dibuka {when}.',
   'stocks.sub.nonePaused': 'Tidak ada yang dijeda. Pembelian sedang dibuka.',
+  'chart.sourceHistory': 'Saham dasar, mingguan sejak pencatatan · Yahoo Finance',
+  'chart.sourceHistoryX': 'Saham dasar × {m}, mingguan sejak pencatatan · Yahoo Finance',
   'stocks.detail.loadingTitle': 'Memuat data',
   'stocks.detail.loadingSub': 'Mohon tunggu sebentar',
   'stocks.filter.buyable': 'Bisa dibeli',

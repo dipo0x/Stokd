@@ -570,6 +570,8 @@ export const zh_TW: Dict = {
   'stock.market.paused': '已暫停',
   'stock.market.noneOpen': '目前沒有可購買的股票。購買將於{when}重新開放。',
   'stock.market.nonePaused': '沒有已暫停的股票。購買已開放。',
+  'chart.sourceHistory': '標的股票，自上市以來按週 · Yahoo Finance',
+  'chart.sourceHistoryX': '標的股票 × {m}，自上市以來按週 · Yahoo Finance',
   'stock.filter.title': '篩選',
   'stock.filter.sort': '排序方式',
   'stock.filter.sort.depth': '市場規模最大',

@@ -26,7 +26,7 @@ import { baseRoutes } from '../market/routable.js';
 import { MARKET_CHAIN_ID } from '../market/sync.js';
 import { tokenInfo } from '../market/token.js';
 import { flowsFor } from '../market/flows.js';
-import { fallbackChart, stockPagePrice } from '../market/stockChart.js';
+import { allTimeChart, fallbackChart, stockPagePrice } from '../market/stockChart.js';
 import { equivalents, pickEquivalent } from '../equivalents/index.js';
 import { xstockChart, xstockChartFor, xstockDetail } from '../xstocks/detail.js';
 
@@ -168,6 +168,11 @@ export async function marketRoutes(app: FastifyInstance) {
       return { range, points: c.points, summary: summarize(c.points), source: c.source, basis: c.basis };
     }
     const row = await stockRow(address);
+    // "All" is the share's whole life since it listed, not just the token's (a pool or a feed only goes back to launch).
+    if (range === 'ALL') {
+      const all = await allTimeChart(row).catch(() => null);
+      if (all) return { range, points: all.points, summary: summarize(all.points), source: all.source, basis: all.basis };
+    }
     // No feed: the token's pool candles, else the share's chart from Nasdaq (x multiplier). `source` says which.
     if (!row.priceFeed) {
       const c = await fallbackChart(row, range as Range);

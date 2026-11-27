@@ -870,6 +870,8 @@ export const tr: Dict = {
   'stocks.sub.paused': 'Duraklatıldı',
   'stocks.sub.noneOpen': 'Şu anda satın almaya açık bir şey yok. Alım {when} yeniden açılır.',
   'stocks.sub.nonePaused': 'Duraklatılmış bir şey yok. Alım açık.',
+  'chart.sourceHistory': 'Dayanak hisse, listelemeden beri haftalık · Yahoo Finance',
+  'chart.sourceHistoryX': 'Dayanak hisse × {m}, listelemeden beri haftalık · Yahoo Finance',
   'stocks.detail.loadingTitle': 'Veriler yükleniyor',
   'stocks.detail.loadingSub': 'Lütfen bir an bekleyin',
   'stocks.filter.buyable': 'Alınabilir',

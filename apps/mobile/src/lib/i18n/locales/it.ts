@@ -870,6 +870,8 @@ export const it: Dict = {
   'stocks.sub.paused': 'In pausa',
   'stocks.sub.noneOpen': 'Al momento nulla è aperto all’acquisto. Gli acquisti riaprono {when}.',
   'stocks.sub.nonePaused': 'Niente è in pausa. Gli acquisti sono aperti.',
+  'chart.sourceHistory': 'Azione sottostante, settimanale dalla quotazione · Yahoo Finance',
+  'chart.sourceHistoryX': 'Azione sottostante × {m}, settimanale dalla quotazione · Yahoo Finance',
   'stocks.detail.loadingTitle': 'Caricamento dei dati',
   'stocks.detail.loadingSub': 'Attendi un momento',
   'stocks.filter.buyable': 'Acquistabili',

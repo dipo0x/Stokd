@@ -870,6 +870,8 @@ export const pt_BR: Dict = {
   'stocks.sub.paused': 'Pausadas',
   'stocks.sub.noneOpen': 'Nada está aberto para compra agora. As compras reabrem {when}.',
   'stocks.sub.nonePaused': 'Nada está pausado. As compras estão abertas.',
+  'chart.sourceHistory': 'Ação subjacente, semanal desde a listagem · Yahoo Finance',
+  'chart.sourceHistoryX': 'Ação subjacente × {m}, semanal desde a listagem · Yahoo Finance',
   'stocks.detail.loadingTitle': 'Carregando dados',
   'stocks.detail.loadingSub': 'Aguarde um instante',
   'stocks.filter.buyable': 'Compráveis',

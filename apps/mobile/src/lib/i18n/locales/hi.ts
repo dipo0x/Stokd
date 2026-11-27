@@ -870,6 +870,8 @@ export const hi: Dict = {
   'stocks.sub.paused': 'रुका हुआ',
   'stocks.sub.noneOpen': 'अभी खरीदने के लिए कुछ भी खुला नहीं है। खरीदारी {when} खुलेगी।',
   'stocks.sub.nonePaused': 'कुछ भी रुका नहीं है। खरीदारी खुली है।',
+  'chart.sourceHistory': 'अंतर्निहित शेयर, लिस्टिंग से साप्ताहिक · Yahoo Finance',
+  'chart.sourceHistoryX': 'अंतर्निहित शेयर × {m}, लिस्टिंग से साप्ताहिक · Yahoo Finance',
   'stocks.detail.loadingTitle': 'डेटा लोड हो रहा है',
   'stocks.detail.loadingSub': 'कृपया थोड़ी प्रतीक्षा करें',
   'stocks.filter.buyable': 'खरीदने योग्य',

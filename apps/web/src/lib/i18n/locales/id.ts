@@ -572,6 +572,8 @@ export const id: Dict = {
   'stock.market.paused': 'Dijeda',
   'stock.market.noneOpen': 'Tidak ada yang terbuka untuk dibeli saat ini. Pembelian dibuka {when}.',
   'stock.market.nonePaused': 'Tidak ada yang dijeda. Pembelian sedang dibuka.',
+  'chart.sourceHistory': 'Saham dasar, mingguan sejak pencatatan · Yahoo Finance',
+  'chart.sourceHistoryX': 'Saham dasar × {m}, mingguan sejak pencatatan · Yahoo Finance',
   'stock.filter.title': 'Filter',
   'stock.filter.sort': 'Urutkan',
   'stock.filter.sort.depth': 'Pasar terbesar',

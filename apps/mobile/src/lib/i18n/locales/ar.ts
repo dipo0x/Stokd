@@ -870,6 +870,8 @@ export const ar: Dict = {
   'stocks.sub.paused': 'متوقف مؤقتًا',
   'stocks.sub.noneOpen': 'لا شيء متاح للشراء الآن. يفتح الشراء {when}.',
   'stocks.sub.nonePaused': 'لا شيء متوقف. الشراء مفتوح.',
+  'chart.sourceHistory': 'السهم الأساسي، أسبوعيًا منذ الإدراج · Yahoo Finance',
+  'chart.sourceHistoryX': 'السهم الأساسي × {m}، أسبوعيًا منذ الإدراج · Yahoo Finance',
   'stocks.detail.loadingTitle': 'جارٍ تحميل البيانات',
   'stocks.detail.loadingSub': 'يرجى الانتظار لحظة',
   'stocks.filter.buyable': 'قابلة للشراء',

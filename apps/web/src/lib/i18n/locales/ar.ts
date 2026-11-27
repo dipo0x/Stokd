@@ -616,6 +616,8 @@ export const ar: Dict = {
   'stock.market.paused': 'متوقف مؤقتًا',
   'stock.market.noneOpen': 'لا شيء متاح للشراء الآن. يفتح الشراء {when}.',
   'stock.market.nonePaused': 'لا شيء متوقف. الشراء مفتوح.',
+  'chart.sourceHistory': 'السهم الأساسي، أسبوعيًا منذ الإدراج · Yahoo Finance',
+  'chart.sourceHistoryX': 'السهم الأساسي × {m}، أسبوعيًا منذ الإدراج · Yahoo Finance',
   'stock.filter.title': 'عوامل التصفية',
   'stock.filter.sort': 'ترتيب حسب',
   'stock.filter.sort.depth': 'أكبر سوق',

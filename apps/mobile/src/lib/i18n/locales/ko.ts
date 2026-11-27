@@ -870,6 +870,8 @@ export const ko: Dict = {
   'stocks.sub.paused': '일시 중지',
   'stocks.sub.noneOpen': '지금 구매할 수 있는 종목이 없습니다. 구매는 {when}에 다시 열립니다.',
   'stocks.sub.nonePaused': '일시 중지된 종목이 없습니다. 구매가 열려 있습니다.',
+  'chart.sourceHistory': '기초 주식, 상장 이후 주간 · Yahoo Finance',
+  'chart.sourceHistoryX': '기초 주식 × {m}, 상장 이후 주간 · Yahoo Finance',
   'stocks.detail.loadingTitle': '데이터를 불러오는 중',
   'stocks.detail.loadingSub': '잠시만 기다려 주세요',
   'stocks.filter.buyable': '구매 가능',

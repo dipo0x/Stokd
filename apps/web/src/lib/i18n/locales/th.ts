@@ -616,6 +616,8 @@ export const th: Dict = {
   'stock.market.paused': 'หยุดชั่วคราว',
   'stock.market.noneOpen': 'ตอนนี้ไม่มีหุ้นที่เปิดให้ซื้อ การซื้อจะเปิด {when}',
   'stock.market.nonePaused': 'ไม่มีหุ้นที่หยุดชั่วคราว การซื้อเปิดอยู่',
+  'chart.sourceHistory': 'หุ้นอ้างอิง รายสัปดาห์ตั้งแต่จดทะเบียน · Yahoo Finance',
+  'chart.sourceHistoryX': 'หุ้นอ้างอิง × {m} รายสัปดาห์ตั้งแต่จดทะเบียน · Yahoo Finance',
   'stock.filter.title': 'ตัวกรอง',
   'stock.filter.sort': 'เรียงตาม',
   'stock.filter.sort.depth': 'ตลาดใหญ่ที่สุด',

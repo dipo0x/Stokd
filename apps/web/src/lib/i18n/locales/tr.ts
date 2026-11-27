@@ -616,6 +616,8 @@ export const tr: Dict = {
   'stock.market.paused': 'Duraklatıldı',
   'stock.market.noneOpen': 'Şu anda satın almaya açık bir şey yok. Alım {when} yeniden açılır.',
   'stock.market.nonePaused': 'Duraklatılmış bir şey yok. Alım açık.',
+  'chart.sourceHistory': 'Dayanak hisse, listelemeden beri haftalık · Yahoo Finance',
+  'chart.sourceHistoryX': 'Dayanak hisse × {m}, listelemeden beri haftalık · Yahoo Finance',
   'stock.filter.title': 'Filtreler',
   'stock.filter.sort': 'Sırala',
   'stock.filter.sort.depth': 'En büyük piyasa',
