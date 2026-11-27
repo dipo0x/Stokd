@@ -104,15 +104,15 @@ function LimitVisual() {
 export function Features() {
   const [ref, inView] = useReveal<HTMLElement>();
   const cards = [
-    { no: '01', name: 'Squads', title: 'Buy together.', body: 'One link, a few seats, one purchase. Everyone’s shares land in their own wallet.', vis: <SeatsVisual /> },
+    { no: '01', name: 'Buy', title: 'Solo or together.', body: 'Buy on your own in one tap, or share a link and split one purchase. Shares land in each person’s own wallet.', vis: <SeatsVisual /> },
     { no: '02', name: 'Agent', title: 'An agent in your chat.', body: 'Ask Claude or ChatGPT to find a stock, start a squad and fill it.', vis: <AgentVisual /> },
     { no: '03', name: 'Limits', title: 'Rules you sign once.', body: 'A weekly cap and a per-trade cap. Anything outside them waits for your tap.', vis: <LimitVisual /> },
   ];
   return (
     <section ref={ref} className={`lx-features ${inView ? 'in' : ''}`} id="features">
       <div className="lx-head">
-        <h2>Built for buying <em>together.</em></h2>
-        <p>Squads, an agent, and limits you set. Working as one, on Base.</p>
+        <h2>Buy alone or <em>together.</em></h2>
+        <p>Buy on your own, start a squad, or ask an agent. With limits you set, on Base.</p>
       </div>
       <div className="lx-cards">
         {cards.map((c, i) => (
@@ -297,7 +297,7 @@ export function BigFooter({ d }: { d: LandingData }) {
       <div className="lx-foot-grid">
         <div className="lx-foot-brand">
           <span className="lx-foot-mark"><Mark size={16} />Stokd</span>
-          <p>Buy tokenized stocks with your people, and let your agent do the legwork. Within limits you sign.</p>
+          <p>Buy tokenized stocks on your own or with your people, and let your agent do the legwork. Within limits you sign.</p>
         </div>
         <div>
           <h4>Product</h4>

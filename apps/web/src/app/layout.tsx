@@ -16,7 +16,7 @@ export const viewport: Viewport = {
 const font = Onest({ subsets: ['latin'], variable: '--font' });
 const display = Instrument_Serif({ subsets: ['latin'], weight: '400', style: ['normal', 'italic'], variable: '--font-display' });
 
-export const metadata: Metadata = { title: 'Stokd', description: 'Your AI starts squads with your friends and buys tokenized stocks on Base, within limits you sign.' };
+export const metadata: Metadata = { title: 'Stokd', description: 'Buy tokenized stocks on Base on your own or with friends in a squad, and let your AI help within limits you sign.' };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   // The per-request CSP nonce from src/proxy.ts; the theme script runs before paint, so it needs it.
