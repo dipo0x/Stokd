@@ -21,6 +21,7 @@ import { isUserCancel, sendBaseCalls } from '@/lib/wallet';
 import { colors, fonts, tracking } from '@/theme';
 
 import { usd } from '../detail/fmt';
+import { useBuying } from './useBuying';
 import { fromUnits, toUnits, tokenAmount, USDC_DECIMALS, venueName } from './units';
 import { GlassChip } from '@/components/Glass';
 
@@ -52,6 +53,7 @@ export function TradeSheet({ visible, side: initialSide, onClose, stock, usdc, h
   const [side, setSide] = useState<TradeSide>(initialSide);
   const buy = side === 'buy';
   const ticker = stock.symbol.replace(/c$/, '');
+  const buyingNow = useBuying();
 
   const [text, setText] = useState('');
   const [pct, setPct] = useState(100);
@@ -110,10 +112,12 @@ export function TradeSheet({ visible, side: initialSide, onClose, stock, usdc, h
 
   // Price the amount after a short pause, dropping any answer for an amount that has since changed.
   // Any change to what would be quoted drops the old quote at once (while rendering).
-  const wantQuote = visible && phase === 'edit' && usable && !short;
+  // Buying is paused for every stock at once: don't price an order that can't be placed.
+  const closedBuy = side === 'buy' && buyingNow.paused;
+  const wantQuote = visible && phase === 'edit' && usable && !short && !closedBuy;
   // A sponsor's allowance buys through Velora only (its contract pins that router), so it is priced there.
   const onlyVelora = !!grant;
-  const quoteFor = `${visible}|${phase}|${usable}|${short}|${amountIn}|${side}|${stock.address}|${onlyVelora}`;
+  const quoteFor = `${visible}|${phase}|${usable}|${short}|${amountIn}|${side}|${stock.address}|${onlyVelora}|${closedBuy}`;
   const [quotedFor, setQuotedFor] = useState<string | null>(null);
   if (quoteFor !== quotedFor) {
     setQuotedFor(quoteFor);
@@ -231,7 +235,7 @@ export function TradeSheet({ visible, side: initialSide, onClose, stock, usdc, h
             : t(buy ? 'stocks.trade.buyTicker' : 'stocks.trade.sellTicker', { ticker });
   // Stokd doesn't take buys over a weekend or US market holiday; the quote says so, and when it opens again.
   // Adding money still works while it's paused.
-  const paused = buy && !short && !!quote?.buyingPaused;
+  const paused = buy && !short && (buyingNow.paused || !!quote?.buyingPaused);
   const canSubmit = usable && !busy && !paused && (asking ? !short : short ? !grant : !!quote && !quoting);
   const tone = buy ? colors.up : colors.down;
 
@@ -434,7 +438,9 @@ export function TradeSheet({ visible, side: initialSide, onClose, stock, usdc, h
                 ) : (
                   <Text style={[styles.hint, problem != null && { color: colors.down }]}>
                     {problem ??
-                      (short
+                      (paused
+                        ? t('stocks.trade.buyingPaused', { when: resumeTime(buyingNow.resumesAt) })
+                        : short
                         ? grant
                           ? t('stocks.trade.topUp', { name: sponsorName, amount: dollars(grant.balance) })
                           : t('stocks.trade.needMore', { amount: usd(inValue - fromUnits(usdc, USDC_DECIMALS)) })

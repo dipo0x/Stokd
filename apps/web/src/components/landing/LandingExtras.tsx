@@ -51,7 +51,7 @@ const RAILS: { name: string; note: string; glyph: string; color: string }[] = [
   { name: 'Tokenized stocks', note: 'US stocks as tokens on Base', glyph: '◆', color: '#12A150' },
   { name: 'Chainlink', note: 'Price feeds, read on-chain', glyph: '⬡', color: '#375BD2' },
   { name: 'USDC', note: 'Seats and trades are paid in dollars', glyph: '$', color: '#2775CA' },
-  { name: 'Passkeys', note: 'Face ID signs, no seed phrase', glyph: '◉', color: '#8B5CF6' },
+  { name: 'Passkeys', note: 'Sign in with Face ID or Touch ID', glyph: '◉', color: '#8B5CF6' },
   { name: 'Claude', note: 'The model behind Ask Stokd', glyph: '✳', color: '#D97757' },
 ];
 

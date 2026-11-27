@@ -113,6 +113,9 @@
 .tm-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--fg); font: inherit; font-size: 13.5px; }
 .tm-markets-cols { display: flex; justify-content: space-between; padding: 0 4px 8px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--dim); }
 .tm-markets-list { overflow-y: auto; overscroll-behavior: contain; padding: 4px 0 6px; scrollbar-width: thin; }
+.tm-msect { padding: 12px 14px 6px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--dim); }
+.tm-msect.open { color: var(--up); }
+.tm-msect.paused { color: var(--amber); }
 .tm-mrow { position: relative; display: flex; align-items: center; gap: 9px; padding: 8px 12px; transition: background-color .12s; }
 .tm-mrow:hover { background: var(--tm-softer); }
 .tm-mrow.on { background: var(--tm-soft); }

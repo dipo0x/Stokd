@@ -31,6 +31,8 @@ import { useT, type Key } from '@/lib/i18n';
 import { isUserCancel, sendBaseCalls, signSolanaMessage, signSolanaTransaction, solanaAddress, walletAddress } from '@/lib/wallet';
 import { colors, fonts, tracking } from '@/theme';
 
+import { useBuying } from './useBuying';
+
 import type { XStockBuyTarget } from './XStockBuySheet';
 
 const usd = (n: number | null | undefined, digits = 2) =>
@@ -105,11 +107,14 @@ export function EquivalentBuySheet({
   const current = answer && answer.units === units ? answer : null;
   const quote = current?.quote ?? null;
   const closed = ondo && !e.tradingOpen;
-  const quoting = !!units && !relayDone && !orderId && !closed && !current;
+  // Buying is paused for every stock at once: don't price an order that can't be placed.
+  const buyingNow = useBuying();
+  const quoting = !!units && !relayDone && !orderId && !closed && !buyingNow.paused && !current;
+  const paused = buyingNow.paused || !!quote?.buyingPaused;
   const shares = quote ? Number(quote.amountOut) / 10 ** e.decimals : null;
 
   useEffect(() => {
-    if (!units || relayDone || orderId || closed) return;
+    if (!units || relayDone || orderId || closed || buyingNow.paused) return;
     const ctrl = new AbortController();
     const timer = setTimeout(() => {
       equivalentQuote(e.mint, units, ctrl.signal)
@@ -120,7 +125,7 @@ export function EquivalentBuySheet({
       clearTimeout(timer);
       ctrl.abort();
     };
-  }, [units, e.mint, relayDone, orderId, closed]);
+  }, [units, e.mint, relayDone, orderId, closed, buyingNow.paused]);
 
   // Relay route: follow the delivery.
   useEffect(() => {
@@ -234,13 +239,13 @@ export function EquivalentBuySheet({
                   ))}
                 </View>
                 <View style={styles.quote}>
-                  <Line k={t('xstocks.q.get')} v={quoting || shares == null ? '…' : `${shares.toLocaleString('en-US', { maximumFractionDigits: 6 })} ${e.symbol}`} />
-                  <Line k={t('xstocks.q.worth')} v={quoting || !quote ? '…' : usd(quote.valueOutUsd)} />
-                  <Line k={t('xstocks.q.cost')} v={quoting || !quote ? '…' : `${quote.costPct ?? '–'}%`} />
+                  <Line k={t('xstocks.q.get')} v={shares == null ? (quoting ? '…' : '—') : `${shares.toLocaleString('en-US', { maximumFractionDigits: 6 })} ${e.symbol}`} />
+                  <Line k={t('xstocks.q.worth')} v={!quote ? (quoting ? '…' : '—') : usd(quote.valueOutUsd)} />
+                  <Line k={t('xstocks.q.cost')} v={!quote ? (quoting ? '…' : '—') : `${quote.costPct ?? '–'}%`} />
                 </View>
                 {e.referenceSource && SOURCE[e.referenceSource] && <Text style={styles.fineCenter}>{t('eq.pricedVs', { source: t(SOURCE[e.referenceSource]!) })}</Text>}
-                {quote?.buyingPaused ? (
-                  <Text style={styles.fineCenter}>{t('stocks.trade.buyingPaused', { when: resumeTime(quote.buyingResumesAt) })}</Text>
+                {paused ? (
+                  <Text style={styles.fineCenter}>{t('stocks.trade.buyingPaused', { when: resumeTime(quote?.buyingResumesAt ?? buyingNow.resumesAt) })}</Text>
                 ) : (
                   quote?.marketClosed && <Text style={styles.fineCenter}>{t('stocks.trade.marketClosed')}</Text>
                 )}
@@ -255,12 +260,12 @@ export function EquivalentBuySheet({
                     ? t(ondo ? 'eq.step.bridge' : 'xstocks.step.sign')
                     : step === 'record'
                       ? t('xstocks.step.record')
-                      : quote?.buyingPaused
+                      : paused
                         ? t('stocks.trade.buyingPausedButton')
                         : t('xstocks.buy.cta', { amount: usd(dollars, dollars % 1 ? 2 : 0) })
               }
               onPress={buy}
-              disabled={closed || !valid || !quote || quoting || step !== null || !!quote?.buyingPaused}
+              disabled={closed || paused || !valid || !quote || quoting || step !== null}
               loading={step !== null}
               style={{ marginTop: 16 }}
             />

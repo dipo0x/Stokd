@@ -4,10 +4,12 @@ import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/Icon';
+import { isBuyable, resumeTime, type Stock } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { StockRow } from '@/features/home/StockCards';
-import { colors, fonts, tracking } from '@/theme';
+import { colors, fonts, tracking, vivid } from '@/theme';
 
+import { useBuying } from './trade/useBuying';
 import { FILTER_LABELS, FILTERS, useStocks } from './useStocks';
 import { GlassChip } from '@/components/Glass';
 import { PendingOndoBanner } from '@/features/equivalents/PendingOndoBanner';
@@ -21,6 +23,10 @@ export function StocksScreen() {
   const insets = useSafeAreaInsets();
   const { stocks, visible, error, load, watch, toggleWatch, filter, setFilter } = useStocks();
   const [refreshing, setRefreshing] = useState(false);
+  const buying = useBuying();
+  /** Where a stock sits: buyable now, buyable but paused (the weekend and holiday pause covers every stock), or watch only. */
+  const groupOf = (s: Stock) => (!isBuyable(s) ? 'watch' : buying.paused ? 'paused' : 'open');
+  const grouped = filter === 'Buyable' || filter === 'All';
 
   const header = (
     <>
@@ -67,8 +73,13 @@ export function StocksScreen() {
             }}
           />
         }
-        renderItem={({ item: s }) => (
+        renderItem={({ item: s, index }) => (
           <View style={styles.item}>
+            {grouped && (index === 0 || groupOf(visible[index - 1]) !== groupOf(s)) && (
+              <Text style={[styles.section, groupOf(s) === 'open' && { color: colors.up }, groupOf(s) === 'paused' && { color: vivid.amber }]}>
+                {groupOf(s) === 'open' ? t('stocks.section.open') : groupOf(s) === 'paused' ? t('stocks.section.paused', { when: resumeTime(buying.resumesAt) }) : t('stocks.section.watch')}
+              </Text>
+            )}
             <StockRow
               stock={s}
               watched={watch.includes(s.address)}
@@ -103,5 +114,6 @@ const styles = StyleSheet.create({
   sub: { marginTop: 2, fontFamily: fonts.medium, fontSize: 14, color: colors.mute },
   chips: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 6, gap: 8 },
   item: { marginHorizontal: 20 },
+  section: { paddingTop: 14, paddingBottom: 4, fontFamily: fonts.semibold, fontSize: 12, letterSpacing: 0.6, textTransform: 'uppercase', color: colors.mute },
   empty: { paddingVertical: 28, textAlign: 'center', fontFamily: fonts.medium, fontSize: 14, color: colors.mute },
 });

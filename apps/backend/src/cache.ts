@@ -10,8 +10,11 @@ import { env, log as rootLog } from './env.js';
 
 const log = rootLog.child({ mod: 'cache' });
 
-/** Bump when a cached shape changes, so a deploy never reads the old one. */
-const PREFIX = 'stokd:v2:';
+/**
+ * Bump when a cached shape changes, so a deploy never reads the old one. The chain is in it so staging (Base Sepolia)
+ * and production (Base mainnet) can share one Redis without ever reading each other's answers.
+ */
+const PREFIX = `stokd:v2:${env.SQUAD_CHAIN_ID}:`;
 const MISS = Symbol('miss');
 
 const redis = env.REDIS_URL
@@ -37,26 +40,30 @@ redis?.on('ready', () => {
   healthy = true;
 });
 
+/**
+ * Whether Redis can be used right now. While it's down or reconnecting, answers are kept in this process's
+ * memory instead, exactly as if no Redis were set: a broken Redis must slow nothing down.
+ */
+const redisUp = () => redis !== null && redis.status === 'ready';
+
 type Entry<T> = { v: T; at: number };
 
 const memory = new Map<string, { until: number; raw: string }>();
 const pending = new Map<string, Promise<unknown>>();
 
-/** Without Redis the in-memory cache is the only store: bound it so per-pair / per-feed keys can't grow without end. */
+/** Without Redis (or while it's down) the in-memory cache is the store: bound it so per-pair / per-feed keys can't grow without end. */
 const MEMORY_MAX = 5_000;
-if (!redis) {
-  setInterval(() => {
-    const now = Date.now();
-    for (const [key, hit] of memory) if (hit.until <= now) memory.delete(key);
-  }, 60_000).unref();
-}
+setInterval(() => {
+  const now = Date.now();
+  for (const [key, hit] of memory) if (hit.until <= now) memory.delete(key);
+}, 60_000).unref();
 
 /** A source that never answers must not leave every caller of that key waiting on it forever. */
 const LOAD_TIMEOUT_MS = 30_000;
 
 async function read<T>(key: string): Promise<Entry<T> | typeof MISS> {
   let raw: string | null = null;
-  if (redis) {
+  if (redis && redisUp()) {
     raw = await redis.get(PREFIX + key).catch(() => null);
   } else {
     const hit = memory.get(key);
@@ -78,7 +85,7 @@ const keepFor = (ttl: number) => Math.max(ttl * 20, 3600);
 async function write(key: string, value: unknown, ttl: number) {
   const raw = JSON.stringify({ v: value, at: Date.now() } satisfies Entry<unknown>);
   const seconds = keepFor(ttl);
-  if (redis) {
+  if (redis && redisUp()) {
     await redis.set(PREFIX + key, raw, 'EX', seconds).catch(() => {});
     return;
   }
@@ -93,7 +100,7 @@ async function write(key: string, value: unknown, ttl: number) {
  * is one process, and `pending` already does this.
  */
 async function claimRefresh(key: string, ttl: number): Promise<boolean> {
-  if (!redis) return true;
+  if (!redis || !redisUp()) return true;
   const ms = Math.min(Math.max(ttl * 1000, 2_000), LOAD_TIMEOUT_MS);
   const ok = await redis.set(`${PREFIX}lock:${key}`, '1', 'PX', ms, 'NX').catch(() => 'OK');
   return ok === 'OK';
@@ -156,7 +163,7 @@ export async function fresh<T>(key: string, ttl: number, load: () => Promise<T>)
   if (hit !== MISS && Date.now() - hit.at <= ttl * 1000) return hit.v;
   const value = await load();
   const raw = JSON.stringify({ v: value, at: Date.now() } satisfies Entry<unknown>);
-  if (redis) {
+  if (redis && redisUp()) {
     await redis.set(PREFIX + key, raw, 'EX', Math.max(1, Math.ceil(ttl))).catch(() => {});
   } else {
     memory.delete(key);
@@ -184,7 +191,7 @@ export async function warm<T>(key: string, ttl: number, load: () => Promise<T>):
  */
 export async function forget(...prefixes: string[]) {
   const stale = (raw: string) => JSON.stringify({ ...(JSON.parse(raw) as Entry<unknown>), at: 0 });
-  if (!redis) {
+  if (!redis || !redisUp()) {
     for (const [key, hit] of memory) if (prefixes.some((p) => key.startsWith(p))) hit.raw = stale(hit.raw);
     return;
   }

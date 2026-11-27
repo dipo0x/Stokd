@@ -98,7 +98,7 @@ export async function buildServer() {
   // Off by default; sensitive routes opt in with `config: { rateLimit: { max, timeWindow } }`. Counted per client IP.
   await app.register(rateLimit, {
     global: false,
-    store: failSafeStore(limitRedis, 'stokd:rl:'),
+    store: failSafeStore(limitRedis, `stokd:rl:${env.SQUAD_CHAIN_ID}:`),
     errorResponseBuilder: (_req, ctx) => ({
       statusCode: 429,
       error: 'rate_limited',

@@ -35,6 +35,7 @@ export const app = {
   'dash.squads.empty': 'No squads are filling right now.',
   'dash.hot.title': 'Hot stocks',
   'dash.hot.all': 'Explore all',
+  'dash.hot.empty': 'No stocks to show yet. Open Explore all to browse them.',
 
   // Ask Stokd
   'ask.title': 'Ask Stokd',
