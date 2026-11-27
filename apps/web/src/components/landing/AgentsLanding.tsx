@@ -41,13 +41,13 @@ export function Hero() {
   return (
     <section className="o-hero">
       <h1>
-        Your squad’s next buy.
+        Buy stocks on Base.
         <br />
-        <span>Starts in your chat.</span>
+        <span>On your own or with your squad.</span>
       </h1>
       <p>
-        Ask Claude{GROK_READY ? ', ChatGPT or Grok' : ' or ChatGPT'} to find a tokenized stock, start a squad with your friends and fill it. All inside
-        limits you sign.
+        Buy a tokenized stock straight from your own wallet, or split one buy with friends in a squad. Ask Claude
+        {GROK_READY ? ', ChatGPT or Grok' : ' or ChatGPT'} to help find it. All inside limits you sign.
       </p>
       <div className="o-ctas">
         <Link href="/agents" className="o-btn">Connect your agent <Arrow /></Link>
@@ -112,6 +112,7 @@ export function Together({ d }: { d: LandingData }) {
             once and sends each person their share. If it doesn’t fill in time, everyone gets their money back.
           </p>
           <p>Your agent can start squads, find ones that are close to full and take a seat for you, all from the chat you already have open.</p>
+          <p>Squads are optional. Every stock you can buy on Base also has its own Buy button, for buying on your own.</p>
           <Link href="/squads" className="o-link">See open squads <Arrow /></Link>
         </div>
         <div className="o-panel">
@@ -267,6 +268,7 @@ export function Limits() {
 }
 
 const FAQ = [
+  { q: 'Do I need a squad to buy?', a: 'No. Every stock you can buy on Base has a Buy button on its page that buys from your own wallet. A squad is optional, for splitting one buy with friends.' },
   { q: 'Does my agent get my keys or my passkey?', a: 'No. Your app gets a sign-in token for Stokd, nothing else. Money only moves through the spend permission you signed, and only up to its cap.' },
   { q: 'What can it do without limits?', a: 'Research stocks, read squads and look at your portfolio. To start or join a squad or buy, you set limits first.' },
   { q: 'What happens above my limit?', a: 'Nothing moves. The request waits on Stokd for you to approve or decline.' },
