@@ -1,7 +1,6 @@
 'use client';
 
 import '@/components/stock/terminal.css';
-import Link from 'next/link';
 import { use, useState } from 'react';
 import { BoostCallout } from '@/components/stock/BoostCallout';
 import { ChartCard } from '@/components/stock/ChartCard';
@@ -52,7 +51,7 @@ export default function StockPage({ params }: { params: Promise<{ address: strin
   return (
     <div className="tm">
       <div className="tm-crumbs">
-        <Link href="/stocks">{t('stock.header.crumb')}</Link>
+        <span>{t('stock.header.crumb')}</span>
         <span>/</span>
         <b>{ticker || '…'}</b>
       </div>
@@ -85,7 +84,7 @@ export default function StockPage({ params }: { params: Promise<{ address: strin
               <div className="tm-skel-head"><div className="skel" style={{ width: 52, height: 52, borderRadius: 14 }} /><div style={{ flex: 1 }}><div className="skel" style={{ width: 160, height: 22 }} /><div className="skel" style={{ width: 240, height: 14, marginTop: 8 }} /></div></div>
               <div className="skel" style={{ width: 220, height: 40, marginTop: 18 }} />
               <div className="tm-stats">{Array.from({ length: 10 }, (_, i) => <div key={i} className="tm-stat"><div className="skel" style={{ height: 34 }} /></div>)}</div>
-              <div className="tm-fine" style={{ marginTop: 10 }}>{t('stock.header.loading')}</div>
+              <div className="tm-loading" role="status"><span className="tm-ring" /><b>{t('stock.loading.title')}</b><span>{t('stock.loading.sub')}</span></div>
             </section>
           )}
         </div>

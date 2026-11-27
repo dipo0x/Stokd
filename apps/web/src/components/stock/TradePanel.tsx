@@ -14,7 +14,7 @@ import { useBuying } from '@/lib/buying';
 import { basescan, fromUnits, price, resumeTime, short, tickerOf, toUnits, tokenAmount, usd, USDC_DECIMALS, venueName } from './fmt';
 import { useWalletFor } from './hooks';
 import { SIcon } from './icons';
-import { logoSrc } from '@/lib/logo';
+import { LogoImg } from '@/components/LogoImg';
 
 type Phase = 'edit' | 'sending' | 'waiting' | 'done';
 type Result = { amountOut: number; settled: boolean; requested?: boolean };
@@ -338,7 +338,7 @@ export function TradePanel({ stock, market, unitPrice, state }: Props) {
           <span className="unit">
             {buy ? 'USDC' : (
               <>
-                <span className="tm-unit-logo">{stock.icon ? <img src={logoSrc(stock.icon)} alt="" /> : null}</span>
+                <span className="tm-unit-logo"><LogoImg icon={stock.icon} fallback={null} /></span>
                 {ticker}
               </>
             )}

@@ -101,9 +101,6 @@
 .tm-iconbtn span { font-size: 12px; font-weight: 700; }
 
 /* live dot */
-.tm-livedot { display: inline-block; width: 6px; height: 6px; border-radius: 3px; background: var(--up); box-shadow: 0 0 0 0 color-mix(in srgb, var(--up) 55%, transparent); animation: tm-breathe 1.8s ease-in-out infinite; }
-.tm-livedot.off { background: var(--dim); animation: none; }
-@keyframes tm-breathe { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--up) 55%, transparent); } 70% { box-shadow: 0 0 0 6px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
 
 /* ---------------------------------------------------------------- market list */
 .tm-markets { display: flex; flex-direction: column; max-height: calc(100vh - 32px); overflow: hidden; }
@@ -113,9 +110,6 @@
 .tm-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--fg); font: inherit; font-size: 13.5px; }
 .tm-markets-cols { display: flex; justify-content: space-between; padding: 0 4px 8px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--dim); }
 .tm-markets-list { overflow-y: auto; overscroll-behavior: contain; padding: 4px 0 6px; scrollbar-width: thin; }
-.tm-msect { padding: 12px 14px 6px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--dim); }
-.tm-msect.open { color: var(--up); }
-.tm-msect.paused { color: var(--amber); }
 .tm-mrow { position: relative; display: flex; align-items: center; gap: 9px; padding: 8px 12px; transition: background-color .12s; }
 .tm-mrow:hover { background: var(--tm-softer); }
 .tm-mrow.on { background: var(--tm-soft); }
@@ -517,3 +511,34 @@
 .tm-eq-wait { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 11px; border: 1px solid var(--tm-hair); color: var(--fg); }
 .tm-eq-wait > div { flex: 1; display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; }
 .tm-eq-wait span { color: var(--mute); }
+
+/* Market list filters: a sliders button in the search box opens a small panel. */
+.tm-filter-btn { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 7px; border-radius: 7px; color: var(--mute); }
+.tm-filter-btn:hover, .tm-filter-btn.on { color: var(--fg); background: var(--card); }
+.tm-filter-btn .num { font-size: 11px; font-weight: 700; }
+.tm-filters { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; padding: 10px; border-radius: 10px; background: var(--tm-soft); }
+.tm-filters label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; font-weight: 600; color: var(--mute); min-width: 0; }
+.tm-filters select { height: 32px; padding: 0 30px 0 10px; border-radius: 8px; border: 1px solid var(--tm-hair); color: var(--fg); font: inherit; font-size: 12.5px; font-weight: 500; min-width: 0; text-overflow: ellipsis; cursor: pointer;
+  appearance: none; -webkit-appearance: none;
+  background-color: var(--card);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23999' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 11px center; background-size: 12px; }
+.tm-filters select:focus-visible { outline: 0; box-shadow: 0 0 0 1px var(--line2); }
+.tm-filters label.check { flex-direction: row; align-items: center; gap: 8px; grid-column: 1 / -1; font-size: 12.5px; color: var(--fg); font-weight: 500; }
+.tm-filters-reset { grid-column: 1 / -1; justify-self: start; font-size: 12px; font-weight: 600; color: var(--mute); }
+.tm-filters-reset:hover { color: var(--fg); }
+
+/* The stock page while its data loads: a ring, a title and a short line, centred in the card. */
+.tm-loading { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 26px 0 10px; text-align: center; }
+.tm-ring { width: 28px; height: 28px; margin-bottom: 6px; border-radius: 50%; border: 2px solid var(--line2); border-top-color: var(--sage); animation: tm-rot .8s linear infinite; }
+.tm-loading b { font-size: 15px; font-weight: 700; color: var(--fg); }
+.tm-loading span:last-child { font-size: 13px; color: var(--mute); }
+
+/*
+ * Stock pages squeeze the sidebar to a 72px icon rail (rules above). With Ask Stokd docked, the shell needs a third
+ * column for it; without one the panel wrapped into a new row under the page, in the 72px rail column, and its text
+ * was crushed against the left edge. Where the panel slides over the page instead (narrow screens) it takes no column.
+ */
+.shell.ask-open:has(.tm) { grid-template-columns: 72px minmax(0, 1fr) 380px; }
+@media (max-width: 1180px) { .shell.ask-open:has(.tm) { grid-template-columns: 72px minmax(0, 1fr); } }
+@media (max-width: 760px) { .shell.ask-open:has(.tm) { grid-template-columns: 1fr; } }

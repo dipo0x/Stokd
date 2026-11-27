@@ -3,7 +3,7 @@
 import { Icon } from '@/components/Icon';
 import type { ActivityItem } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
-import { logoSrc } from '@/lib/logo';
+import { LogoImg } from '@/components/LogoImg';
 
 const GLYPH: Record<ActivityItem['kind'], string> = {
   deposit: 'in',
@@ -22,8 +22,7 @@ export function ActivityRow({ item }: { item: ActivityItem }) {
   return (
     <div className="row act-row">
       <div className={`act-ico ${item.kind}`}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        {item.icon ? <img src={logoSrc(item.icon)} alt="" /> : <Icon name={GLYPH[item.kind]} size={17} />}
+        <LogoImg icon={item.icon} fallback={<Icon name={GLYPH[item.kind]} size={17} />} />
       </div>
       <div className="col">
         <div className="t">

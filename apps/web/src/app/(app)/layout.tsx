@@ -16,7 +16,7 @@ import { AskPanel, useAskOpen } from '@/components/AskPanel';
 import { SignInMenu } from '@/components/SignInMenu';
 import { ResidenceHost } from '@/components/Residence';
 import { NavProgress } from '@/components/NavProgress';
-import { logoSrc } from '@/lib/logo';
+import { LogoImg } from '@/components/LogoImg';
 
 const NAV: { href: string; label: Key; icon: string }[] = [
   { href: '/dashboard', label: 'nav.dashboard', icon: 'home' },
@@ -123,8 +123,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <div>
               {[...ticks, ...ticks].map((s, i) => (
                 <Link key={i} href={`/stocks/${s.address}`} className="tk">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  {s.icon && <img className="tk-logo" src={logoSrc(s.icon)} alt="" />}
+                  <LogoImg icon={s.icon} className="tk-logo" fallback={<span className="tk-logo tk-fb">{s.symbol.replace(/c$/, '').slice(0, 2)}</span>} />
                   <span>{s.symbol.replace(/c$/, '')}</span>
                   <span className="num">${Number(s.price!.value).toFixed(2)}</span>
                   <Change value={s.price!.change24hPct} />

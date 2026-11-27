@@ -23,6 +23,8 @@ const securityHeaders = [
 const config: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // Hides the round "N" badge Next.js draws in the corner while running locally. Compile and runtime errors still show.
+  devIndicators: false,
   // Only the hosts the site actually shows images from, so the optimiser can't be used as an open image proxy.
   images: {
     remotePatterns: [
