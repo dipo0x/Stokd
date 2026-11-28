@@ -13,6 +13,7 @@ export type LStock = {
 };
 export type LSquad = {
   id: string;
+  code: string;
   stock: { address: string; symbol: string | null; name: string | null; decimals: number | null };
   seats: number;
   seatsTaken: number;

@@ -120,7 +120,7 @@ export function Together({ d }: { d: LandingData }) {
             <>
               <div className="o-panel-head"><span className="eyebrow">Open right now</span><span className="o-live"><i />Live</span></div>
               {squads.map((s) => (
-                <Link key={s.id} href={`/squads/${s.id}`} className="o-squad">
+                <Link key={s.id} href={`/squads/${s.code ?? s.id}`} className="o-squad">
                   <div className="o-sq-top">
                     <b>{tickerOf(s.stock.symbol)} squad</b>
                     <span>{dollarsFromUnits(s.seatPrice)} a seat</span>

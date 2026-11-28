@@ -32,10 +32,10 @@ export default function Dashboard() {
       </div>
 
       <div className="grid g4">
-        <Stat k={t('dash.stat.value')} v={p ? usdc(p.value) : portfolio.isLoading ? '…' : '–'} sub={p?.dayChangePct != null ? t('common.today', { pct: pct(p.dayChangePct) }) : undefined} />
-        <Stat k={t('dash.stat.pnl')} v={p ? usdc(p.pnl) : '–'} sub={p?.pnlPct != null ? pct(p.pnlPct) : undefined} />
-        <Stat k={t('dash.stat.invested')} v={portfolio.data ? usdc(portfolio.data.invested) : '–'} />
-        <Stat k={t('dash.stat.openSeats')} v={portfolio.data?.openSeats ?? '–'} />
+        <Stat k={t('dash.stat.value')} v={p ? usdc(p.value) : portfolio.isLoading ? '…' : usdc(0)} sub={p?.dayChangePct != null ? t('common.today', { pct: pct(p.dayChangePct) }) : undefined} />
+        <Stat k={t('dash.stat.pnl')} v={p ? usdc(p.pnl) : portfolio.isLoading ? '…' : usdc(0)} sub={p?.pnlPct != null ? pct(p.pnlPct) : undefined} />
+        <Stat k={t('dash.stat.invested')} v={portfolio.data ? usdc(portfolio.data.invested) : portfolio.isLoading ? '…' : usdc(0)} />
+        <Stat k={t('dash.stat.openSeats')} v={portfolio.data?.openSeats ?? (portfolio.isLoading ? '…' : 0)} />
       </div>
 
       <div className="sec"><h2>{t('dash.squads.title')}</h2><Link href="/squads">{t('dash.squads.all')}</Link></div>
@@ -45,7 +45,7 @@ export default function Dashboard() {
         {squads.data?.map((s) => {
           const stock = stockOf(s.stock);
           return (
-            <Link key={s.id} href={`/squads/${s.id}`} className="row">
+            <Link key={s.id} href={`/squads/${s.code ?? s.id}`} className="row">
               <Logo icon={stock.icon} symbol={stock.symbol} />
               <div className="col">
                 <div className="t">{t('common.seatPrice', { symbol: stock.symbol ?? t('common.stock'), price: usdc(s.seatPrice, 0) })}</div>

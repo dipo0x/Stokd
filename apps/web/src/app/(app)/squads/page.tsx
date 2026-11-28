@@ -20,7 +20,7 @@ export default function Squads() {
         {squads.data?.map((s) => {
           const stock = stockOf(s.stock);
           return (
-            <Link key={s.id} href={`/squads/${s.id}`} className="row">
+            <Link key={s.id} href={`/squads/${s.code ?? s.id}`} className="row">
               <Logo icon={stock.icon} symbol={stock.symbol} />
               <div className="col">
                 <div className="t">{t('common.seatPrice', { symbol: stock.symbol ?? t('common.stock'), price: usdc(s.seatPrice, 0) })}</div>

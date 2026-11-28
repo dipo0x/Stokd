@@ -78,7 +78,7 @@ function Squads({ squads, loading, ticker, address }: { squads: OpenSquad[] | un
       {loading && <div className="tm-pad"><div className="skel" style={{ height: 120 }} /></div>}
       {squads?.length === 0 && <div className="tm-empty sm">{t('stock.tabs.noSquads', { symbol: ticker })}</div>}
       {squads?.map((s) => (
-        <Link key={s.id} href={`/squads/${s.id}`} className="tm-squad">
+        <Link key={s.id} href={`/squads/${s.code ?? s.id}`} className="tm-squad">
           <div className="tm-squad-ic"><SIcon name="users" size={17} /></div>
           <div className="tm-squad-main">
             <div className="t">{t('stock.tabs.squadName', { symbol: ticker })} <span className="mute">{t('stock.tabs.squadBy', { creator: short(s.creator) })}</span></div>
