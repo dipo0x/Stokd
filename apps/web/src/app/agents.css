@@ -84,13 +84,27 @@
 .o-rules p { font-size: 13.5px; }
 
 .o-faq { display: flex; flex-direction: column; }
-.o-faq details { border-top: 1px solid var(--line2); padding: 18px 0; }
-.o-faq details:last-child { border-bottom: 1px solid var(--line2); }
-.o-faq summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; gap: 16px; font-size: 15.5px; }
-.o-faq summary::-webkit-details-marker { display: none; }
-.o-faq summary::after { content: '+'; color: var(--mute); font-size: 18px; line-height: 1; }
-.o-faq details[open] summary::after { content: '−'; }
-.o-faq p { margin-top: 10px; font-size: 14px; max-width: 520px; }
+.o-faq-item { border-top: 1px solid var(--line2); }
+.o-faq-item:last-child { border-bottom: 1px solid var(--line2); }
+.o-faq-item h3 { margin: 0; font: inherit; letter-spacing: 0; }
+.o-faq-item button { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 18px 0; background: none; border: 0; color: inherit; font: inherit; font-size: 15.5px; text-align: left; cursor: pointer; }
+.o-faq-item button:hover span { color: var(--fg); }
+.o-faq-item button span { transition: color .2s; }
+.o-faq-item button:focus-visible { outline: 2px solid var(--sage); outline-offset: 4px; border-radius: 6px; }
+/* The + is two bars; opening turns the vertical one flat so it reads as a minus. */
+.o-faq-item i { position: relative; flex: none; width: 14px; height: 14px; color: var(--mute); }
+.o-faq-item i::before, .o-faq-item i::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 1.5px; margin-top: -.75px; border-radius: 2px; background: currentColor; transition: transform .35s cubic-bezier(.2,.7,.2,1); }
+.o-faq-item i::after { transform: rotate(90deg); }
+.o-faq-item.on i { color: var(--fg); }
+.o-faq-item.on i::before { transform: rotate(180deg); }
+.o-faq-item.on i::after { transform: rotate(0deg); }
+/* The answer's row grows from 0 to its natural height, so it eases open and shut at any length. */
+.o-faq-a { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .45s cubic-bezier(.2,.7,.2,1), opacity .35s ease; }
+.o-faq-item.on .o-faq-a { grid-template-rows: 1fr; opacity: 1; transition-delay: 0s, .08s; }
+.o-faq-a > div { overflow: hidden; min-height: 0; }
+.o-faq-a p { margin: 0; padding: 0 0 20px; font-size: 14px; max-width: 520px; transform: translateY(-6px); transition: transform .45s cubic-bezier(.2,.7,.2,1); }
+.o-faq-item.on .o-faq-a p { transform: none; }
+@media (prefers-reduced-motion: reduce) { .o-faq-a, .o-faq-a p, .o-faq-item i::before, .o-faq-item i::after { transition: none; } }
 
 .o-closing { text-align: center; padding: 110px 16px; background: var(--band2); }
 .o-closing h2 { margin: 0 0 32px; font-size: clamp(34px, 5vw, 58px); line-height: 1.05; }

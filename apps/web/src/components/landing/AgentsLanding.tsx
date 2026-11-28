@@ -2,6 +2,7 @@ import Link from 'next/link';
 
 import { dollarsFromUnits, left, type LandingData, tickerOf } from '@/lib/landing';
 import { Mark } from '@/components/Mark';
+import { FaqList } from './FaqList';
 import { GetTheApp } from './GetTheApp';
 import { AGENT_APPS, GROK_READY, HEADER_APPS } from './AgentLogos';
 
@@ -285,14 +286,7 @@ export function Faq() {
           <div className="eyebrow">Before you begin</div>
           <h2>Good questions.</h2>
         </div>
-        <div className="o-faq">
-          {FAQ.map((f) => (
-            <details key={f.q}>
-              <summary>{f.q}</summary>
-              <p>{f.a}</p>
-            </details>
-          ))}
-        </div>
+        <FaqList items={FAQ} />
       </div>
     </section>
   );
