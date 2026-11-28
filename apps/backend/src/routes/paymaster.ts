@@ -13,6 +13,7 @@ import { z } from 'zod';
 import { boostAbi, erc20Abi, smartAccountAbi, squadAbi } from '../chain/abi.js';
 import { env } from '../env.js';
 import { declaredReason } from '../geo/eligibility.js';
+import { alchemyGasOn, alchemyRpcUrl } from '../providers/alchemy.js';
 
 const METHODS = new Set(['pm_getPaymasterStubData', 'pm_getPaymasterData']);
 
@@ -98,7 +99,7 @@ export async function paymasterRoutes(app: FastifyInstance) {
     const rpcError = (id: unknown, code: number, message: string) =>
       reply.send({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
 
-    if (!env.CDP_PAYMASTER_URL || !env.SQUAD_ADDRESS) {
+    if (upstreams().length === 0 || !env.SQUAD_ADDRESS) {
       return rpcError(null, -32603, 'Paymaster is not configured');
     }
 
@@ -136,19 +137,41 @@ export async function paymasterRoutes(app: FastifyInstance) {
       }
     }
 
-    let upstream: Response;
-    try {
-      upstream = await fetch(env.CDP_PAYMASTER_URL, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(parsed.data),
-        signal: AbortSignal.timeout(15_000),
-      });
-    } catch (err) {
-      // Never echo the upstream URL (it carries the CDP key) or its error back to the caller.
-      req.log.warn({ err: (err as Error).name }, 'paymaster upstream unreachable');
-      return rpcError(id, -32603, 'Paymaster unavailable');
+    // CDP first; Alchemy's Gas Manager (when set up) if CDP can't be reached or errors. Both speak ERC-7677. A
+    // stub and its final data must come from the same paymaster, and they do: the wallet asks again for each.
+    const list = upstreams();
+    for (const [i, upstream] of list.entries()) {
+      const body = upstream.name === 'alchemy' ? { ...parsed.data, params: [params[0], params[1], params[2], { policyId: env.ALCHEMY_GAS_POLICY_ID }] } : parsed.data;
+      let res: Response;
+      try {
+        res = await fetch(upstream.url, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(15_000),
+        });
+      } catch (err) {
+        // Never echo the upstream URL (it carries the key) or its error back to the caller.
+        req.log.warn({ err: (err as Error).name, upstream: upstream.name }, 'paymaster upstream unreachable');
+        continue;
+      }
+      const text = await res.text();
+      const failed = res.status >= 500 || (res.ok && /"error"\s*:/.test(text) && !/"result"\s*:/.test(text));
+      if (failed && i < list.length - 1) {
+        req.log.warn({ status: res.status, upstream: upstream.name }, 'paymaster upstream failed, trying the next');
+        continue;
+      }
+      return reply.code(res.status).header('content-type', 'application/json').send(text);
     }
-    return reply.code(upstream.status).header('content-type', 'application/json').send(await upstream.text());
+    return rpcError(id, -32603, 'Paymaster unavailable');
   });
+}
+
+/** The paymasters to ask, in order. */
+function upstreams(): { name: 'cdp' | 'alchemy'; url: string }[] {
+  const out: { name: 'cdp' | 'alchemy'; url: string }[] = [];
+  if (env.CDP_PAYMASTER_URL) out.push({ name: 'cdp', url: env.CDP_PAYMASTER_URL });
+  const alchemy = alchemyGasOn() ? alchemyRpcUrl(env.SQUAD_CHAIN_ID) : null;
+  if (alchemy) out.push({ name: 'alchemy', url: alchemy });
+  return out;
 }

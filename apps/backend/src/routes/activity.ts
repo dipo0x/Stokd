@@ -8,15 +8,15 @@ import { db, schema } from '../db/client.js';
 import { env } from '../env.js';
 import { parse } from '../http.js';
 import { BASE_USDC } from '../market/dex.js';
+import { erc20Transfers } from '../market/transfers.js';
 import { formatUsdc } from '../money.js';
 
 const SEPOLIA_USDC = '0x036cbd53842c5426634e7929541ec2318f3dcf7e';
 
 const NETWORKS = {
-  mainnet: { chainId: 8453, explorer: 'https://base.blockscout.com', usdc: BASE_USDC as string },
+  mainnet: { chainId: 8453, usdc: BASE_USDC as string },
   testnet: {
     chainId: 84532,
-    explorer: 'https://base-sepolia.blockscout.com',
     usdc: (env.SQUAD_CHAIN_ID === 84532 && env.USDC_ADDRESS ? env.USDC_ADDRESS : SEPOLIA_USDC).toLowerCase(),
   },
 } as const;
@@ -45,13 +45,11 @@ export type ActivityItem = {
 const usd = (units: bigint) => formatUsdc(units);
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 
-type Transfer = Record<string, any>;
-
 /**
- * This wallet's token movements from the chain's block explorer, sorted into: USDC in (deposit), USDC
- * out to anywhere that isn't a Stokd contract (withdrawal) and stock tokens leaving (sale). Moves to and
- * from the squad and boost contracts are skipped here because Stokd's own records already show them.
- * Null if the explorer can't be reached.
+ * This wallet's token movements, sorted into: USDC in (deposit), USDC out to anywhere that isn't a Stokd contract
+ * (withdrawal) and stock tokens leaving (sale). Moves to and from the squad and boost contracts are skipped here
+ * because Stokd's own records already show them. The transfers come from market/transfers.ts, which tries Blockscout
+ * and then Alchemy behind circuit breakers. Null if none of them can be reached.
  */
 async function movements(
   network: keyof typeof NETWORKS,
@@ -62,50 +60,38 @@ async function movements(
   const n = NETWORKS[network];
   const mine = address.toLowerCase();
   const ours = new Set([env.SQUAD_ADDRESS, env.BOOST_ADDRESS].filter(Boolean).map((a) => String(a).toLowerCase()));
-  try {
-    const res = await fetch(`${n.explorer}/api/v2/addresses/${address}/token-transfers?type=ERC-20`, {
-      signal: AbortSignal.timeout(8000),
-      headers: { accept: 'application/json' },
-    });
-    if (!res.ok) return null;
-    const json = (await res.json()) as { items?: Transfer[] };
-    const out: ActivityItem[] = [];
-    for (const t of json.items ?? []) {
-      const token = String(t.token?.address_hash ?? t.token?.address ?? '').toLowerCase();
-      const to = String(t.to?.hash ?? '').toLowerCase();
-      const from = String(t.from?.hash ?? '').toLowerCase();
-      const raw = BigInt(t.total?.value ?? '0');
-      if (raw <= 0n || (from !== mine && to !== mine) || from === to) continue;
-      const id = `${t.transaction_hash ?? t.tx_hash}-${t.log_index ?? 0}`;
-      const at = new Date(t.timestamp ?? Date.now()).toISOString();
+  const transfers = await erc20Transfers(network, mine);
+  if (!transfers) return null;
+  const out: ActivityItem[] = [];
+  for (const t of transfers) {
+    const { token, to, from, raw } = t;
+    if (raw <= 0n || (from !== mine && to !== mine) || from === to) continue;
+    const id = `${t.hash}-${t.logIndex}`;
+    const at = t.at;
 
-      if (token === n.usdc) {
-        if (to === mine && !ours.has(from)) {
-          out.push({ id: `dep-${id}`, kind: 'deposit', title: 'Money in', subtitle: `From ${short(from)}`, network: network === 'mainnet' ? 'base' : 'base-sepolia', amount: `+${usd(raw)}`, value: Number(raw) / 1e6, status: 'completed', at });
-        } else if (from === mine && !ours.has(to)) {
-          out.push({ id: `wd-${id}`, kind: 'withdrawal', title: 'Money out', subtitle: `To ${short(to)}`, network: network === 'mainnet' ? 'base' : 'base-sepolia', amount: `−${usd(raw)}`, value: -Number(raw) / 1e6, status: 'completed', at });
-        }
-      } else if (from === mine && stockSymbols.has(token) && !ours.has(to)) {
-        const decimals = Number(t.total?.decimals ?? t.token?.decimals ?? 18);
-        const ticker = stockSymbols.get(token)!.replace(/c$/, '');
-        const shares = Number(raw) / 10 ** decimals;
-        out.push({
-          id: `sale-${id}`,
-          kind: 'sale',
-          title: `Sent ${ticker}`,
-          ticker,
-          icon: stockIcons.get(token) ?? null,
-          subtitle: `To ${short(to)}`,
-          amount: `−${shares.toLocaleString('en-US', { maximumFractionDigits: 4 })} ${ticker}`,
-          status: 'completed',
-          at,
-        });
+    if (token === n.usdc) {
+      if (to === mine && !ours.has(from)) {
+        out.push({ id: `dep-${id}`, kind: 'deposit', title: 'Money in', subtitle: `From ${short(from)}`, network: network === 'mainnet' ? 'base' : 'base-sepolia', amount: `+${usd(raw)}`, value: Number(raw) / 1e6, status: 'completed', at });
+      } else if (from === mine && !ours.has(to)) {
+        out.push({ id: `wd-${id}`, kind: 'withdrawal', title: 'Money out', subtitle: `To ${short(to)}`, network: network === 'mainnet' ? 'base' : 'base-sepolia', amount: `−${usd(raw)}`, value: -Number(raw) / 1e6, status: 'completed', at });
       }
+    } else if (from === mine && stockSymbols.has(token) && !ours.has(to)) {
+      const ticker = stockSymbols.get(token)!.replace(/c$/, '');
+      const shares = Number(raw) / 10 ** t.decimals;
+      out.push({
+        id: `sale-${id}`,
+        kind: 'sale',
+        title: `Sent ${ticker}`,
+        ticker,
+        icon: stockIcons.get(token) ?? null,
+        subtitle: `To ${short(to)}`,
+        amount: `−${shares.toLocaleString('en-US', { maximumFractionDigits: 4 })} ${ticker}`,
+        status: 'completed',
+        at,
+      });
     }
-    return out;
-  } catch {
-    return null;
   }
+  return out;
 }
 
 /** The signed-in wallet's history: money in, seats paid, squads that filled and refunds. Newest first. */

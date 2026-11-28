@@ -680,6 +680,31 @@ export async function fetchPortfolioHistory(handle: string, range: HistoryRange,
   return points;
 }
 
+/** A stock token actually in the wallet on Base, however it got there (GET /v1/me/positions). */
+export type WalletPosition = {
+  address: string;
+  symbol: string;
+  name: string;
+  icon: string | null;
+  decimals: number;
+  raw: string;
+  shares: number;
+  price: number | null;
+  priceSource: string | null;
+  value: number | null;
+  /** From Moralis: average price paid, USD put in, profit already taken, and paper gain or loss. Null without it. */
+  avgBuy: number | null;
+  invested: number | null;
+  realized: number | null;
+  unrealized: number | null;
+};
+export type WalletPositions = { positions: WalletPosition[]; total: number; balancesFrom: 'alchemy' | 'moralis' | 'rpc' | null; profitFrom: 'moralis' | null };
+
+/** Every stock token in the signed-in wallet on Base, with cost and profit when the server has Moralis. */
+export function fetchPositions(opts: ReadOptions = {}) {
+  return request<WalletPositions>('/v1/me/positions', opts);
+}
+
 export function fetchPortfolio(handle: string, opts: ReadOptions = {}) {
   return request<Portfolio>(`/v1/users/${encodeURIComponent(handle)}/portfolio`, opts);
 }

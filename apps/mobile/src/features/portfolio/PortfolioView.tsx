@@ -36,6 +36,9 @@ export function PortfolioView({ handle, own }: Props) {
   const portfolio = useQuery(queries.portfolio(handle));
   const data = portfolio.data ?? null;
   const boosts = useQuery(data?.user.address ? queries.walletBoosts(data.user.address) : null);
+  // Your own page also lists every stock token actually in the wallet (direct buys and transfers too).
+  const wallet = useQuery(own && data?.user.address ? queries.positions(data.user.address) : null);
+  const walletPositions = wallet.data?.positions ?? [];
   const error = !!portfolio.error;
   const load = portfolio.refresh;
   const [refreshing, setRefreshing] = useState(false);
@@ -82,7 +85,7 @@ export function PortfolioView({ handle, own }: Props) {
             tintColor={colors.mute}
             onRefresh={async () => {
               setRefreshing(true);
-              await load();
+              await Promise.all([load(), own ? wallet.refresh() : null]);
               setRefreshing(false);
             }}
           />
@@ -224,6 +227,48 @@ export function PortfolioView({ handle, own }: Props) {
             );
           })
         )}
+
+        {own && (
+          <>
+            <Text style={styles.h2}>{t('portfolio.wallet.title')}</Text>
+            {walletPositions.length === 0 ? (
+              <Text style={styles.emptyText}>{wallet.data ? t('portfolio.wallet.empty') : wallet.error ? t('portfolio.loadFail') : t('common.loading')}</Text>
+            ) : (
+              walletPositions.map((w, i) => {
+                const gain = w.unrealized;
+                return (
+                  <Pressable
+                    key={w.address}
+                    accessibilityRole="button"
+                    onPress={() => router.push({ pathname: '/stock/[address]', params: { address: w.address } })}
+                    style={({ pressed }) => [styles.holding, i > 0 && styles.holdingRule, pressed && { opacity: 0.7 }]}
+                  >
+                    <TickerBadge ticker={w.symbol} size={42} icon={w.icon ?? iconOf(w.address)} />
+                    <View style={styles.holdingText}>
+                      <Text style={styles.holdingName}>{w.symbol}</Text>
+                      <Text style={styles.holdingNote} numberOfLines={1}>
+                        {w.price != null
+                          ? t('portfolio.wallet.line', { shares: w.shares.toLocaleString('en-US', { maximumFractionDigits: 4 }), price: money(w.price) })
+                          : t('portfolio.wallet.noPrice')}
+                        {w.avgBuy != null ? ` · ${t('portfolio.wallet.avg', { price: money(w.avgBuy) })}` : ''}
+                      </Text>
+                    </View>
+                    <View style={styles.holdingRight}>
+                      <Text style={styles.holdingValue}>{w.value != null ? money(w.value) : '–'}</Text>
+                      {gain != null && (
+                        <Text style={[styles.holdingNote, { color: gain >= 0 ? colors.up : colors.down }]}>
+                          {gain >= 0 ? '+' : '−'}
+                          {money(Math.abs(gain))}
+                        </Text>
+                      )}
+                    </View>
+                  </Pressable>
+                );
+              })
+            )}
+            {walletPositions.length > 0 && <Text style={styles.footnote}>{t('portfolio.wallet.sub')}</Text>}
+          </>
+        )}
       </ScrollView>
       {own && (
         <OptionSheet
@@ -303,4 +348,5 @@ const styles = StyleSheet.create({
   holdingNote: { fontFamily: fonts.medium, fontSize: 12.5, color: colors.mute },
   holdingRight: { alignItems: 'flex-end', gap: 2, minWidth: 70 },
   holdingValue: { fontFamily: fonts.bold, fontSize: 16, color: colors.fg },
+  footnote: { marginHorizontal: 20, marginTop: 10, fontFamily: fonts.medium, fontSize: 12.5, lineHeight: 18, color: colors.dim },
 });

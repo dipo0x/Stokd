@@ -23,6 +23,8 @@ import { nearbyRoutes } from './routes/nearby.js';
 import { stockExtraRoutes } from './routes/stockExtras.js';
 import { emailRoutes } from './routes/email.js';
 import { paymasterRoutes } from './routes/paymaster.js';
+import { webhookRoutes } from './routes/webhooks.js';
+import { positionRoutes } from './routes/positions.js';
 import { squadRoutes } from './routes/squads.js';
 import { squadChatRoutes } from './routes/squadChat.js';
 import { failSafeStore } from './rateLimitStore.js';
@@ -162,6 +164,8 @@ export async function buildServer() {
   await app.register(statementRoutes);
   await app.register(accountRoutes);
   await app.register(paymasterRoutes);
+  await app.register(webhookRoutes);
+  await app.register(positionRoutes);
   await app.register(emailRoutes);
   await app.register(healthRoutes);
   await app.register(rootRoutes);

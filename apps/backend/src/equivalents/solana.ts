@@ -1,10 +1,11 @@
 /** Read-only Solana RPC calls for the Ondo route, plus sending a transaction the person's own key signed. */
 import { env } from '../env.js';
+import { solanaRpc } from '../providers/alchemy.js';
 import { HttpError } from '../http.js';
 import { SOLANA_USDC } from './jupiter.js';
 
 async function rpc<T>(method: string, params: unknown[]): Promise<T> {
-  const res = await fetch(env.SOLANA_RPC_URL, {
+  const res = await fetch(await solanaRpc(), {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),

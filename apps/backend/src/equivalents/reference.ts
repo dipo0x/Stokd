@@ -14,6 +14,7 @@ import { and, eq } from 'drizzle-orm';
 import { shared } from '../cache.js';
 import { db, schema } from '../db/client.js';
 import { env, log as rootLog } from '../env.js';
+import { solanaRpc } from '../providers/alchemy.js';
 import { nasdaqTicker, shareQuote } from '../market/nasdaq.js';
 import { referencePrice, type PriceSource } from '../market/prices.js';
 import { tolerancePct } from '../market/session.js';
@@ -71,7 +72,7 @@ export async function readMultipliers(mints: string[]): Promise<Record<string, n
   for (let i = 0; i < mints.length; i += 100) {
     const chunk = mints.slice(i, i + 100);
     try {
-      const res = await fetch(env.SOLANA_RPC_URL, {
+      const res = await fetch(await solanaRpc(), {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getMultipleAccounts', params: [chunk, { encoding: 'jsonParsed' }] }),

@@ -19,7 +19,8 @@ type PushData = { kind?: string; grantId?: string | number; requestId?: string |
 type PushRoute =
   | { pathname: '/sponsor/[grantId]'; params: { grantId: string } }
   | { pathname: '/squad/[id]/chat'; params: { id: string } }
-  | { pathname: '/stock/[address]'; params: { address: string; order: string } };
+  | { pathname: '/stock/[address]'; params: { address: string; order: string } }
+  | { pathname: '/activity' };
 
 type NotificationsModule = typeof import('expo-notifications');
 type Response = import('expo-notifications').NotificationResponse;
@@ -206,6 +207,8 @@ export function routeForPush(data: PushData | null | undefined): PushRoute | nul
   if (data.kind === 'ondo_sign' && typeof data.mint === 'string' && typeof data.requestId === 'string') {
     return { pathname: '/stock/[address]', params: { address: data.mint, order: data.requestId } };
   }
+  // Money or a stock arrived in (or left) the wallet: the activity list shows it.
+  if (data.kind === 'wallet_moved') return { pathname: '/activity' };
   return null;
 }
 

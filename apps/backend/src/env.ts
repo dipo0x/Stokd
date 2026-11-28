@@ -72,6 +72,22 @@ const schema = z.object({
   RPC_URL: z.string().url().default('https://mainnet.base.org'),
   /** Base mainnet RPC used to read stock prices (Chainlink feeds). */
   MARKET_RPC_URL: z.string().url().default('https://mainnet.base.org'),
+  /**
+   * Alchemy API key (free plan). Optional; everything it does has a fallback. Puts Alchemy's Base and Solana RPC ahead
+   * of the public ones, backs up transfer history, balances and prices. See providers/alchemy.ts.
+   */
+  ALCHEMY_API_KEY: optionalString,
+  /** Alchemy Notify: the Address Activity webhook's id, its signing key, and the account auth token that edits it. */
+  ALCHEMY_WEBHOOK_ID: optionalString,
+  ALCHEMY_WEBHOOK_SIGNING_KEY: optionalString,
+  ALCHEMY_AUTH_TOKEN: optionalString,
+  /** Alchemy Gas Manager policy, the backup paymaster when the CDP one fails. Needs ALCHEMY_API_KEY. */
+  ALCHEMY_GAS_POLICY_ID: optionalString,
+  /** Moralis API key (free plan). Optional. Backup transfers and balances, plus cost and profit. See providers/moralis.ts. */
+  MORALIS_API_KEY: optionalString,
+  /** Moralis Streams: the stream's id and the account's streams secret (it signs each delivery). */
+  MORALIS_STREAM_ID: optionalString,
+  MORALIS_STREAM_SECRET: optionalString,
   /** Testnet only: JSON map of stock symbol to the test token standing in for it, e.g. {"NVDAc":"0x..."}. */
   TESTNET_STOCKS: optionalString,
   SQUAD_ADDRESS: optionalAddress,

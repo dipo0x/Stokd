@@ -6,7 +6,7 @@ import { LoadError } from '@/components/LoadError';
 import { Logo, Skel, Stat, Change, useStockOf } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { pct, usdc } from '@/lib/format';
+import { pct, usd, usdc } from '@/lib/format';
 import { useI18n } from '@/lib/i18n';
 
 export default function PortfolioPage() {
@@ -17,6 +17,7 @@ export default function PortfolioPage() {
   const pf = useQuery({ queryKey: ['portfolio', handle], queryFn: () => api.portfolio(handle!), enabled: !!handle });
   const grants = useQuery({ queryKey: ['wallet-boosts', address], queryFn: () => api.walletBoosts(address!), enabled: !!address });
   const p = pf.data?.performance;
+  const wallet = useQuery({ queryKey: ['positions', address], queryFn: api.positions, enabled: !!address, refetchInterval: 60_000 });
   return (
     <>
       <div className="head"><div><h1>{t('portfolio.title')}</h1><div className="sub">{t('portfolio.sub')}</div></div></div>
@@ -45,6 +46,45 @@ export default function PortfolioPage() {
               );
             })}
           </div>
+        </>
+      )}
+      {address && (
+        <>
+          <div className="sec">
+            <h2>{t('portfolio.wallet.title')}</h2>
+            {wallet.data && wallet.data.positions.length > 0 && <span className="mute num">{usd(wallet.data.total)}</span>}
+          </div>
+          <div className="card flat">
+            {wallet.isLoading && <Skel h={64} />}
+            {wallet.isError && !wallet.data && <LoadError error={wallet.error} onRetry={() => wallet.refetch()} />}
+            {wallet.data && wallet.data.positions.length === 0 && <div className="empty">{t('portfolio.wallet.empty')}</div>}
+            {wallet.data?.positions.map((w) => {
+              const stock = stockOf({ address: w.address, symbol: w.symbol });
+              const gain = w.unrealized;
+              return (
+                <Link key={w.address} href={`/stocks/${w.address}`} className="row">
+                  <Logo icon={w.icon ?? stock.icon} symbol={w.symbol} />
+                  <div className="col">
+                    <div className="t">{w.symbol}</div>
+                    <div className="s">
+                      {w.price != null ? t('portfolio.wallet.line', { shares: w.shares.toLocaleString(locale, { maximumFractionDigits: 4 }), price: usd(w.price) }) : t('portfolio.wallet.noPrice')}
+                      {w.avgBuy != null && ` · ${t('portfolio.wallet.avg', { price: usd(w.avgBuy) })}`}
+                    </div>
+                  </div>
+                  <div className="right">
+                    <div className="t num">{usd(w.value)}</div>
+                    {gain != null && (
+                      <div className={`s num ${gain >= 0 ? 'up' : 'down'}`}>
+                        {gain >= 0 ? '+' : '−'}
+                        {usd(Math.abs(gain))}
+                      </div>
+                    )}
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+          {wallet.data && wallet.data.positions.length > 0 && <div className="sub" style={{ marginTop: 8 }}>{t('portfolio.wallet.sub')}</div>}
         </>
       )}
       {grants.data && grants.data.length > 0 && (

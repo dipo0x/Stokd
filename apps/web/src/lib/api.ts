@@ -227,6 +227,26 @@ export type SquadMember = PublicUser & { payer: string; amount: string; shares: 
 export type SquadDetail = { squad: OpenSquad & { status: 'open' | 'filled' | 'refunded' }; members: SquadMember[] };
 
 export type Holding = { stock: string; symbol: string | null; name: string | null; decimals: number | null; shares: string; invested: string; squads: number };
+/** A stock token actually in the wallet on Base, however it got there (GET /v1/me/positions). */
+export type WalletPosition = {
+  address: string;
+  symbol: string;
+  name: string;
+  icon: string | null;
+  decimals: number;
+  raw: string;
+  shares: number;
+  price: number | null;
+  priceSource: string | null;
+  value: number | null;
+  /** From Moralis: average price paid, USD put in, profit already taken, and paper gain or loss. Null without it. */
+  avgBuy: number | null;
+  invested: number | null;
+  realized: number | null;
+  unrealized: number | null;
+};
+export type WalletPositions = { positions: WalletPosition[]; total: number; balancesFrom: 'alchemy' | 'moralis' | 'rpc' | null; profitFrom: 'moralis' | null };
+
 export type Portfolio = {
   user: PublicUser & { country: string | null; joinedAt: string };
   holdings: Holding[];
@@ -328,6 +348,7 @@ type Api = {
   squads: (q?: string) => Promise<OpenSquad[]>;
   squad: (id: string) => Promise<SquadDetail>;
   portfolio: (handle: string) => Promise<Portfolio>;
+  positions: () => Promise<WalletPositions>;
   stockDetail: (a: string) => Promise<StockDetail>;
   chart: (a: string, range: ChartRange) => Promise<{ range: ChartRange; points: ChartPoint[] | null; summary: RangeSummary | null; source?: ChartSource | null }>;
   flows: (a: string) => Promise<StockFlows>;
@@ -422,6 +443,7 @@ export const api: Api = {
   squads: (q = 'status=open&limit=50') => request<{ squads: OpenSquad[] }>(`/v1/squads?${q}`).then((r) => r.squads),
   squad: (id: string) => request<SquadDetail>(`/v1/squads/${id}`),
   portfolio: (handle: string) => request<Portfolio>(`/v1/users/${encodeURIComponent(handle)}/portfolio`),
+  positions: () => request<WalletPositions>('/v1/me/positions'),
   stockDetail: (a: string) => request<StockDetail>(`/v1/stocks/${a}/detail`).then((d) => ({ ...d, chain: d.chain ?? 'base', xstock: d.xstock ?? null })),
   chart: (a: string, range: ChartRange) =>
     request<{ range: ChartRange; points: ChartPoint[] | null; summary: RangeSummary | null; source?: ChartSource | null }>(`/v1/stocks/${a}/chart?range=${range}`),

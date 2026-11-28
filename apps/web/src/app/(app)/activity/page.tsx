@@ -21,7 +21,8 @@ const FILTERS: Record<string, { label: Key; kinds: ActivityItem['kind'][] | null
 /** Everything that happened on the wallet, newest first, grouped by day. */
 export default function ActivityPage() {
   const { locale, t } = useI18n();
-  const [network, setNetwork] = useState<Network>('mainnet');
+  // Base mainnet only: the website no longer shows the test network.
+  const network: Network = 'mainnet';
   const [filter, setFilter] = useState<keyof typeof FILTERS>('all');
   const [mail, setMail] = useState<{ busy: boolean; note: string | null; error: string | null }>({ busy: false, note: null, error: null });
   const q = useQuery({ queryKey: ['activity', network], queryFn: () => api.activity(network), refetchInterval: 30_000 });
@@ -68,11 +69,6 @@ export default function ActivityPage() {
       </div>
 
       <div className="act-bar">
-        <div className="tabs">
-          {(['mainnet', 'testnet'] as Network[]).map((n) => (
-            <button key={n} className={n === network ? 'on' : ''} onClick={() => setNetwork(n)}>{t(`activity.net.${n}`)}</button>
-          ))}
-        </div>
         <div className="tabs">
           {Object.entries(FILTERS).map(([k, f]) => (
             <button key={k} className={k === filter ? 'on' : ''} onClick={() => setFilter(k)}>{t(f.label)}</button>

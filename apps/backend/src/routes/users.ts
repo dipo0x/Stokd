@@ -14,6 +14,7 @@ import { db, schema } from '../db/client.js';
 import { env } from '../env.js';
 import { residenceBlocked } from '../geo/eligibility.js';
 import { readEmailProof } from './emailAuth.js';
+import { watchWallets } from '../market/walletWatch.js';
 import { HttpError, handleParam, limitParam, parse } from '../http.js';
 
 /**
@@ -283,6 +284,8 @@ export async function userRoutes(app: FastifyInstance) {
           .returning();
         await forgetPeople();
         const created = user!.createdAt.getTime() === user!.updatedAt.getTime();
+        // A new account: start the live "money moved" webhooks for its wallet (scripts/wallet-webhooks.ts backfills).
+        if (created) void watchWallets([req.address]);
         return reply.code(created ? 201 : 200).send({ user: toUser(user!) });
       } catch (err) {
         // Lost a race for the same handle (or, with a unique email index, the same email).

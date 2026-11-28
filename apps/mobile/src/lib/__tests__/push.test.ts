@@ -196,6 +196,7 @@ describe('tapping a push', () => {
   it('routes by kind', () => {
     expect(push.routeForPush({ kind: 'allowance_request', grantId: 7 })).toEqual({ pathname: '/sponsor/[grantId]', params: { grantId: '7' } });
     expect(push.routeForPush({ kind: 'squad_chat', squadId: '12' })).toEqual({ pathname: '/squad/[id]/chat', params: { id: '12' } });
+    expect(push.routeForPush({ kind: 'wallet_moved' })).toEqual({ pathname: '/activity' });
     expect(push.routeForPush({ kind: 'mystery' })).toBeNull();
     expect(push.routeForPush(null)).toBeNull();
   });

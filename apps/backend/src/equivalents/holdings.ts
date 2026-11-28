@@ -1,5 +1,6 @@
 /** Every issuer's equivalent tokens held at a Solana address, valued at Jupiter's price. Read live from Solana. */
 import { env } from '../env.js';
+import { solanaRpc } from '../providers/alchemy.js';
 import { HttpError } from '../http.js';
 import { issuerCatalog, jupiter, json, type JupToken } from '../xstocks/index.js';
 import { backpackCandidates, ondoCandidates } from './catalog.js';
@@ -10,7 +11,7 @@ const TOKEN_2022 = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb';
 type ParsedAccount = { account: { data: { parsed: { info: { mint: string; tokenAmount: { amount: string; uiAmountString: string } } } } } };
 
 export async function equivalentHoldings(solana: string) {
-  const res = await json<{ result?: { value: ParsedAccount[] }; error?: { message: string } }>(env.SOLANA_RPC_URL, {
+  const res = await json<{ result?: { value: ParsedAccount[] }; error?: { message: string } }>(await solanaRpc(), {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getTokenAccountsByOwner', params: [solana, { programId: TOKEN_2022 }, { encoding: 'jsonParsed' }] }),

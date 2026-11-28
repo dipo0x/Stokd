@@ -12,6 +12,7 @@ import {
   fetchOpenSquads,
   fetchMySquads,
   fetchPortfolio,
+  fetchPositions,
   fetchPortfolioHistory,
   type HistoryRange,
   fetchSquad,
@@ -95,6 +96,9 @@ export const queries = {
       staleMs: MINUTE,
       fetch: (priority, signal) => fetchPortfolio(handle, { priority, signal }),
     }) satisfies Query<unknown>,
+  /** Stock tokens actually in the wallet on Base. Keyed by wallet so a sign-out never shows the last person's. */
+  positions: (address: string) =>
+    ({ key: `me:positions:${address.toLowerCase()}`, staleMs: 30 * SECOND, fetch: (priority, signal) => fetchPositions({ priority, signal }) }) satisfies Query<unknown>,
   portfolioHistory: (handle: string, range: HistoryRange) =>
     ({
       key: `portfolio:${handle.toLowerCase()}:history:${range}`,

@@ -297,7 +297,10 @@ export function Rails({ tradable }: { tradable: number }) {
     ['Tokenized stocks', `Coinbase’s tokenized US stocks. ${tradable} have a live USDC pool on Base today.`],
     ['Chainlink', 'Price feeds for every stock, read on-chain.'],
     ['USDC', 'Seats are paid in USDC, so a $10 seat is $10.'],
+    ['Blockscout', 'The Base explorer behind deposits and withdrawals on Activity.'],
+    ['Alchemy and Moralis', 'Two backups that take over, one after the other, if the explorer is down.'],
     ['Passkeys', 'A passkey wallet instead of a seed phrase.'],
+    ['Claude, ChatGPT and Grok', 'Connect an AI app and it can join a squad, within the spend limit you set.'],
   ];
   return (
     <Panel

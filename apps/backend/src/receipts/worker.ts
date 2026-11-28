@@ -20,6 +20,7 @@ import { eq } from 'drizzle-orm';
 import {
   createPublicClient,
   encodeFunctionData,
+  fallback,
   formatEther,
   getAddress,
   http,
@@ -36,6 +37,7 @@ import { publicActionsL2 } from 'viem/op-stack';
 
 import { db, schema, sqlClient } from '../db/client.js';
 import { env, log as rootLog } from '../env.js';
+import { alchemyRpcUrl, solanaRpc } from '../providers/alchemy.js';
 import { attestedUid, backoffSeconds, bumpedFees, CLAIM_SQL, deliveryTx, DUE_SQL, hashList, nextStep, readDelivery, type DueRow, type SolanaTx } from './logic.js';
 import { attestArgs, decodeReceipt, EAS_ADDRESS, easAbi, encodeReceipt, RECEIPT_SCHEMA_UID, SCHEMA_REGISTRY_ADDRESS, schemaRegistryAbi } from './schema.js';
 
@@ -92,9 +94,19 @@ export function startReceipts(): () => void {
   };
 }
 
-/** Base mainnet through the app's Base RPC (MARKET_RPC_URL), with the OP-stack L1 fee estimate. Not batched. */
-const baseClient = () =>
-  createPublicClient({ chain: base, transport: http(env.MARKET_RPC_URL, { timeout: 15_000, retryCount: 2, retryDelay: 500 }) }).extend(publicActionsL2());
+/**
+ * Base mainnet through Alchemy (when set) then the app's Base RPC (MARKET_RPC_URL), with the OP-stack L1 fee
+ * estimate. Not batched. Sending the same signed bytes through either RPC is the same transaction, so falling over
+ * never sends anything twice.
+ */
+const baseClient = () => {
+  const opts = { timeout: 15_000, retryCount: 2, retryDelay: 500 } as const;
+  const alchemy = alchemyRpcUrl(8453);
+  const transport = alchemy
+    ? fallback([http(alchemy, opts), http(env.MARKET_RPC_URL, opts)], { rank: { interval: 60_000, sampleCount: 5, timeout: 3_000 } })
+    : http(env.MARKET_RPC_URL, opts);
+  return createPublicClient({ chain: base, transport }).extend(publicActionsL2());
+};
 type Ctx = { account: ReturnType<typeof privateKeyToAccount>; client: ReturnType<typeof baseClient>; schema: Hex; registered: boolean; stopped: boolean };
 
 async function pass(ctx: Ctx) {
@@ -298,7 +310,7 @@ async function buildReceipt(ctx: Ctx, order: DueRow) {
   if (!paid) throw new Later('Base payment not found yet', 60);
   if (paid.status !== 'success') throw new Error('the Base payment transaction reverted');
 
-  const res = await fetch(env.SOLANA_RPC_URL, {
+  const res = await fetch(await solanaRpc(), {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     signal: AbortSignal.timeout(15_000),

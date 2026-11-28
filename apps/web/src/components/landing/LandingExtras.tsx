@@ -51,8 +51,13 @@ const RAILS: { name: string; note: string; glyph: string; color: string }[] = [
   { name: 'Tokenized stocks', note: 'US stocks as tokens on Base', glyph: '◆', color: '#12A150' },
   { name: 'Chainlink', note: 'Price feeds, read on-chain', glyph: '⬡', color: '#375BD2' },
   { name: 'USDC', note: 'Seats and trades are paid in dollars', glyph: '$', color: '#2775CA' },
+  { name: 'Blockscout', note: 'Deposits and withdrawals on the Activity page', glyph: '◇', color: '#5353D3' },
+  { name: 'Alchemy', note: 'First backup when the explorer is down', glyph: '△', color: '#363FF9' },
+  { name: 'Moralis', note: 'Second backup for on-chain history', glyph: '○', color: '#1C6BF0' },
   { name: 'Passkeys', note: 'Sign in with Face ID or Touch ID', glyph: '◉', color: '#8B5CF6' },
   { name: 'Claude', note: 'The model behind Ask Stokd', glyph: '✳', color: '#D97757' },
+  { name: 'ChatGPT', note: 'Connect it to trade within your limits', glyph: '✦', color: '#10A37F' },
+  { name: 'Grok', note: 'Connect it to trade within your limits', glyph: '✕', color: '#8A8A8A' },
 ];
 
 export function BuiltOn() {
