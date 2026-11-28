@@ -26,3 +26,8 @@ auditConfig:
     # zod 4 only). apps/web does not validate untrusted input with that copy. Drop this once cdp-sdk
     # moves to zod 4.
     - GHSA-mrhx-c7xc-m3w5
+    # ip-address <= 10.3.0 reads leading-zero IPv4 octets ambiguously, via apps/backend > geoip-country, which
+    # pins ip-address 6 (the fix is 10.3.1 and up, a different major). geoip-country imports it only in its
+    # database-build script (scripts/updatedb.js, never run here); the country lookups we call at runtime don't
+    # load it. Drop this once geoip-country moves to ip-address 10.
+    - GHSA-mwp4-54f8-5fhr
