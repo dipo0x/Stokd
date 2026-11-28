@@ -83,10 +83,17 @@ function LockScreen({ setupOnly, cancellable }: { setupOnly: boolean; cancellabl
   // inactive, and asking on that would loop).
   const latest = useRef({ ask: faceId, ready: false });
   latest.current = { ask: faceId, ready: step.kind === 'enter' && bio };
+  // Set when the lock opened while the app wasn't in front yet (a cold start is still "inactive" for a moment):
+  // Face ID is then asked the first time it is.
+  const owed = useRef(false);
   useEffect(() => {
     let was = AppState.currentState;
     const sub = AppState.addEventListener('change', (next) => {
-      if (was === 'background' && next === 'active' && latest.current.ready) void latest.current.ask();
+      const back = (was === 'background' || owed.current) && next === 'active';
+      if (back && latest.current.ready) {
+        owed.current = false;
+        void latest.current.ask();
+      }
       was = next;
     });
     return () => sub.remove();
@@ -102,7 +109,10 @@ function LockScreen({ setupOnly, cancellable }: { setupOnly: boolean; cancellabl
       if (tries >= MAX_TRIES) return setStep({ kind: 'tooMany' });
       setStep({ kind: 'enter' });
       setBio(on);
-      if (on && AppState.currentState === 'active') void faceId();
+      if (!on) return;
+      // A beat for the lock's own screen to finish appearing: iOS drops a Face ID prompt raised while it is still coming up.
+      if (AppState.currentState === 'active') setTimeout(() => void latest.current.ask(), 350);
+      else owed.current = true;
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setupOnly]);
