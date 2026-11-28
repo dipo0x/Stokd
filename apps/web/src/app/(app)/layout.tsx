@@ -10,6 +10,7 @@ import { useAuth } from '@/lib/auth';
 import { usdc } from '@/lib/format';
 import { Mark } from '@/components/Mark';
 import { ThemeToggle } from '@/components/ThemeToggle';
+import { UserAvatar } from '@/components/UserAvatar';
 import { LanguageMenu } from '@/components/LanguageMenu';
 import { useT, type Key } from '@/lib/i18n';
 import { AskPanel, useAskOpen } from '@/components/AskPanel';
@@ -114,7 +115,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <LanguageMenu />
           <CashPill />
           <Link href="/portfolio" className="avatar" aria-label={t('top.profile')} title={user?.handle ? `@${user.handle}` : t('top.profile')}>
-            {(user?.handle ?? 'S').charAt(0).toUpperCase()}
+            <UserAvatar avatar={user?.avatar} name={user?.handle ?? 'S'} size={40} />
           </Link>
           </div>
         </header>

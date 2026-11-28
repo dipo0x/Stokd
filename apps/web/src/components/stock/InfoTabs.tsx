@@ -1,5 +1,6 @@
 'use client';
 
+import { UserAvatar } from '@/components/UserAvatar';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import type { Holder, OpenSquad, StockDetail, StockTrade } from '@/lib/api';
@@ -112,7 +113,7 @@ function Holders({ data, loading, ticker }: { data: { holders: Holder[]; count: 
               <td className="mute num">{i + 1}</td>
               <td>
                 <span className="tm-member">
-                  <span className="tm-av">{h.avatar && /^https?:/.test(h.avatar) ? <img src={h.avatar} alt="" /> : (h.handle ?? h.address.slice(2)).slice(0, 1).toUpperCase()}</span>
+                  <span className="tm-av"><UserAvatar avatar={h.avatar} name={h.handle ?? h.address.slice(2)} size={24} /></span>
                   {h.handle ? `@${h.handle}` : short(h.address)}
                 </span>
               </td>
