@@ -27,6 +27,8 @@ const config: NextConfig = {
   devIndicators: false,
   // Only the hosts the site actually shows images from, so the optimiser can't be used as an open image proxy.
   images: {
+    // Logos never change, so the optimiser keeps each one for 30 days instead of its 4-hour default.
+    minimumCacheTTL: 60 * 60 * 24 * 30,
     remotePatterns: [
       { protocol: 'https', hostname: 'metadata.coinbase.com' },
       // Logos of stocks bought on Solana (xStocks), PNGs only under this path.

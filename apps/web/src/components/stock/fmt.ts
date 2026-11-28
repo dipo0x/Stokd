@@ -55,11 +55,11 @@ export function quarterLabel(end: string, t: T) {
 /** Unix seconds (or ms) to ms. */
 export const ms = (t: number) => (t < 1e12 ? t * 1000 : t);
 
-/** "Nov 13, 4:00 PM" in New York time, in the reader's language. */
+/** "Nov 13, 2026, 4:00 PM" in New York time, in the reader's language. */
 export function marketTime(t: number, locale: string, withDate = true) {
   return new Date(ms(t)).toLocaleString(locale, {
     timeZone: 'America/New_York',
-    ...(withDate && { month: 'short', day: 'numeric' }),
+    ...(withDate && { month: 'short', day: 'numeric', year: 'numeric' }),
     hour: 'numeric',
     minute: '2-digit',
   });

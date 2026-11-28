@@ -24,8 +24,9 @@ const redis = env.REDIS_URL
       enableOfflineQueue: false,
       maxRetriesPerRequest: 1,
       connectTimeout: env.NODE_ENV === 'production' ? 2_000 : 8_000,
-      // A Redis that is up but stuck must not hang requests either: give up on a command after 1s.
-      commandTimeout: 1_000,
+      // A Redis that is up but stuck must not hang requests either: give up on a command after 1s in production.
+      // Local runs reach a far-away Redis (400ms+ a command), so they get longer before it counts as stuck.
+      commandTimeout: env.NODE_ENV === 'production' ? 1_000 : 4_000,
       // Reconnect forever, backing off to at most 5s apart with jitter, so a Redis outage is not hammered.
       retryStrategy: (times) => Math.min(5_000, 100 * 2 ** Math.min(times, 6)) * (0.5 + Math.random() / 2),
     })

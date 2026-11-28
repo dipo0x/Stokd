@@ -34,8 +34,8 @@ const fmtPrice = (v: number) => (Math.abs(v) >= 1000 ? v.toLocaleString('en-US',
 function axisTime(unix: number, spanSeconds: number) {
   const d = new Date(unix * 1000);
   if (spanSeconds <= 2 * 86_400) return d.toLocaleString(intlTag(), { timeZone: TZ, hour: 'numeric', minute: '2-digit' });
-  if (spanSeconds <= 90 * 86_400) return d.toLocaleString(intlTag(), { timeZone: TZ, month: 'short', day: 'numeric' });
-  return d.toLocaleString(intlTag(), { timeZone: TZ, month: 'short', year: '2-digit' });
+  if (spanSeconds <= 90 * 86_400) return d.toLocaleString(intlTag(), { timeZone: TZ, month: 'short', day: 'numeric', year: 'numeric' });
+  return d.toLocaleString(intlTag(), { timeZone: TZ, month: 'short', year: 'numeric' });
 }
 
 const tagTime = (unix: number, spanSeconds: number) =>
@@ -43,6 +43,7 @@ const tagTime = (unix: number, spanSeconds: number) =>
     timeZone: TZ,
     month: 'short',
     day: 'numeric',
+    year: 'numeric',
     ...(spanSeconds <= 14 * 86_400 && { hour: 'numeric', minute: '2-digit' }),
   });
 
