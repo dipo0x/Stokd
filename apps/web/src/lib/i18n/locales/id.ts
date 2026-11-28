@@ -140,6 +140,8 @@ export const id: Dict = {
   'agents.conn.empty': 'Belum ada yang terhubung. Tambahkan Stokd di aplikasimu lalu setujui.',
   'agents.conn.meta': 'Terhubung {created} · terakhir dipakai: {used}',
   'agents.conn.remove': 'Hapus',
+  'agents.conn.confirmTitle': 'Hapus {name}?',
+  'agents.conn.confirmBody': 'Aplikasi ini langsung keluar dari akun Stokd kamu. Kamu bisa menghubungkannya lagi nanti.',
   'stocks.title': 'Saham',
   'stocks.count': '{n} saham tertokenisasi',
   'stocks.loading': 'Memuat…',

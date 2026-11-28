@@ -139,6 +139,8 @@ export const ru: Dict = {
   'agents.conn.empty': 'Пока ничего не подключено. Добавьте Stokd в своём приложении и подтвердите.',
   'agents.conn.meta': 'Подключено: {created} · последнее использование: {used}',
   'agents.conn.remove': 'Удалить',
+  'agents.conn.confirmTitle': 'Удалить {name}?',
+  'agents.conn.confirmBody': 'Приложение сразу выйдет из вашего аккаунта Stokd. Позже его можно подключить снова.',
   'stocks.title': 'Акции',
   'stocks.count': 'Токенизированных акций: {n}',
   'stocks.loading': 'Загрузка…',

@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { parseUnits } from 'viem';
 
 import { GROK_READY } from '@/components/landing/AgentLogos';
+import { ConfirmWindow } from '@/components/ConfirmWindow';
 import { LoadError } from '@/components/LoadError';
 import { marked, Skel } from '@/components/ui';
 import { api, type AgentsView } from '@/lib/api';
@@ -200,6 +201,8 @@ function Connections({ view, onRevoked }: { view: AgentsView; onRevoked: () => v
   const t = useT();
   const when = useWhen();
   const [busy, setBusy] = useState<string | null>(null);
+  // The connection waiting for "are you sure?".
+  const [asking, setAsking] = useState<{ id: string; name: string } | null>(null);
   const revoke = async (id: string) => {
     setBusy(id);
     try {
@@ -207,10 +210,21 @@ function Connections({ view, onRevoked }: { view: AgentsView; onRevoked: () => v
       onRevoked();
     } finally {
       setBusy(null);
+      setAsking(null);
     }
   };
   return (
     <section className="ag-card">
+      {asking && (
+        <ConfirmWindow
+          title={t('agents.conn.confirmTitle', { name: asking.name })}
+          body={t('agents.conn.confirmBody')}
+          confirmLabel={t('agents.conn.remove')}
+          busy={busy === asking.id}
+          onConfirm={() => void revoke(asking.id)}
+          onClose={() => setAsking(null)}
+        />
+      )}
       <div className="ag-step">03</div>
       <div className="ag-body">
         <h2>{t('agents.conn.title')}</h2>
@@ -225,7 +239,7 @@ function Connections({ view, onRevoked }: { view: AgentsView; onRevoked: () => v
                   <div className="t">{c.name}</div>
                   <div className="s">{t('agents.conn.meta', { created: when(c.createdAt), used: when(c.lastUsedAt) })}</div>
                 </div>
-                <button className="btn ghost" onClick={() => revoke(c.id)} disabled={busy === c.id}>{busy === c.id ? t('common.removing') : t('agents.conn.remove')}</button>
+                <button className="btn ghost" onClick={() => setAsking({ id: c.id, name: c.name })} disabled={busy === c.id}>{busy === c.id ? t('common.removing') : t('agents.conn.remove')}</button>
               </div>
             ))}
           </div>

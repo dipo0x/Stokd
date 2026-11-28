@@ -150,6 +150,8 @@ export const tr: Dict = {
   'agents.conn.empty': 'Henüz bağlı bir şey yok. Stokd’u uygulamana ekle ve onayla.',
   'agents.conn.meta': 'Bağlandı: {created} · son kullanım: {used}',
   'agents.conn.remove': 'Kaldır',
+  'agents.conn.confirmTitle': '{name} kaldırılsın mı?',
+  'agents.conn.confirmBody': 'Stokd hesabınızdan hemen çıkış yapılır. Daha sonra yeniden bağlayabilirsiniz.',
 
   // Stocks list
   'stocks.title': 'Hisseler',

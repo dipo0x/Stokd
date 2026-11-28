@@ -139,6 +139,8 @@ export const ja: Dict = {
   'agents.conn.empty': 'まだ何も接続されていません。アプリで Stokd を追加して承認してください。',
   'agents.conn.meta': '{created} に接続 · 最終利用 {used}',
   'agents.conn.remove': '削除',
+  'agents.conn.confirmTitle': '{name}を削除しますか？',
+  'agents.conn.confirmBody': 'すぐにStokdアカウントからログアウトされます。あとで再接続できます。',
   'stocks.title': '銘柄',
   'stocks.count': 'トークン化株式 {n} 銘柄',
   'stocks.loading': '読み込み中…',

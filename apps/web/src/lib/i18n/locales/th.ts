@@ -150,6 +150,8 @@ export const th: Dict = {
   'agents.conn.empty': 'ยังไม่มีการเชื่อมต่อ เพิ่ม Stokd ในแอปของคุณแล้วอนุมัติ',
   'agents.conn.meta': 'เชื่อมต่อเมื่อ {created} · ใช้ล่าสุด {used}',
   'agents.conn.remove': 'ลบ',
+  'agents.conn.confirmTitle': 'ลบ {name} ใช่ไหม',
+  'agents.conn.confirmBody': 'แอปจะถูกออกจากระบบบัญชี Stokd ของคุณทันที คุณเชื่อมต่อใหม่ได้ภายหลัง',
 
   // Stocks list
   'stocks.title': 'หุ้น',

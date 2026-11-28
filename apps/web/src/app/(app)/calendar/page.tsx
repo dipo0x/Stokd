@@ -59,12 +59,12 @@ export default function CalendarPage() {
       <div className="grid g3">
         <div className="card stat">
           <div className="k">{t('calendar.monthPnl')}</div>
-          <div className={`v num ${cal.data && cal.data.monthPnl > 0 ? 'up' : cal.data && cal.data.monthPnl < 0 ? 'down' : ''}`}>{cal.data ? signed(cal.data.monthPnl) : '–'}</div>
+          <div className={`v num ${cal.data && cal.data.monthPnl > 0 ? 'up' : cal.data && cal.data.monthPnl < 0 ? 'down' : ''}`}>{signed(cal.data?.monthPnl ?? 0)}</div>
           <div className="s">{t(n === 1 ? 'calendar.days.one' : 'calendar.days.other', { n })}</div>
         </div>
         <div className="card stat">
           <div className="k">{t('calendar.value')}</div>
-          <div className="v num">{last ? usd(last.value) : '–'}</div>
+          <div className="v num">{usd(last?.value ?? 0)}</div>
           <div className="s">{last ? t('calendar.lastClose', { date: new Date(`${last.date}T12:00:00`).toLocaleDateString(locale, { month: 'short', day: 'numeric' }) }) : t('calendar.noClose')}</div>
         </div>
         <div className="card stat">

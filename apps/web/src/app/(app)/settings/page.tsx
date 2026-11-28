@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
+import { ConfirmWindow } from '@/components/ConfirmWindow';
 import { Icon } from '@/components/Icon';
 import { LoadError } from '@/components/LoadError';
 import { applyTheme, savedTheme, THEME_ICONS, THEMES, type ThemeChoice } from '@/components/ThemeToggle';
@@ -274,6 +275,8 @@ function Agents() {
   const qc = useQueryClient();
   const view = useQuery({ queryKey: ['agents'], queryFn: api.agents });
   const [busy, setBusy] = useState<string | null>(null);
+  // The connection waiting for "are you sure?".
+  const [asking, setAsking] = useState<{ id: string; name: string } | null>(null);
   const when = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(locale, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : t('agents.notYet'));
   const revoke = async (id: string) => {
     setBusy(id);
@@ -282,6 +285,7 @@ function Agents() {
       await qc.invalidateQueries({ queryKey: ['agents'] });
     } finally {
       setBusy(null);
+      setAsking(null);
     }
   };
   if (view.isError && !view.data) return <LoadError error={view.error} onRetry={() => view.refetch()} />;
@@ -289,6 +293,16 @@ function Agents() {
   const v = view.data;
   return (
     <>
+      {asking && (
+        <ConfirmWindow
+          title={t('agents.conn.confirmTitle', { name: asking.name })}
+          body={t('agents.conn.confirmBody')}
+          confirmLabel={t('agents.conn.remove')}
+          busy={busy === asking.id}
+          onConfirm={() => void revoke(asking.id)}
+          onClose={() => setAsking(null)}
+        />
+      )}
       <section className="card set-card">
         <div className="set-title"><span className="set-ico" aria-hidden><Icon name="plug" size={17} /></span><div><div className="t">{t('settings.tab.agents')}</div><div className="s">{t('settings.agents.sub')}</div></div></div>
         {v.connections.length === 0 ? (
@@ -298,7 +312,7 @@ function Agents() {
             <div key={c.id} className="set-line">
               <div className="ag-dot" />
               <div className="col"><div className="t">{c.name}</div><div className="s">{t('agents.conn.meta', { created: when(c.createdAt), used: when(c.lastUsedAt) })}</div></div>
-              <div className="set-ctl"><button className="btn ghost sm" onClick={() => revoke(c.id)} disabled={busy === c.id}>{busy === c.id ? t('common.removing') : t('agents.conn.remove')}</button></div>
+              <div className="set-ctl"><button className="btn ghost sm" onClick={() => setAsking({ id: c.id, name: c.name })} disabled={busy === c.id}>{busy === c.id ? t('common.removing') : t('agents.conn.remove')}</button></div>
             </div>
           ))
         )}

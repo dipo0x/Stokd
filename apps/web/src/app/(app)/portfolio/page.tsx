@@ -26,8 +26,8 @@ export default function PortfolioPage() {
       {pf.data && (
         <>
           <div className="grid g4">
-            <Stat k={t('portfolio.stat.value')} v={p ? usdc(p.value) : '–'} sub={p?.dayChangePct != null ? t('common.today', { pct: pct(p.dayChangePct) }) : undefined} />
-            <Stat k={t('portfolio.stat.pnl')} v={p ? usdc(p.pnl) : '–'} sub={p?.pnlPct != null ? pct(p.pnlPct) : undefined} />
+            <Stat k={t('portfolio.stat.value')} v={p ? usdc(p.value) : pf.data.holdings.length === 0 ? usdc(0) : '–'} sub={p?.dayChangePct != null ? t('common.today', { pct: pct(p.dayChangePct) }) : undefined} />
+            <Stat k={t('portfolio.stat.pnl')} v={p ? usdc(p.pnl) : pf.data.holdings.length === 0 ? usdc(0) : '–'} sub={p?.pnlPct != null ? pct(p.pnlPct) : undefined} />
             <Stat k={t('portfolio.stat.invested')} v={usdc(pf.data.invested)} />
             <Stat k={t('portfolio.stat.openSeats')} v={pf.data.openSeats} />
           </div>

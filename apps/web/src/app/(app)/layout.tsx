@@ -105,7 +105,7 @@ function CashPill() {
   });
   return (
     <Link href="/portfolio" className="cash-pill" title={t('rail.cash')}>
-      <span className="num">{balance.data != null ? usdc(balance.data) : '–'}</span>
+      <span className="num">{usdc(balance.data ?? 0)}</span>
       <span className="cash-pill-unit">USDC</span>
     </Link>
   );

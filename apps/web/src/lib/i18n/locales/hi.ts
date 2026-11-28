@@ -150,6 +150,8 @@ export const hi: Dict = {
   'agents.conn.empty': 'अभी कुछ नहीं जुड़ा है। अपने ऐप में Stokd जोड़ें और मंज़ूरी दें।',
   'agents.conn.meta': '{created} को जोड़ा गया · आखिरी इस्तेमाल {used}',
   'agents.conn.remove': 'हटाएं',
+  'agents.conn.confirmTitle': '{name} हटाएँ?',
+  'agents.conn.confirmBody': 'यह तुरंत आपके Stokd खाते से साइन आउट हो जाएगा। आप इसे बाद में फिर से जोड़ सकते हैं।',
 
   // Stocks list
   'stocks.title': 'स्टॉक',

@@ -140,6 +140,8 @@ export const uk: Dict = {
   'agents.conn.empty': 'Ще нічого не підключено. Додайте Stokd у своєму застосунку й підтвердьте.',
   'agents.conn.meta': 'Підключено: {created} · останнє використання: {used}',
   'agents.conn.remove': 'Видалити',
+  'agents.conn.confirmTitle': 'Видалити {name}?',
+  'agents.conn.confirmBody': 'Застосунок одразу вийде з вашого акаунта Stokd. Пізніше його можна підключити знову.',
   'stocks.title': 'Акції',
   'stocks.count': 'Токенізованих акцій: {n}',
   'stocks.loading': 'Завантаження…',

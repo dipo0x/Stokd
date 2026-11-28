@@ -140,6 +140,8 @@ export const vi: Dict = {
   'agents.conn.empty': 'Chưa có kết nối nào. Thêm Stokd trong ứng dụng của bạn rồi duyệt.',
   'agents.conn.meta': 'Kết nối {created} · lần dùng cuối: {used}',
   'agents.conn.remove': 'Gỡ',
+  'agents.conn.confirmTitle': 'Gỡ {name}?',
+  'agents.conn.confirmBody': 'Ứng dụng sẽ bị đăng xuất khỏi tài khoản Stokd của bạn ngay. Bạn có thể kết nối lại sau.',
   'stocks.title': 'Cổ phiếu',
   'stocks.count': '{n} cổ phiếu token hóa',
   'stocks.loading': 'Đang tải…',

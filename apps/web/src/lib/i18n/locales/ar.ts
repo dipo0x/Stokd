@@ -150,6 +150,8 @@ export const ar: Dict = {
   'agents.conn.empty': 'لا يوجد شيء مرتبط بعد. أضف Stokd في تطبيقك ووافق عليه.',
   'agents.conn.meta': 'رُبط في {created} · آخر استخدام {used}',
   'agents.conn.remove': 'إزالة',
+  'agents.conn.confirmTitle': 'إزالة {name}؟',
+  'agents.conn.confirmBody': 'سيتم تسجيل خروجه من حساب Stokd فورًا. يمكنك ربطه مجددًا لاحقًا.',
 
   // Stocks list
   'stocks.title': 'الأسهم',

@@ -62,9 +62,9 @@ export default function ActivityPage() {
       {(mail.note || mail.error) && <div className={mail.error ? 'err' : 'note-ok'} style={{ margin: '-8px 0 16px' }}>{mail.error ?? mail.note}</div>}
 
       <div className="grid g3">
-        <Stat k={t('activity.in')} v={q.data ? usd(moneyIn) : '–'} />
-        <Stat k={t('activity.out')} v={q.data ? usd(moneyOut) : '–'} />
-        <Stat k={t('activity.count')} v={q.data ? q.data.items.length : '–'} />
+        <Stat k={t('activity.in')} v={q.data ? usd(moneyIn) : usd(0)} />
+        <Stat k={t('activity.out')} v={q.data ? usd(moneyOut) : usd(0)} />
+        <Stat k={t('activity.count')} v={q.data ? q.data.items.length : 0} />
       </div>
 
       <div className="act-bar">

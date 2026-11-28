@@ -150,6 +150,8 @@ export const de: Dict = {
   'agents.conn.empty': 'Noch nichts verbunden. Füge Stokd in deiner App hinzu und bestätige die Verbindung.',
   'agents.conn.meta': 'Verbunden am {created} · zuletzt genutzt: {used}',
   'agents.conn.remove': 'Entfernen',
+  'agents.conn.confirmTitle': '{name} entfernen?',
+  'agents.conn.confirmBody': 'Es wird sofort von deinem Stokd-Konto abgemeldet. Du kannst es später wieder verbinden.',
 
   // Stocks list
   'stocks.title': 'Aktien',

@@ -139,6 +139,8 @@ export const ko: Dict = {
   'agents.conn.empty': '아직 연결된 앱이 없어요. 앱에서 Stokd를 추가하고 승인해 주세요.',
   'agents.conn.meta': '{created} 연결 · 최근 사용 {used}',
   'agents.conn.remove': '삭제',
+  'agents.conn.confirmTitle': '{name}을(를) 제거할까요?',
+  'agents.conn.confirmBody': 'Stokd 계정에서 즉시 로그아웃돼요. 나중에 다시 연결할 수 있어요.',
   'stocks.title': '종목',
   'stocks.count': '토큰화 주식 {n}개',
   'stocks.loading': '불러오는 중…',

@@ -139,6 +139,8 @@ export const zh_CN: Dict = {
   'agents.conn.empty': '尚未连接任何应用。在你的应用中添加 Stokd 并批准。',
   'agents.conn.meta': '连接于 {created} · 上次使用：{used}',
   'agents.conn.remove': '移除',
+  'agents.conn.confirmTitle': '移除 {name}？',
+  'agents.conn.confirmBody': '它会立即退出你的 Stokd 账户。你之后可以重新连接。',
   'stocks.title': '股票',
   'stocks.count': '{n} 只代币化股票',
   'stocks.loading': '加载中…',

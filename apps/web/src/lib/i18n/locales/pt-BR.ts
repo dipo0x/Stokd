@@ -140,6 +140,8 @@ export const pt_BR: Dict = {
   'agents.conn.empty': 'Nada conectado ainda. Adicione o Stokd no seu app e aprove.',
   'agents.conn.meta': 'Conectado: {created} · último uso: {used}',
   'agents.conn.remove': 'Remover',
+  'agents.conn.confirmTitle': 'Remover {name}?',
+  'agents.conn.confirmBody': 'Ele será desconectado da sua conta Stokd na hora. Você pode conectá-lo de novo depois.',
   'stocks.title': 'Ações',
   'stocks.count': '{n} ações tokenizadas',
   'stocks.loading': 'Carregando…',

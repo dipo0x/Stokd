@@ -174,6 +174,8 @@ export const app = {
   'agents.conn.empty': 'Nothing connected yet. Add Stokd in your app and approve it.',
   'agents.conn.meta': 'Connected {created} · last used {used}',
   'agents.conn.remove': 'Remove',
+  'agents.conn.confirmTitle': 'Remove {name}?',
+  'agents.conn.confirmBody': 'It will be signed out of your Stokd account straight away. You can connect it again later.',
 
   // Stocks list
   'stocks.title': 'Stocks',

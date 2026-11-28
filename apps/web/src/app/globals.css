@@ -712,3 +712,7 @@ button.ap-round:hover { background: rgba(255,255,255,.16); }
   .seg-pill, .set-switch i, .set-ico, .set-hero-face { transition: none; }
   .set-hero:hover .set-hero-face, .set-line:hover .set-ico { transform: none; }
 }
+
+/* Confirmation window: two buttons side by side, the destructive one on the right. */
+.cw-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 4px; }
+@media (max-width: 480px) { .cw-actions { flex-direction: column-reverse; } .cw-actions .btn { width: 100%; } }
