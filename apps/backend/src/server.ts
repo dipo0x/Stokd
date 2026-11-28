@@ -74,7 +74,9 @@ export async function buildServer() {
   });
 
   // No cookies anywhere: auth is a Bearer header, so credentials stay off and CSRF has nothing to ride on.
-  await app.register(cors, { origin: env.CORS_ORIGINS, credentials: false });
+  // @fastify/cors only allows GET, HEAD and POST unless told otherwise, which made the browser refuse every PUT
+  // and DELETE before it was sent (profile, country of residence, push and PIN settings on the website).
+  await app.register(cors, { origin: env.CORS_ORIGINS, credentials: false, methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'] });
 
   // Shared counters when Redis is set, so limits hold across instances and restarts. If Redis errors or is
   // slow, the request is counted in this process's memory instead (rateLimitStore.ts): limits never switch off.
