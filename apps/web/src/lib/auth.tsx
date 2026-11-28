@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { api, ApiError, getToken, SESSION_ENDED, setToken, type Session, type User } from './api';
 import { isPasskeyCancel, signInWithPasskey } from './passkey';
 import { setSignInMethod, signInMethod, walletProvider, type SignInMethod } from './wallet';
+import { clearSavedQueries } from './queryCache';
 
 type State = {
   status: 'loading' | 'out' | 'in';
@@ -27,6 +28,17 @@ type State = {
 
 const Ctx = createContext<State | null>(null);
 const ADDRESS_KEY = 'stokd:address';
+/** The signed-in wallet's profile as last seen ({ address, user }), so a reload opens the app at once instead of waiting on the API. */
+const USER_KEY = 'stokd:user';
+
+function savedUser(address: string): { user: User | null } | null {
+  try {
+    const kept = JSON.parse(localStorage.getItem(USER_KEY) ?? 'null') as { address: string; user: User | null } | null;
+    return kept && kept.address === address ? { user: kept.user } : null;
+  } catch {
+    return null;
+  }
+}
 
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -43,9 +55,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setToken(null);
     try {
       localStorage.removeItem(ADDRESS_KEY);
+      localStorage.removeItem(USER_KEY);
       localStorage.removeItem('stokd:balance');
     } catch {}
     qc.clear();
+    clearSavedQueries();
     setSignInMethod(null);
     setAddress(null);
     setUser(null);
@@ -70,11 +84,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setMethod(signInMethod());
     (async () => {
       if (!getToken()) return setStatus('out');
+      // Seen this wallet and its profile before: open the app now, from what this browser remembers, and check the
+      // session underneath. Only a fresh browser (nothing remembered) waits for the API.
+      let remembered: string | null = null;
+      try {
+        remembered = localStorage.getItem(ADDRESS_KEY);
+      } catch {}
+      const kept = remembered ? savedUser(remembered) : null;
+      if (remembered && kept) {
+        setAddress(remembered);
+        setUser(kept.user);
+        setStatus('in');
+      }
       try {
         const r = await api.refresh();
         setToken(r.token);
         setAddress(r.address);
-        setUser(await api.me().catch(() => null));
+        setUser(await api.me().catch(() => (kept ? kept.user : null)));
         setStatus('in');
       } catch (err) {
         // Only a real rejection ends the session. A dropped connection, a rate limit or a server
@@ -89,6 +115,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     })();
   }, []);
+
+  // Remember the profile for the next visit, once the session is settled.
+  useEffect(() => {
+    if (status !== 'in' || !address) return;
+    try {
+      localStorage.setItem(USER_KEY, JSON.stringify({ address, user }));
+    } catch {}
+  }, [status, address, user]);
 
   const adoptSession = useCallback((res: Session & { token: string }, how: SignInMethod) => {
     setToken(res.token);

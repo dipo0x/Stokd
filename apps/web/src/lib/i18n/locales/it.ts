@@ -769,6 +769,7 @@ export const it: Dict = {
   'profile.handleTaken': 'Questo handle è già preso',
   'profile.email': 'Email',
   'profile.emailWhy': 'Ti mandiamo un codice di 6 cifre per confermarla. Il tuo account è legato a questa email.',
+  'profile.emailTaken': 'Questa email ha già un account Stokd. Esci e usa «Continua con l’email» per accedere, oppure usa un’altra email.',
   'profile.sendCode': 'Invia codice',
   'profile.resend': 'Invia di nuovo',
   'profile.codePlaceholder': 'Codice di 6 cifre',

@@ -769,6 +769,7 @@ export const de: Dict = {
   'profile.handleTaken': 'Dieser Handle ist vergeben',
   'profile.email': 'E-Mail',
   'profile.emailWhy': 'Wir senden einen 6-stelligen Code zur Bestätigung. Dein Konto ist an diese E-Mail gebunden.',
+  'profile.emailTaken': 'Diese E-Mail hat bereits ein Stokd-Konto. Melde dich ab und nutze „Weiter mit E-Mail“, um dich anzumelden, oder verwende eine andere E-Mail.',
   'profile.sendCode': 'Code senden',
   'profile.resend': 'Erneut senden',
   'profile.codePlaceholder': '6-stelliger Code',

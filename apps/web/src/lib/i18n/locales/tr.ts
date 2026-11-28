@@ -769,6 +769,7 @@ export const tr: Dict = {
   'profile.handleTaken': 'Bu kullanıcı adı alınmış',
   'profile.email': 'E-posta',
   'profile.emailWhy': 'Onaylamak için 6 haneli bir kod göndeririz. Hesabın bu e-postaya bağlıdır.',
+  'profile.emailTaken': 'Bu e-postanın zaten bir Stokd hesabı var. Çıkış yapıp “E-postayla devam et” ile giriş yapın ya da başka bir e-posta kullanın.',
   'profile.sendCode': 'Kod gönder',
   'profile.resend': 'Tekrar gönder',
   'profile.codePlaceholder': '6 haneli kod',

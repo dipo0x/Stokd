@@ -723,6 +723,7 @@ export const ja: Dict = {
   'profile.handleTaken': 'そのハンドルは使用中です',
   'profile.email': 'メール',
   'profile.emailWhy': '確認のため6桁のコードを送ります。アカウントはこのメールに紐づきます。',
+  'profile.emailTaken': 'このメールアドレスにはすでにStokdアカウントがあります。ログアウトして「メールで続ける」からログインするか、別のメールアドレスを使ってください。',
   'profile.sendCode': 'コードを送信',
   'profile.resend': '再送信',
   'profile.codePlaceholder': '6桁のコード',

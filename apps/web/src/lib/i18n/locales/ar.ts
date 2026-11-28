@@ -769,6 +769,7 @@ export const ar: Dict = {
   'profile.handleTaken': 'اسم المستخدم هذا مأخوذ',
   'profile.email': 'البريد الإلكتروني',
   'profile.emailWhy': 'نرسل رمزًا من 6 أرقام لتأكيده. حسابك مرتبط بهذا البريد.',
+  'profile.emailTaken': 'هذا البريد مرتبط بحساب Stokd بالفعل. سجّل الخروج واستخدم «المتابعة بالبريد» لتسجيل الدخول إليه، أو استخدم بريدًا آخر.',
   'profile.sendCode': 'إرسال الرمز',
   'profile.resend': 'إرسال مجددًا',
   'profile.codePlaceholder': 'رمز من 6 أرقام',

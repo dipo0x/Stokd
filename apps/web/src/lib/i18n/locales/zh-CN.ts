@@ -723,6 +723,7 @@ export const zh_CN: Dict = {
   'profile.handleTaken': '这个用户名已被占用',
   'profile.email': '邮箱',
   'profile.emailWhy': '我们会发送 6 位验证码确认。你的账户与这个邮箱绑定。',
+  'profile.emailTaken': '该邮箱已有 Stokd 账户。请退出登录，使用“通过邮箱继续”登录，或换一个邮箱。',
   'profile.sendCode': '发送验证码',
   'profile.resend': '重新发送',
   'profile.codePlaceholder': '6 位验证码',

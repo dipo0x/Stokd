@@ -107,6 +107,17 @@ export async function emailRoutes(app: FastifyInstance) {
   app.register(async (authed) => {
     authed.addHook('preHandler', requireAuth);
 
+    // Before the profile form sends a code: is this email free for this wallet? One account per email, so an address
+    // another wallet already uses should be turned away here, not after the person has typed a code. Only for signed-in
+    // callers and rate limited, so it is not a way to look up who has an account.
+    authed.post('/v1/me/email-check', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
+      const { email } = parse(z.object({ email: z.string().min(1).max(320) }), req.body);
+      const result = await checkEmail(email);
+      if (!result.ok) throw new HttpError(422, 'invalid_email', result.reason);
+      const owner = await db.query.users.findFirst({ where: eq(schema.users.email, result.email.toLowerCase()), columns: { address: true } });
+      return { ok: true, email: result.email, available: !owner || owner.address === req.address };
+    });
+
     authed.get('/v1/me/email', async (req) => {
       const u = await db.query.users.findFirst({ where: eq(schema.users.address, req.address) });
       if (!u) throw new HttpError(404, 'no_profile', 'Create a profile first');

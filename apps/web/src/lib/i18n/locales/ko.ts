@@ -723,6 +723,7 @@ export const ko: Dict = {
   'profile.handleTaken': '이미 쓰이는 핸들이에요',
   'profile.email': '이메일',
   'profile.emailWhy': '확인용 6자리 코드를 보내요. 계정은 이 이메일에 연결돼요.',
+  'profile.emailTaken': '이 이메일에는 이미 Stokd 계정이 있어요. 로그아웃한 뒤 ‘이메일로 계속’으로 로그인하거나 다른 이메일을 사용하세요.',
   'profile.sendCode': '코드 보내기',
   'profile.resend': '다시 보내기',
   'profile.codePlaceholder': '6자리 코드',

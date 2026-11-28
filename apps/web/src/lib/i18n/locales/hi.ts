@@ -769,6 +769,7 @@ export const hi: Dict = {
   'profile.handleTaken': 'यह हैंडल पहले से लिया हुआ है',
   'profile.email': 'ईमेल',
   'profile.emailWhy': 'पुष्टि के लिए हम 6 अंकों का कोड भेजते हैं। आपका खाता इसी ईमेल से जुड़ा है।',
+  'profile.emailTaken': 'इस ईमेल का पहले से एक Stokd खाता है। साइन आउट करें और उसमें जाने के लिए “ईमेल से जारी रखें” चुनें, या दूसरा ईमेल इस्तेमाल करें।',
   'profile.sendCode': 'कोड भेजें',
   'profile.resend': 'फिर भेजें',
   'profile.codePlaceholder': '6 अंकों का कोड',

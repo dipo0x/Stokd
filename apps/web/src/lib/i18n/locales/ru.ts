@@ -723,6 +723,7 @@ export const ru: Dict = {
   'profile.handleTaken': 'Это имя уже занято',
   'profile.email': 'Эл. почта',
   'profile.emailWhy': 'Мы отправим 6-значный код для подтверждения. Ваш аккаунт привязан к этой почте.',
+  'profile.emailTaken': 'У этой почты уже есть аккаунт Stokd. Выйдите и войдите через «Продолжить с почтой» или используйте другую почту.',
   'profile.sendCode': 'Отправить код',
   'profile.resend': 'Отправить снова',
   'profile.codePlaceholder': '6-значный код',

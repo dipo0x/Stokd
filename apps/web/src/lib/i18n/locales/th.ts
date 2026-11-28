@@ -769,6 +769,7 @@ export const th: Dict = {
   'profile.handleTaken': 'แฮนเดิลนี้มีคนใช้แล้ว',
   'profile.email': 'อีเมล',
   'profile.emailWhy': 'เราจะส่งรหัส 6 หลักเพื่อยืนยัน บัญชีของคุณผูกกับอีเมลนี้',
+  'profile.emailTaken': 'อีเมลนี้มีบัญชี Stokd อยู่แล้ว ออกจากระบบแล้วใช้ “ดำเนินการต่อด้วยอีเมล” เพื่อเข้าสู่ระบบ หรือใช้อีเมลอื่น',
   'profile.sendCode': 'ส่งรหัส',
   'profile.resend': 'ส่งอีกครั้ง',
   'profile.codePlaceholder': 'รหัส 6 หลัก',

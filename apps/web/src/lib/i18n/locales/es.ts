@@ -769,6 +769,7 @@ export const es: Dict = {
   'profile.handleTaken': 'Ese usuario ya está ocupado',
   'profile.email': 'Correo',
   'profile.emailWhy': 'Te enviamos un código de 6 dígitos para confirmarlo. Tu cuenta queda vinculada a este correo.',
+  'profile.emailTaken': 'Ese correo ya tiene una cuenta de Stokd. Cierra sesión y usa «Continuar con correo» para entrar, o usa otro correo.',
   'profile.sendCode': 'Enviar código',
   'profile.resend': 'Enviar de nuevo',
   'profile.codePlaceholder': 'Código de 6 dígitos',

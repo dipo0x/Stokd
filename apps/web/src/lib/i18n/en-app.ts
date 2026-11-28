@@ -52,6 +52,7 @@ export const app = {
   'profile.handleTaken': 'That handle is taken',
   'profile.email': 'Email',
   'profile.emailWhy': 'We send a 6-digit code to confirm it. Your account is tied to this email.',
+  'profile.emailTaken': 'That email already has a Stokd account. Sign out and use Continue with email to sign in to it, or use another email.',
   'profile.sendCode': 'Send code',
   'profile.resend': 'Send again',
   'profile.codePlaceholder': '6-digit code',

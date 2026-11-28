@@ -60,7 +60,7 @@ export default function GrantPage({ params }: { params: Promise<{ id: string }> 
     <>
       <Link href="/sponsor" className="sub" style={{ display: 'inline-block', marginBottom: 14 }}>{t('sponsor.grant.back')}</Link>
       {q.isLoading && <Skel h={200} />}
-      {q.isError && <LoadError error={q.error} onRetry={() => q.refetch()} />}
+      {(q.isError && !q.data) && <LoadError error={q.error} onRetry={() => q.refetch()} />}
       {g && (
         <>
           <div className="head">

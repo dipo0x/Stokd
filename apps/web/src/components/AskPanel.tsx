@@ -24,8 +24,9 @@ function read() {
   if (open !== null) return open;
   try {
     const saved = localStorage.getItem(KEY);
-    // Open by default on wide screens, where it sits beside the page; closed on narrow ones, where it covers it.
-    open = saved === null ? window.matchMedia('(min-width: 1180px)').matches : saved === '1';
+    // Open by default only where it docks beside the page with room to spare (wider than an iPad in landscape);
+    // closed where it would cover the page.
+    open = saved === null ? window.matchMedia('(min-width: 1280px)').matches : saved === '1';
   } catch {
     open = true;
   }

@@ -725,6 +725,7 @@ export const vi: Dict = {
   'profile.handleTaken': 'Tên này đã có người dùng',
   'profile.email': 'Email',
   'profile.emailWhy': 'Chúng tôi gửi mã 6 chữ số để xác nhận. Tài khoản của bạn gắn với email này.',
+  'profile.emailTaken': 'Email này đã có tài khoản Stokd. Hãy đăng xuất và dùng “Tiếp tục bằng email” để đăng nhập, hoặc dùng email khác.',
   'profile.sendCode': 'Gửi mã',
   'profile.resend': 'Gửi lại',
   'profile.codePlaceholder': 'Mã 6 chữ số',

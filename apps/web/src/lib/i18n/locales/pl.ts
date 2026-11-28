@@ -723,6 +723,7 @@ export const pl: Dict = {
   'profile.handleTaken': 'Ta nazwa jest zajęta',
   'profile.email': 'E-mail',
   'profile.emailWhy': 'Wyślemy 6-cyfrowy kod, by go potwierdzić. Twoje konto jest powiązane z tym e-mailem.',
+  'profile.emailTaken': 'Ten e-mail ma już konto Stokd. Wyloguj się i użyj „Kontynuuj z e-mailem”, aby się zalogować, albo użyj innego e-maila.',
   'profile.sendCode': 'Wyślij kod',
   'profile.resend': 'Wyślij ponownie',
   'profile.codePlaceholder': '6-cyfrowy kod',

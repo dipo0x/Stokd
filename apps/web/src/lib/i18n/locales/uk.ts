@@ -725,6 +725,7 @@ export const uk: Dict = {
   'profile.handleTaken': 'Це ім’я вже зайняте',
   'profile.email': 'Ел. пошта',
   'profile.emailWhy': 'Ми надішлемо 6-значний код для підтвердження. Ваш акаунт прив’язано до цієї пошти.',
+  'profile.emailTaken': 'Ця пошта вже має акаунт Stokd. Вийдіть і увійдіть через «Продовжити з поштою» або використайте іншу пошту.',
   'profile.sendCode': 'Надіслати код',
   'profile.resend': 'Надіслати ще раз',
   'profile.codePlaceholder': '6-значний код',

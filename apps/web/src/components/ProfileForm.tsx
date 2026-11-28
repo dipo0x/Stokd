@@ -70,10 +70,38 @@ export function ProfileForm({ onSaved }: { onSaved?: (u: User) => void }) {
   const [code, setCode] = useState('');
   const [codeSent, setCodeSent] = useState(false);
   const [proof, setProof] = useState<string | null>(null);
+  // Is this email free for this wallet? Asked as it is typed, so a taken address is turned away before any code is sent.
+  const [taken, setTaken] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
   const [busy, setBusy] = useState(false);
   // Which job is running, so only a real save says "Saving…" (sending or checking the email code does not).
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const value = email.trim().toLowerCase();
+    if (!needEmail || proof || !/\S+@\S+\.\S+/.test(value)) {
+      setChecking(false);
+      return;
+    }
+    setChecking(true);
+    const c = new AbortController();
+    const timer = window.setTimeout(() => {
+      api
+        .emailCheck(value, c.signal)
+        .then((r) => {
+          setTaken(r.available ? null : value);
+          setChecking(false);
+        })
+        // The check is a courtesy: if it can't be asked, sending still works and the server has the final say.
+        .catch((err) => !(err instanceof DOMException) && setChecking(false));
+    }, 450);
+    return () => {
+      window.clearTimeout(timer);
+      c.abort();
+    };
+  }, [email, needEmail, proof]);
+  const emailTaken = taken !== null && taken === email.trim().toLowerCase();
 
   const state = useHandleState(handle, user?.handle);
   const restricted = country ? isRestricted(country) : false;
@@ -112,6 +140,7 @@ export function ProfileForm({ onSaved }: { onSaved?: (u: User) => void }) {
         throw new Error(t('profile.emailNeeded'));
       }
       if (err instanceof ApiError && err.code === 'handle_taken') throw new Error(t('profile.handleTaken'));
+      if (err instanceof ApiError && err.code === 'email_taken') throw new Error(t('profile.emailTaken'));
       throw err;
     } finally {
       setSaving(false);
@@ -174,7 +203,7 @@ export function ProfileForm({ onSaved }: { onSaved?: (u: User) => void }) {
             <>
               <div className="wd-input">
                 <input type="email" value={email} onChange={(e) => { setEmail(e.target.value); setCodeSent(false); }} placeholder="you@example.com" autoComplete="email" />
-                <button type="button" className="wd-max" disabled={busy || !/\S+@\S+\.\S+/.test(email)} onClick={sendCode}>
+                <button type="button" className="wd-max" disabled={busy || checking || emailTaken || !/\S+@\S+\.\S+/.test(email)} onClick={sendCode}>
                   {codeSent ? t('profile.resend') : t('profile.sendCode')}
                 </button>
               </div>
@@ -184,7 +213,11 @@ export function ProfileForm({ onSaved }: { onSaved?: (u: User) => void }) {
                   <button type="button" className="wd-max" disabled={busy || code.length !== 6} onClick={checkCode}>{t('profile.confirmCode')}</button>
                 </div>
               )}
-              <small>{codeSent ? t('profile.codeSent', { email: email.trim() }) : t('profile.emailWhy')}</small>
+              {emailTaken ? (
+                <small className="bad">{t('profile.emailTaken')}</small>
+              ) : (
+                <small>{codeSent ? t('profile.codeSent', { email: email.trim() }) : t('profile.emailWhy')}</small>
+              )}
             </>
           )}
         </div>

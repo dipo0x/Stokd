@@ -769,6 +769,7 @@ export const fr: Dict = {
   'profile.handleTaken': 'Ce pseudo est déjà pris',
   'profile.email': 'E-mail',
   'profile.emailWhy': 'Nous envoyons un code à 6 chiffres pour le confirmer. Votre compte est lié à cet e-mail.',
+  'profile.emailTaken': 'Cet e-mail a déjà un compte Stokd. Déconnectez-vous et utilisez « Continuer avec l’e-mail » pour vous y connecter, ou utilisez un autre e-mail.',
   'profile.sendCode': 'Envoyer le code',
   'profile.resend': 'Renvoyer',
   'profile.codePlaceholder': 'Code à 6 chiffres',

@@ -725,6 +725,7 @@ export const id: Dict = {
   'profile.handleTaken': 'Handle itu sudah dipakai',
   'profile.email': 'Email',
   'profile.emailWhy': 'Kami kirim kode 6 digit untuk konfirmasi. Akun Anda terhubung ke email ini.',
+  'profile.emailTaken': 'Email itu sudah punya akun Stokd. Keluar lalu gunakan “Lanjutkan dengan email” untuk masuk, atau pakai email lain.',
   'profile.sendCode': 'Kirim kode',
   'profile.resend': 'Kirim lagi',
   'profile.codePlaceholder': 'Kode 6 digit',

@@ -21,7 +21,7 @@ export default function SquadPage({ params }: { params: Promise<{ id: string }> 
     <>
       <Link href="/squads" className="sub" style={{ display: 'inline-block', marginBottom: 14 }}>{t('squad.back')}</Link>
       {q.isLoading && <Skel h={200} />}
-      {q.isError && <LoadError error={q.error} onRetry={() => q.refetch()} />}
+      {(q.isError && !q.data) && <LoadError error={q.error} onRetry={() => q.refetch()} />}
       {s && (
         <>
           <div className="head">

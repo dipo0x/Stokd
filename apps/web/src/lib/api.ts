@@ -320,6 +320,7 @@ type Api = {
   me: () => Promise<User>;
   handleFree: (handle: string, signal?: AbortSignal) => Promise<{ handle: string; valid: boolean; available: boolean }>;
   saveProfile: (body: { handle: string; avatar: string; country: string; emailProof?: string; notUsPerson: true; source?: 'web' }) => Promise<User>;
+  emailCheck: (email: string, signal?: AbortSignal) => Promise<{ ok: true; email: string; available: boolean }>;
   emailSend: (email: string) => Promise<{ sent: boolean }>;
   emailVerify: (email: string, code: string) => Promise<{ proof: string; email: string; existing: boolean; address: string | null }>;
   balance: () => Promise<string>;
@@ -407,6 +408,8 @@ export const api: Api = {
   /** Creates or updates the profile. The first time (no email on the account yet) it needs `emailProof`. */
   saveProfile: (body: { handle: string; avatar: string; country: string; emailProof?: string; notUsPerson: true; source?: 'web' }) =>
     request<{ user: User }>('/v1/me', { method: 'PUT', body }).then((r) => r.user),
+  /** Whether this email can be used for the signed-in wallet (false: another account already has it). */
+  emailCheck: (email: string, signal?: AbortSignal) => request<{ ok: true; email: string; available: boolean }>('/v1/me/email-check', { method: 'POST', body: { email }, signal }),
   emailSend: (email: string) => request<{ sent: boolean }>('/v1/auth/email/send', { method: 'POST', body: { email } }),
   emailVerify: (email: string, code: string) =>
     request<{ proof: string; email: string; existing: boolean; address: string | null }>('/v1/auth/email/verify', { method: 'POST', body: { email, code } }),

@@ -723,6 +723,7 @@ export const zh_TW: Dict = {
   'profile.handleTaken': '這個名稱已被使用',
   'profile.email': '電子郵件',
   'profile.emailWhy': '我們會寄出 6 位數驗證碼確認。你的帳戶與這個信箱綁定。',
+  'profile.emailTaken': '該電子郵件已有 Stokd 帳戶。請登出，使用「以電子郵件繼續」登入，或改用其他電子郵件。',
   'profile.sendCode': '寄送驗證碼',
   'profile.resend': '重新寄送',
   'profile.codePlaceholder': '6 位數驗證碼',
