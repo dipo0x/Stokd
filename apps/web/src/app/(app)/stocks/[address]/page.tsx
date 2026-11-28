@@ -73,7 +73,7 @@ export default function StockPage({ params }: { params: Promise<{ address: strin
               openSquads={q.squads.data?.length ?? null}
               onSolana={onSolana}
             />
-          ) : q.detail.isError ? (
+          ) : (q.detail.isError && !q.detail.data) ? (
             <section className="tm-card tm-error">
               <div className="t">{t('stock.header.loadError')}</div>
               <div className="s">{q.detail.error instanceof Error ? q.detail.error.message : ''}</div>
@@ -92,7 +92,7 @@ export default function StockPage({ params }: { params: Promise<{ address: strin
         <div className="tm-a-chart">
           {d ? (
             <ChartCard address={address} detail={d} tradable={tradable} onSolana={onSolana} live={live} onHover={setHover} hover={hover} />
-          ) : q.detail.isError ? null : (
+          ) : (q.detail.isError && !q.detail.data) ? null : (
             <section className="tm-card"><div className="skel" style={{ height: 420 }} /></section>
           )}
         </div>
@@ -108,7 +108,7 @@ export default function StockPage({ params }: { params: Promise<{ address: strin
               squads={{ data: q.squads.data, loading: q.squads.isLoading }}
               holders={{ data: q.holders.data, loading: q.holders.isLoading }}
             />
-          ) : q.detail.isError ? null : (
+          ) : (q.detail.isError && !q.detail.data) ? null : (
             <section className="tm-card"><div className="skel" style={{ height: 260 }} /></section>
           )}
           {!mint && <FlowsCard address={address} />}

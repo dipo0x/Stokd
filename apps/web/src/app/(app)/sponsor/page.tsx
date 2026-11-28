@@ -104,7 +104,7 @@ export default function Sponsor() {
           <div className="sec" style={{ marginTop: 0 }}><h2>{t('sponsor.list.youFund')}</h2></div>
           <div className="card flat">
             {mine.isLoading && <div style={{ padding: 18 }}><Skel h={80} /></div>}
-            {mine.isError && <div style={{ padding: 12 }}><LoadError error={mine.error} onRetry={() => mine.refetch()} /></div>}
+            {(mine.isError && !mine.data) && <div style={{ padding: 12 }}><LoadError error={mine.error} onRetry={() => mine.refetch()} /></div>}
             {mine.data && mine.data.sponsored.length === 0 && <div className="empty">{live ? t('sponsor.list.youFundEmpty') : t('sponsor.list.notLive')}</div>}
             {mine.data?.sponsored.map((g) => <GrantRow key={g.grantId} g={g} role="sponsor" />)}
           </div>

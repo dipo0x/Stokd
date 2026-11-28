@@ -9,7 +9,7 @@ import { createPortal } from 'react-dom';
 import { Icon } from '@/components/Icon';
 import { ApiError, RESTRICTED, saveResidence, type RestrictedDetail } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { browserCountry, countries, countryByCode, isRestricted } from '@/lib/countries';
+import { browserCountry, cachedCountry, countries, countryByCode, detectCountry, isRestricted } from '@/lib/countries';
 import {
   blockedText,
   closeDialog,
@@ -85,8 +85,21 @@ function ResidenceForm({ then }: { then?: () => void }) {
   const qc = useQueryClient();
   const { user, address } = useAuth();
   const current = useEligibility().data;
-  const [country, setCountry] = useState(() => (current?.country ?? user?.country ?? browserCountry()?.code ?? '').toUpperCase());
+  const [country, setCountry] = useState(() => (current?.country ?? user?.country ?? cachedCountry()?.code ?? browserCountry()?.code ?? '').toUpperCase());
   const [checked, setChecked] = useState(false);
+  const [countryTouched, setCountryTouched] = useState(false);
+  const saved = current?.country ?? user?.country;
+  // No declared country: guess from the connection (like the app), unless the person already picked one.
+  useEffect(() => {
+    if (saved || countryTouched) return;
+    let cancelled = false;
+    void detectCountry().then((found) => {
+      if (!cancelled && found) setCountry(found.code);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [saved, countryTouched]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const restricted = !!country && isRestricted(country);
@@ -126,6 +139,7 @@ function ResidenceForm({ then }: { then?: () => void }) {
             onChange={(e) => {
               if (e.target.value !== country) setChecked(false);
               setCountry(e.target.value);
+              setCountryTouched(true);
               setError(null);
             }}
           >

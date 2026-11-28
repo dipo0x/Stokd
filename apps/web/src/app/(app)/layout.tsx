@@ -3,6 +3,9 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { PopWindow } from '@/components/PopWindow';
+import { ProfileForm } from '@/components/ProfileForm';
 import { Icon } from '@/components/Icon';
 import { Change } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -42,6 +45,27 @@ function Login() {
         <SignInMenu />
       </div>
     </div>
+  );
+}
+
+/**
+ * Signed in but no profile yet: the profile setup opens at once, on whatever page the sign-in landed on. Once per
+ * signed-in wallet per page load; closed, it stays reachable from the dashboard card and Settings.
+ */
+function ProfileSetupHost() {
+  const t = useT();
+  const { user, address } = useAuth();
+  const [askedFor, setAskedFor] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  if (!user && address && askedFor !== address) {
+    setAskedFor(address);
+    setOpen(true);
+  }
+  if (!open || user) return null;
+  return (
+    <PopWindow title={t('profile.setUp')} sub={t('profile.sub')} closeLabel={t('withdraw.cancel')} onClose={() => setOpen(false)}>
+      <ProfileForm onSaved={() => setOpen(false)} />
+    </PopWindow>
   );
 }
 
@@ -138,6 +162,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <AskPanel />
       {/* Where you live + "not a US person": opened by any Buy button or a 451 from the server. */}
       <ResidenceHost />
+      <ProfileSetupHost />
       <NavProgress />
     </div>
   );

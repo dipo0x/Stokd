@@ -86,7 +86,7 @@ export default function CalendarPage() {
               <button className="icon-btn" onClick={() => move(1)} aria-label={t('calendar.next')}><Icon name="next" size={18} /></button>
             </div>
           </header>
-          {cal.isError ? (
+          {(cal.isError && !cal.data) ? (
             <LoadError error={cal.error} onRetry={() => cal.refetch()} />
           ) : (
             <div className="cal-grid">
