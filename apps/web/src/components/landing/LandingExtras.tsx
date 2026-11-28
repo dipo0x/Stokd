@@ -386,8 +386,10 @@ export function Steps({ stocks }: { stocks: LStock[] }) {
               <span className="lx-step-no">{String(i + 1).padStart(2, '0')}<small> / 03</small></span>
               {s.chip && <div className="lx-step-chip">{s.chip}</div>}
             </div>
-            <h3>{s.title}</h3>
-            <p>{s.body}</p>
+            <div className="lx-step-text">
+              <h3>{s.title}</h3>
+              <p>{s.body}</p>
+            </div>
           </article>
         ))}
       </div>

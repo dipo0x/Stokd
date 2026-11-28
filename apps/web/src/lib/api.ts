@@ -68,7 +68,8 @@ export async function request<T>(path: string, init: { method?: string; body?: u
   });
   if (res.status === 204) return undefined as T;
   const json = await res.json().catch(() => null);
-  if (res.status === 401 && t) {
+  // Not for /v1/auth/*: there a 401 is the answer to what was typed (a wrong or expired email code), not a dead session.
+  if (res.status === 401 && t && !path.startsWith('/v1/auth/')) {
     // The saved session is no longer accepted (expired, revoked, secret rotated): forget it.
     setToken(null);
     if (typeof window !== 'undefined') window.dispatchEvent(new Event(SESSION_ENDED));
@@ -317,6 +318,11 @@ type Api = {
   /** Ends every session of this wallet, on every device. */
   logout: () => Promise<void>;
   me: () => Promise<User>;
+  handleFree: (handle: string, signal?: AbortSignal) => Promise<{ handle: string; valid: boolean; available: boolean }>;
+  saveProfile: (body: { handle: string; avatar: string; country: string; emailProof?: string; notUsPerson: true; source?: 'web' }) => Promise<User>;
+  emailCheck: (email: string, signal?: AbortSignal) => Promise<{ ok: true; email: string; available: boolean }>;
+  emailSend: (email: string) => Promise<{ sent: boolean }>;
+  emailVerify: (email: string, code: string) => Promise<{ proof: string; email: string; existing: boolean; address: string | null }>;
   balance: () => Promise<string>;
   stocks: () => Promise<Stock[]>;
   squads: (q?: string) => Promise<OpenSquad[]>;
@@ -396,6 +402,17 @@ export const api: Api = {
   pairClaim: (id: string, secret: string) => request(`/v1/auth/pair/${encodeURIComponent(id)}/claim`, { method: 'POST', body: { secret } }),
   logout: () => request<void>('/v1/auth/logout', { method: 'POST' }),
   me: () => request<{ user: User }>('/v1/me').then((r) => r.user),
+  /** Whether a handle is free (GET /v1/handles/:handle). */
+  handleFree: (handle: string, signal?: AbortSignal) =>
+    request<{ handle: string; valid: boolean; available: boolean }>(`/v1/handles/${encodeURIComponent(handle)}`, { signal }),
+  /** Creates or updates the profile. The first time (no email on the account yet) it needs `emailProof`. */
+  saveProfile: (body: { handle: string; avatar: string; country: string; emailProof?: string; notUsPerson: true; source?: 'web' }) =>
+    request<{ user: User }>('/v1/me', { method: 'PUT', body }).then((r) => r.user),
+  /** Whether this email can be used for the signed-in wallet (false: another account already has it). */
+  emailCheck: (email: string, signal?: AbortSignal) => request<{ ok: true; email: string; available: boolean }>('/v1/me/email-check', { method: 'POST', body: { email }, signal }),
+  emailSend: (email: string) => request<{ sent: boolean }>('/v1/auth/email/send', { method: 'POST', body: { email } }),
+  emailVerify: (email: string, code: string) =>
+    request<{ proof: string; email: string; existing: boolean; address: string | null }>('/v1/auth/email/verify', { method: 'POST', body: { email, code } }),
   balance: () => request<{ usdc: string }>('/v1/me/balance').then((r) => r.usdc),
   // An API from before Solana stocks has no chain or buyable: read those as Base, buyable when they have a market.
   stocks: () =>

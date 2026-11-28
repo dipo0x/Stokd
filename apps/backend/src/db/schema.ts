@@ -81,6 +81,8 @@ export const users = pgTable(
      */
     pinHash: text(),
     pinTries: integer().notNull().default(0),
+    /** Where the profile was first created: the website or the iOS / Android app. Set once, never changed. Null: before this was recorded. */
+    signupSource: text(),
     createdAt: createdAt(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
@@ -89,6 +91,7 @@ export const users = pgTable(
     check('users_handle_format', sql`${t.handle} ~ '^[a-z0-9_]{3,15}$'`),
     // One account per email. Emails are lowercased before they are stored, so a plain unique index is
     // case-insensitive in practice and is the one `email = $1` lookups can use.
+    check('users_signup_source_valid', sql`${t.signupSource} IN ('web', 'ios', 'android')`),
     check('users_email_lower', sql`${t.email} = lower(${t.email})`),
     uniqueIndex('users_email_unique').on(t.email),
     // Handle prefix search (`handle LIKE 'abc%'`). Handles are lowercase by the format check, so the

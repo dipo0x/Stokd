@@ -48,6 +48,8 @@ const profileBody = z.object({
   emailProof: z.string().max(600).optional(),
   /** "I am not a US person and I'm not acting for one", ticked with this country. See routes/residence.ts. */
   notUsPerson: z.literal(true).optional(),
+  /** Which client is saving: the website or the app on iOS / Android. Recorded when the profile is created, not on later edits. */
+  source: z.enum(['web', 'ios', 'android']).optional(),
 });
 
 const pushBody = z.object({
@@ -246,7 +248,7 @@ export async function userRoutes(app: FastifyInstance) {
 
     // Create or update the signed-in user's profile.
     authed.put('/v1/me', async (req, reply) => {
-      const { emailProof, notUsPerson, ...body } = parse(profileBody, req.body);
+      const { emailProof, notUsPerson, source, ...body } = parse(profileBody, req.body);
       if (residenceBlocked(body.country)) {
         throw new HttpError(403, 'region_unavailable', 'Tokenized stocks are not available in your region');
       }
@@ -273,7 +275,7 @@ export async function userRoutes(app: FastifyInstance) {
       try {
         const [user] = await db
           .insert(schema.users)
-          .values({ address: req.address, ...body, ...declaration, email })
+          .values({ address: req.address, ...body, ...declaration, email, signupSource: source ?? null })
           .onConflictDoUpdate({
             target: schema.users.address,
             set: { ...body, ...declaration, email, updatedAt: new Date() },

@@ -22,7 +22,7 @@ export default function PortfolioPage() {
       <div className="head"><div><h1>{t('portfolio.title')}</h1><div className="sub">{t('portfolio.sub')}</div></div></div>
       {!handle && <div className="card empty">{t('portfolio.noProfile')}</div>}
       {pf.isLoading && <Skel h={120} />}
-      {pf.isError && <LoadError error={pf.error} onRetry={() => pf.refetch()} />}
+      {(pf.isError && !pf.data) && <LoadError error={pf.error} onRetry={() => pf.refetch()} />}
       {pf.data && (
         <>
           <div className="grid g4">

@@ -82,7 +82,7 @@ export default function ActivityPage() {
 
       {q.data && !q.data.depositsOk && <div className="card act-warn">{t('activity.depositsOff')}</div>}
       {q.isLoading && <Skel h={260} />}
-      {q.isError && <LoadError error={q.error} onRetry={() => q.refetch()} />}
+      {(q.isError && !q.data) && <LoadError error={q.error} onRetry={() => q.refetch()} />}
       {q.data && groups.length === 0 && <div className="card empty">{t('activity.empty')}</div>}
       {groups.map(([d, list]) => (
         <section key={d} className="act-day">
