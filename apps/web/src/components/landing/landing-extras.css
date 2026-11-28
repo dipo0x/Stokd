@@ -131,3 +131,31 @@
 .lx-top { font-size: 12.5px; display: inline-flex; gap: 6px; }
 .lx-fine { margin-top: 18px; max-width: 720px; font-size: 11.5px; line-height: 1.6; color: color-mix(in srgb, var(--dim) 90%, var(--bg)); }
 @media (max-width: 640px) { .lx-foot-bottom { flex-direction: column; align-items: flex-start; gap: 14px; } }
+
+/* The app, one screen at a time (like Desk): copy and numbered steps on the left, a single phone on the right. */
+.lx-app { padding: 88px 16px 72px; }
+.lx-app-grid { max-width: 1080px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr; gap: clamp(32px, 6vw, 88px); align-items: center; opacity: 0; transform: translateY(18px); transition: opacity .6s ease, transform .7s cubic-bezier(.2,.7,.2,1); }
+.lx-app.in .lx-app-grid { opacity: 1; transform: none; }
+.lx-app-copy { display: flex; flex-direction: column; gap: 40px; }
+.lx-app-slide { min-height: 230px; animation: lx-rise .55s cubic-bezier(.2,.7,.2,1); }
+.lx-app-slide h2 { max-width: 12ch; font-size: clamp(32px, 4.4vw, 54px); line-height: 1.04; letter-spacing: -0.045em; font-weight: 600; }
+.lx-app-slide p { margin-top: 20px; max-width: 42ch; font-size: 17px; line-height: 1.6; color: var(--mute); }
+.lx-app-rail { display: flex; align-items: center; margin: 0; padding: 0; list-style: none; }
+.lx-app-rail li { display: contents; }
+.lx-app-line { width: 28px; height: 1px; background: var(--fg); opacity: .35; }
+.lx-app-num { width: 48px; height: 38px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--fg) 22%, transparent); background: transparent; color: var(--fg); font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; transition: background .25s, color .25s, border-color .25s; }
+.lx-app-num:hover { border-color: var(--fg); }
+.lx-app-num.on { background: var(--fg); color: var(--ink); border-color: var(--fg); }
+.lx-app-stage { position: relative; display: grid; place-items: center; height: 640px; }
+.lx-phone { position: absolute; width: 300px; padding: 9px; border-radius: 46px; background: #0c0b0a; box-shadow: 0 40px 70px -34px rgba(29,28,25,.6); opacity: 0; transform: translateY(24px) scale(.98); transition: opacity .5s ease, transform .6s cubic-bezier(.2,.7,.2,1); pointer-events: none; }
+.lx-phone.on { opacity: 1; transform: none; }
+.lx-phone img { display: block; width: 100%; height: auto; border-radius: 37px; }
+@keyframes lx-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@media (max-width: 860px) {
+  .lx-app-grid { grid-template-columns: 1fr; gap: 8px; }
+  .lx-app-slide { min-height: 0; }
+  .lx-app-stage { height: 540px; }
+  .lx-phone { width: 250px; border-radius: 40px; }
+  .lx-phone img { border-radius: 32px; }
+}
+@media (prefers-reduced-motion: reduce) { .lx-app-grid, .lx-phone, .lx-app-num { transition: none; } .lx-app-slide { animation: none; } }

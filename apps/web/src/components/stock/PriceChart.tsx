@@ -32,8 +32,8 @@ function niceStep(raw: number) {
 function axisTime(t: number, span: number, locale: string) {
   const d = new Date(ms(t));
   if (span < 2 * 86_400) return d.toLocaleTimeString(locale, { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' });
-  if (span < 120 * 86_400) return d.toLocaleDateString(locale, { timeZone: 'America/New_York', month: 'short', day: 'numeric' });
-  return d.toLocaleDateString(locale, { timeZone: 'America/New_York', month: 'short', year: '2-digit' });
+  if (span < 120 * 86_400) return d.toLocaleDateString(locale, { timeZone: 'America/New_York', month: 'short', day: 'numeric', year: 'numeric' });
+  return d.toLocaleDateString(locale, { timeZone: 'America/New_York', month: 'short', year: 'numeric' });
 }
 
 /** Builds candles from consecutive readings. Each candle opens where the previous one closed. */

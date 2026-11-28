@@ -1,7 +1,7 @@
 import './agents.css';
 
 import { Closing, Demo, Faq, Hero, How, Limits, Nav, Prompts, Together } from '@/components/landing/AgentsLanding';
-import { BigFooter, BuiltOn, Features, Steps, StockMix } from '@/components/landing/LandingExtras';
+import { AppScreens, BigFooter, BuiltOn, Features, Steps, StockMix } from '@/components/landing/LandingExtras';
 import { MarketDemo } from '@/components/landing/MarketDemo';
 import { landingData } from '@/lib/landing';
 
@@ -16,6 +16,7 @@ export default async function Landing() {
       <MarketDemo stocks={d.hot} hero />
       <BuiltOn />
       <Features />
+      <AppScreens />
       <Demo />
       <StockMix stocks={d.hot} />
       <Together d={d} />
