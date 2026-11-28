@@ -212,6 +212,8 @@ export type StockEquivalent = {
 
 export type OpenSquad = {
   id: string;
+  /** Short shareable code for links, in place of the serial `id`. */
+  code: string;
   creator: string;
   stock: { address: string; symbol: string | null; name: string | null; decimals: number | null };
   seats: number;

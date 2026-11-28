@@ -94,6 +94,10 @@ jobs:
     name: Secret scan
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      contents: read
+      # On a pull request the action lists the PR's commits to scan just those; without this it gets a 403.
+      pull-requests: read
     steps:
       - uses: actions/checkout@v7.0.1
         with:

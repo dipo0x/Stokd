@@ -74,6 +74,13 @@ export const users = pgTable(
      * alongside the declared country and the connection's country (geo/eligibility.ts).
      */
     notUsPersonAt: timestamp({ withTimezone: true }),
+    /**
+     * The 4-digit PIN that opens the app, kept with the account so a new phone or a reinstall doesn't lose it.
+     * "salt:hash" (scrypt, peppered), never the digits. Null: no PIN yet. Wrong tries are counted here too,
+     * so deleting the app doesn't reset them. See auth/pin.ts.
+     */
+    pinHash: text(),
+    pinTries: integer().notNull().default(0),
     createdAt: createdAt(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },

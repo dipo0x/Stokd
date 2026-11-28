@@ -329,7 +329,7 @@ export function Invite({ squad }: { squad: LSquad | null }) {
       lead="Every squad has a page at stokdapp.xyz. Your friends open it, see the seats and the deadline, and join from there. No app needed to look."
       visual={
         <div className="lp-invite-card">
-          <div className="lp-url"><span>stokdapp.xyz/s/{squad?.id ?? '…'}</span></div>
+          <div className="lp-url"><span>stokdapp.xyz/s/{squad ? (squad.code ?? squad.id) : '…'}</span></div>
           <div className="lp-kicker"><i />SQUAD INVITE</div>
           <b className="lp-invite-title">{t} squad</b>
           {squad ? (

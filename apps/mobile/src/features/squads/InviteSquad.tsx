@@ -24,7 +24,7 @@ export function InviteSquad() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const squad = useQuery(queries.squad(String(id))).data?.squad ?? null;
   const [copied, setCopied] = useState(false);
-  const link = `https://stokdapp.xyz/s/${id}`;
+  const link = `https://stokdapp.xyz/s/${squad?.code ?? id}`;
   const left = squad?.seatsLeft ?? 0;
   const message = squad
     ? t(left === 1 ? 'squads.invite.message.one' : 'squads.invite.message.other', { ticker: tickerOf(squad), n: left, link })

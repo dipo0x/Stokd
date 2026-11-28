@@ -36,7 +36,7 @@ export function TogetherCard({ squads, loading, ticker, address }: { squads: Ope
       <p className="tm-together-sub">{t('stock.together.sub')}</p>
       {loading && <div className="tm-pad"><div className="skel" style={{ height: 64 }} /></div>}
       {open.map((s) => (
-        <Link key={s.id} href={`/squads/${s.id}`} className="tm-tg-row">
+        <Link key={s.id} href={`/squads/${s.code ?? s.id}`} className="tm-tg-row">
           <div className="tm-tg-top">
             <b className="num">{t('stock.together.seat', { price: usdc(s.seatPrice, 0) })}</b>
             <span className="num">{left(s.deadline)}</span>
