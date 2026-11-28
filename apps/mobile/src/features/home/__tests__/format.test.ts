@@ -83,6 +83,7 @@ describe('marketStatus', () => {
 describe('hotStocks', () => {
   const squad = (id: string, stock: string, seatPrice: string, seats: number, seatsTaken: number): OpenSquad => ({
     id,
+    code: id,
     creator: '0x0',
     stock: { address: stock, symbol: stock.toUpperCase(), name: null, decimals: 18 },
     seats,

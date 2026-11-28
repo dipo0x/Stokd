@@ -4,10 +4,10 @@ import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/Icon';
-import { isBuyable, resumeTime, type Stock } from '@/lib/api';
+import { resumeTime } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { StockRow } from '@/features/home/StockCards';
-import { colors, fonts, tracking, vivid } from '@/theme';
+import { colors, fonts, tracking } from '@/theme';
 
 import { useBuying } from './trade/useBuying';
 import { FILTER_LABELS, FILTERS, useStocks } from './useStocks';
@@ -23,10 +23,12 @@ export function StocksScreen() {
   const insets = useSafeAreaInsets();
   const { stocks, visible, error, load, watch, toggleWatch, filter, setFilter } = useStocks();
   const [refreshing, setRefreshing] = useState(false);
+  // Under Buyable: stocks buying is open for, or paused for (weekends and market holidays pause every stock at once).
   const buying = useBuying();
-  /** Where a stock sits: buyable now, buyable but paused (the weekend and holiday pause covers every stock), or watch only. */
-  const groupOf = (s: Stock) => (!isBuyable(s) ? 'watch' : buying.paused ? 'paused' : 'open');
-  const grouped = filter === 'Buyable' || filter === 'All';
+  const [sub, setSub] = useState<'open' | 'paused' | null>(null);
+  const subNow = sub ?? (buying.paused ? 'paused' : 'open');
+  const subShown = subNow === (buying.paused ? 'paused' : 'open');
+  const shown = filter === 'Buyable' && !subShown ? [] : visible;
 
   const header = (
     <>
@@ -48,6 +50,12 @@ export function StocksScreen() {
           <GlassChip key={name} label={t(FILTER_LABELS[name])} selected={filter === name} onPress={() => setFilter(name)} />
         ))}
       </ScrollView>
+      {filter === 'Buyable' && (
+        <View style={styles.subChips}>
+          <GlassChip label={t('stocks.section.open')} selected={subNow === 'open'} onPress={() => setSub('open')} />
+          <GlassChip label={t('stocks.sub.paused')} selected={subNow === 'paused'} onPress={() => setSub('paused')} />
+        </View>
+      )}
     </>
   );
 
@@ -55,7 +63,7 @@ export function StocksScreen() {
     <View style={styles.root}>
       <View pointerEvents="none" style={styles.tint} />
       <FlatList
-        data={visible}
+        data={shown}
         keyExtractor={(s) => s.address}
         ListHeaderComponent={header}
         initialNumToRender={14}
@@ -73,13 +81,8 @@ export function StocksScreen() {
             }}
           />
         }
-        renderItem={({ item: s, index }) => (
+        renderItem={({ item: s }) => (
           <View style={styles.item}>
-            {grouped && (index === 0 || groupOf(visible[index - 1]) !== groupOf(s)) && (
-              <Text style={[styles.section, groupOf(s) === 'open' && { color: colors.up }, groupOf(s) === 'paused' && { color: vivid.amber }]}>
-                {groupOf(s) === 'open' ? t('stocks.section.open') : groupOf(s) === 'paused' ? t('stocks.section.paused', { when: resumeTime(buying.resumesAt) }) : t('stocks.section.watch')}
-              </Text>
-            )}
             <StockRow
               stock={s}
               watched={watch.includes(s.address)}
@@ -94,6 +97,10 @@ export function StocksScreen() {
               ? t('stocks.loading')
               : error
                 ? t('stocks.unreachable')
+                : filter === 'Buyable' && !subShown
+                  ? subNow === 'open'
+                    ? t('stocks.sub.noneOpen', { when: resumeTime(buying.resumesAt) })
+                    : t('stocks.sub.nonePaused')
                 : filter === 'Watchlist'
                   ? t('stocks.watchlistEmpty')
                   : t('stocks.none')}
@@ -114,6 +121,6 @@ const styles = StyleSheet.create({
   sub: { marginTop: 2, fontFamily: fonts.medium, fontSize: 14, color: colors.mute },
   chips: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 6, gap: 8 },
   item: { marginHorizontal: 20 },
-  section: { paddingTop: 14, paddingBottom: 4, fontFamily: fonts.semibold, fontSize: 12, letterSpacing: 0.6, textTransform: 'uppercase', color: colors.mute },
+  subChips: { paddingHorizontal: 20, paddingBottom: 6, flexDirection: 'row', gap: 8 },
   empty: { paddingVertical: 28, textAlign: 'center', fontFamily: fonts.medium, fontSize: 14, color: colors.mute },
 });

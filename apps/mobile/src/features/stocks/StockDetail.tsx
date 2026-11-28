@@ -3,7 +3,7 @@ import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GlassIconButton } from '@/components/GlassIconButton';
@@ -239,7 +239,15 @@ export function StockDetail() {
     return (
       <View style={styles.root}>
         {header}
-        <Text style={styles.center}>{error ? t('stocks.detail.loadError') : t('stocks.detail.loading')}</Text>
+        {error ? (
+          <Text style={styles.center}>{t('stocks.detail.loadError')}</Text>
+        ) : (
+          <View style={styles.loading} accessibilityRole="progressbar">
+            <ActivityIndicator color={colors.goldSoft} />
+            <Text style={styles.loadingTitle}>{t('stocks.detail.loadingTitle')}</Text>
+            <Text style={styles.loadingSub}>{t('stocks.detail.loadingSub')}</Text>
+          </View>
+        )}
         {error && (
           <Text accessibilityRole="button" onPress={load} style={styles.retry}>
             {t('stocks.tryAgain')}
@@ -689,6 +697,9 @@ export function StockDetail() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   tint: { position: 'absolute', top: 0, left: 0, right: 0, height: 420 },
+  loading: { marginTop: 80, alignItems: 'center', gap: 8 },
+  loadingTitle: { marginTop: 6, fontFamily: fonts.bold, fontSize: 16, color: colors.fg },
+  loadingSub: { fontFamily: fonts.medium, fontSize: 14, color: colors.mute },
   center: { marginTop: 80, marginHorizontal: 32, textAlign: 'center', fontFamily: fonts.medium, fontSize: 15, color: colors.mute },
   retry: { marginTop: 14, textAlign: 'center', fontFamily: fonts.bold, fontSize: 15, color: colors.goldSoft },
   star: {

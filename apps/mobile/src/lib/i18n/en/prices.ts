@@ -17,6 +17,8 @@ export const prices = {
   'chart.sourcePool': 'Trades in the token’s pool on Base · GeckoTerminal',
   'chart.sourceShare': 'Underlying share · Nasdaq, delayed',
   'chart.sourceShareX': 'Underlying share × {m} · Nasdaq, delayed',
+  'chart.sourceHistory': 'Underlying share, weekly since listing · Yahoo Finance',
+  'chart.sourceHistoryX': 'Underlying share × {m}, weekly since listing · Yahoo Finance',
 
   'flows.title': 'Created and redeemed',
   'flows.intro': 'Tokens minted and burned on Base. Wallet-to-wallet transfers are not counted.',

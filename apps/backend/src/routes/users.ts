@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { erc20Abi, type Address } from 'viem';
 import { z } from 'zod';
 
+import { hashPin, MAX_PIN_TRIES, pinMatches } from '../auth/pin.js';
 import { requireAuth } from '../auth/session.js';
 import { publicClient } from '../chain/client.js';
 import { marketClient } from '../chain/market.js';
@@ -316,6 +317,51 @@ export async function userRoutes(app: FastifyInstance) {
       if (previous && previous !== user.id) {
         req.log.warn({ fromUser: previous, toUser: user.id, platform: body.platform }, 'push token moved to another user');
       }
+      return reply.code(204).send();
+    });
+
+    // The PIN that opens the app, kept with the account so it survives a reinstall or a new phone. The phone
+    // proves it's the owner (Face ID, or the current PIN) before it asks to change it; the server can't see that,
+    // so a change is as strong as the session. Checking a PIN is counted here: MAX_PIN_TRIES wrong ones lock it
+    // until a new one is set.
+    const pinBody = z.object({ pin: z.string().regex(/^\d{4}$/, 'PIN must be 4 digits') }).strict();
+    const pinState = (u: { pinHash: string | null; pinTries: number }) => ({ set: !!u.pinHash, left: Math.max(0, MAX_PIN_TRIES - u.pinTries) });
+
+    authed.get('/v1/me/pin', async (req) => pinState(await currentUser(req.address)));
+
+    authed.put('/v1/me/pin', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
+      const { pin } = parse(pinBody, req.body);
+      const user = await currentUser(req.address);
+      const [row] = await db
+        .update(schema.users)
+        .set({ pinHash: await hashPin(pin), pinTries: 0, updatedAt: new Date() })
+        .where(eq(schema.users.id, user.id))
+        .returning({ pinHash: schema.users.pinHash, pinTries: schema.users.pinTries });
+      return pinState(row!);
+    });
+
+    authed.post('/v1/me/pin/verify', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
+      const { pin } = parse(pinBody, req.body);
+      const user = await currentUser(req.address);
+      if (!user.pinHash) throw new HttpError(404, 'no_pin', 'No PIN is set');
+      if (user.pinTries >= MAX_PIN_TRIES) throw new HttpError(423, 'pin_locked', 'Too many wrong tries');
+      if (await pinMatches(pin, user.pinHash)) {
+        if (user.pinTries) await db.update(schema.users).set({ pinTries: 0 }).where(eq(schema.users.id, user.id));
+        return { ok: true, left: MAX_PIN_TRIES };
+      }
+      // Counted in the database in one step, so two guesses at once can't both read the same count.
+      const [row] = await db
+        .update(schema.users)
+        .set({ pinTries: sql`${schema.users.pinTries} + 1` })
+        .where(eq(schema.users.id, user.id))
+        .returning({ pinTries: schema.users.pinTries });
+      return { ok: false, left: Math.max(0, MAX_PIN_TRIES - row!.pinTries) };
+    });
+
+    // Face ID (or the phone passcode) proved it's the owner: wrong tries start over.
+    authed.post('/v1/me/pin/reset-tries', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
+      const user = await currentUser(req.address);
+      await db.update(schema.users).set({ pinTries: 0 }).where(eq(schema.users.id, user.id));
       return reply.code(204).send();
     });
 

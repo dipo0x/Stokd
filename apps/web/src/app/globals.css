@@ -94,6 +94,7 @@ a.row:hover { background: var(--card2); }
 .ticker { position: relative; padding: 0; }
 .ticker > div { display: flex; width: max-content; animation: tick 80s linear infinite; }
 .tk-logo { width: 20px; height: 20px; border-radius: 10px; object-fit: cover; flex: none; }
+.tk-logo.tk-fb { display: grid; place-items: center; font-size: 9px; font-weight: 800; background: var(--card2); color: var(--fg); }
 .ticker:hover > div { animation-play-state: paused; }
 @keyframes tick { to { transform: translateX(-50%); } }
 .tk { display: flex; align-items: center; gap: 9px; height: 40px; padding: 0 22px; border-right: 1px solid var(--line); font-size: 13.5px; font-weight: 600; white-space: nowrap; transition: background-color .15s; }
@@ -422,3 +423,46 @@ a.row:hover { background: var(--card2); }
 .nav-note { position: fixed; top: 14px; left: 50%; z-index: 200; transform: translate(-50%, -8px); opacity: 0; pointer-events: none; max-width: calc(100vw - 32px); padding: 9px 16px; border-radius: 99px; border: 1px solid var(--line2); background: var(--card); color: var(--fg); font-size: 13px; box-shadow: 0 8px 28px rgba(0, 0, 0, .22); transition: opacity .2s, transform .2s; }
 .nav-note.on { opacity: 1; transform: translate(-50%, 0); }
 @media (prefers-reduced-motion: reduce) { .nav-bar.on { animation: none; transform: scaleX(.6); } .nav-note { transition: none; } }
+
+/* Dashboard: the wallet card (address, who controls the money, Basescan). */
+.wallet-card { margin-top: 14px; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px 22px; }
+.wallet-top { display: flex; align-items: center; gap: 12px; }
+.wallet-mark { width: 34px; height: 34px; flex: none; border-radius: 9px; background: #0052ff; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
+.wallet-id { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.wallet-addr { display: inline-flex; align-items: center; gap: 7px; font-size: 15.5px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--fg); }
+.wallet-addr svg { color: var(--mute); transition: color .15s; }
+.wallet-addr:hover svg { color: var(--fg); }
+.wallet-sub { font-size: 13px; color: var(--mute); }
+.wallet-body { margin: 0; font-size: 13.5px; line-height: 1.55; color: var(--mute); max-width: 520px; }
+.wallet-link { display: inline-flex; align-items: center; gap: 5px; font-size: 13.5px; font-weight: 500; color: var(--sky); white-space: nowrap; }
+.wallet-link:hover { text-decoration: underline; }
+@media (max-width: 760px) { .wallet-card { grid-template-columns: 1fr; } }
+.wallet-actions { display: flex; align-items: center; gap: 16px; }
+.btn.sm { padding: 9px 16px; font-size: 13.5px; }
+.wallet-withdraw { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-top: 18px; animation: lang-in .2s ease-out; }
+
+/* Withdraw: amount, address, a plain warning, one button. */
+.wd { display: grid; gap: 16px; max-width: 560px; }
+.wd-field { display: grid; gap: 7px; }
+.wd-field > span { font-size: 13px; font-weight: 500; color: var(--mute); }
+.wd-field small { font-size: 12.5px; color: var(--mute); }
+.wd-field small.bad { color: var(--down); }
+.wd-input { display: flex; align-items: center; gap: 8px; padding: 0 6px 0 14px; height: 46px; border-radius: 12px; border: 1px solid var(--line2); background: var(--bg); transition: border-color .15s, box-shadow .15s; }
+.wd-input:focus-within { border-color: var(--sky); box-shadow: 0 0 0 3px color-mix(in srgb, var(--sky) 18%, transparent); }
+.wd-input i { font-style: normal; color: var(--mute); }
+.wd-input input { flex: 1; min-width: 0; height: 100%; background: none; border: 0; outline: none; color: var(--fg); font-size: 15px; font-variant-numeric: tabular-nums; }
+.wd-input input[aria-invalid="true"] { color: var(--down); }
+.wd-max { padding: 7px 11px; border-radius: 8px; font-size: 12.5px; font-weight: 600; color: var(--fg); background: var(--card2); }
+.wd-max:disabled { opacity: .5; }
+.wd-warn { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--mute); }
+.wd-go { justify-self: start; }
+.wd-note { margin: 0; font-size: 13.5px; color: var(--mute); }
+.wd-done b { font-size: 15px; }
+.wd-done p { margin: 0; font-size: 13.5px; color: var(--mute); }
+.wd-actions { display: flex; gap: 10px; }
+
+/* Profile pictures: the pixel-art character, a photo, or a letter. */
+.uav { display: grid; place-items: center; flex: none; border-radius: 99px; overflow: hidden; object-fit: cover; }
+.uav-art svg { display: block; width: calc(100% + 2px); height: calc(100% + 2px); margin: -1px; }
+.uav-letter { font-weight: 600; color: #fff; background: linear-gradient(135deg, var(--violet), var(--sky)); }
+.avatar:has(.uav) { background: none; overflow: hidden; }

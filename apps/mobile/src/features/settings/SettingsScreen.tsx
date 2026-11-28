@@ -253,7 +253,7 @@ export function SettingsScreen() {
             onPress={() => router.push('/add-money')}
           />
           <Row icon="gift" color={tint.purple} title={t('settings.fund')} note={t('settings.fund.note')} onPress={() => router.push('/sponsor/new')} />
-          <Row icon="arrowUp" color={tint.orange} title={t('settings.withdraw')} note={t('settings.withdraw.note')} value={t('settings.soon')} last />
+          <Row icon="arrowUp" color={tint.orange} title={t('settings.withdraw')} note={t('settings.withdraw.note')} onPress={() => router.push('/withdraw')} last />
         </Group>
 
         <Group title={t('settings.group.identity')}>

@@ -102,7 +102,7 @@ export function ChartCard({ address, detail, tradable, onSolana, live, onHover, 
         {!onSolana && <div className="tm-seg" role="tablist" aria-label={t('stock.chart.source')}>
           <button role="tab" aria-selected={view === 'chart'} className={view === 'chart' ? 'on' : ''} onClick={() => { setPicked(true); setView('chart'); }}>{t('stock.chart.chart')}</button>
           <button role="tab" aria-selected={view === 'live'} className={view === 'live' ? 'on' : ''} disabled={!tradable} title={tradable ? t('stock.chart.liveTitle') : t('stock.chart.noPool')} onClick={() => { setPicked(true); setView('live'); }}>
-            <i className={`tm-livedot ${tradable ? '' : 'off'}`} />{t('stock.chart.live')}
+            {t('stock.chart.live')}
           </button>
         </div>}
         {view === 'chart' && (

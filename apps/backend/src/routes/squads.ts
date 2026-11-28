@@ -23,6 +23,7 @@ import { buildSwap } from '../market/swap.js';
 import { env } from '../env.js';
 import { assertCanTrade } from '../geo/eligibility.js';
 import { HttpError, addressParam, cursorParam, decodeCursor, encodeCursor, isoTime, limitParam, pageLimit, parse, uintDigits, uintString } from '../http.js';
+import { squadCode, squadParam } from '../squadCode.js';
 import { agentSpender } from './agents.js';
 import { toPublicUser } from './users.js';
 
@@ -61,6 +62,8 @@ type StockRow = typeof stocks.$inferSelect | null;
 function toSquad(s: SquadRow, stock: StockRow) {
   return {
     id: s.squadId,
+    /** Short, shareable stand-in for `id` in links. Every squad route accepts it. */
+    code: squadCode(s.squadId),
     creator: s.creator,
     stock: stock
       ? { address: stock.address, symbol: stock.symbol, name: stock.name, decimals: stock.decimals }
@@ -262,7 +265,7 @@ export async function squadRoutes(app: FastifyInstance) {
     async (req) => {
       await assertCanTrade(req, 'squads');
       assertBuyingOpen();
-      const { squadId } = parse(z.object({ squadId: uintString }), req.params);
+      const { squadId } = parse(z.object({ squadId: squadParam }), req.params);
       const { slippageBps } = parse(z.object({ slippageBps: z.coerce.number().int().min(10).max(300).default(100) }), req.query);
       if (chainId !== 8453 || !env.SQUAD_ADDRESS) throw new HttpError(409, 'fill_unavailable', 'Squad buys run on Base mainnet only.');
 
@@ -301,7 +304,7 @@ export async function squadRoutes(app: FastifyInstance) {
   );
 
   app.get('/v1/squads/:squadId', { config: { rateLimit: { max: 240, timeWindow: '1 minute' } } }, async (req) => {
-    const { squadId } = parse(z.object({ squadId: uintString }), req.params);
+    const { squadId } = parse(z.object({ squadId: squadParam }), req.params);
     return shared(`squads:one:${squadId}`, 15, async () => {
       const [row] = await db
         .select({ squad: squads, stock: stocks })

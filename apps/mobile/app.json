@@ -71,6 +71,18 @@
     ],
     "experiments": {
       "typedRoutes": true
+    },
+    "extra": {
+      "eas": {
+        "projectId": "77db3744-df85-4f77-8f90-2de1450d9534"
+      }
+    },
+    "owner": "dipo0x",
+    "updates": {
+      "url": "https://u.expo.dev/77db3744-df85-4f77-8f90-2de1450d9534"
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
     }
   }
 }

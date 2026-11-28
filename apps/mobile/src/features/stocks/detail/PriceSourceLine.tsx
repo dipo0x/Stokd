@@ -38,7 +38,7 @@ export function ChartSourceLine({
   multiplier,
   style,
 }: {
-  chart: { source?: 'chainlink' | 'pool' | 'nasdaq' | null; basis?: 'token' | 'share' } | null | undefined;
+  chart: { source?: 'chainlink' | 'pool' | 'nasdaq' | 'history' | null; basis?: 'token' | 'share' } | null | undefined;
   live: boolean;
   multiplier?: number;
   style?: StyleProp<TextStyle>;

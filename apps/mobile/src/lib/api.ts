@@ -500,6 +500,26 @@ export function registeredPushToken() {
 /** Which pushes the account wants, shared across its phones. */
 export type PushPrefs = { squadAlerts: boolean; boostAlerts: boolean };
 
+/** The account's PIN (kept on the server so a reinstall or a new phone doesn't lose it). `left` is the tries remaining. */
+export type PinState = { set: boolean; left: number };
+
+export function getPinState() {
+  return request<PinState>('/v1/me/pin');
+}
+
+export function savePin(pin: string) {
+  return request<PinState>('/v1/me/pin', { method: 'PUT', body: { pin } });
+}
+
+/** Checks a PIN against the account's. The server counts wrong tries and refuses with 423 once they run out. */
+export function verifyPin(pin: string) {
+  return request<{ ok: boolean; left: number }>('/v1/me/pin/verify', { method: 'POST', body: { pin } });
+}
+
+export function resetPinTriesOnServer() {
+  return request<void>('/v1/me/pin/reset-tries', { method: 'POST' });
+}
+
 export function getPushPrefs() {
   return request<PushPrefs>('/v1/me/push-prefs');
 }
@@ -523,6 +543,8 @@ export async function unregisterPushToken(pushToken: string) {
 
 export type OpenSquad = {
   id: string;
+  /** Short shareable code for links, in place of the serial `id`. */
+  code: string;
   creator: string;
   stock: { address: string; symbol: string | null; name: string | null; decimals: number | null };
   seats: number;
@@ -731,7 +753,7 @@ export type PriceMeta = {
 };
 /** The price as the stock page and list show it. */
 export type PriceInfo = { value: string; updatedAt: string; change24hPct: number | null; spark: number[] | null; source?: PriceSource } & PriceMeta;
-export type ChartSource = 'chainlink' | 'pool' | 'nasdaq';
+export type ChartSource = 'chainlink' | 'pool' | 'nasdaq' | 'history';
 /** Tokens created and redeemed on Base (mints and burns), and how supply moved. Amounts are whole tokens. */
 export type StockFlows = {
   supply: number | null;

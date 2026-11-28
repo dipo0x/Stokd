@@ -4,10 +4,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
-  withRepeat,
-  withSequence,
   withSpring,
-  withTiming,
 } from "react-native-reanimated";
 
 import { Icon, type IconName } from "@/components/Icon";
@@ -95,7 +92,6 @@ export function RangeBar<T extends string>({
                   pressed && { opacity: 0.6 },
                 ]}
               >
-                {it.live && <LiveDot />}
                 <Text style={[styles.tabText, on && styles.tabTextOn]}>
                   {it.label}
                 </Text>
@@ -136,22 +132,6 @@ export function RangeBar<T extends string>({
   );
 }
 
-/** A small dot that breathes, to say this range is moving. */
-function LiveDot() {
-  const o = useSharedValue(1);
-  useEffect(() => {
-    o.value = withRepeat(
-      withSequence(
-        withTiming(0.35, { duration: 900 }),
-        withTiming(1, { duration: 900 }),
-      ),
-      -1,
-    );
-  }, [o]);
-  const style = useAnimatedStyle(() => ({ opacity: o.value }));
-  return <Animated.View style={[styles.dot, style]} />;
-}
-
 const styles = StyleSheet.create({
   wrap: { marginTop: 10, gap: 10 },
   row: { flexDirection: "row", alignItems: "center" },
@@ -182,7 +162,6 @@ const styles = StyleSheet.create({
   },
   tabText: { fontFamily: fonts.bold, fontSize: 13.5, letterSpacing: 0.2, color: colors.mute },
   tabTextOn: { color: "#FFFFFF" },
-  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.up },
   tools: {
     flexDirection: "row",
     alignItems: "center",

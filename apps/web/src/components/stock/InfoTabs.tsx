@@ -1,5 +1,6 @@
 'use client';
 
+import { UserAvatar } from '@/components/UserAvatar';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import type { Holder, OpenSquad, StockDetail, StockTrade } from '@/lib/api';
@@ -48,7 +49,6 @@ export function InfoTabs({ detail, ticker, tradable, onSolana, trades, squads, h
       <div className="tm-tabs" role="tablist">
         {tabs.filter((x) => !x.hide).map((x) => (
           <button key={x.id} role="tab" aria-selected={tab === x.id} className={tab === x.id ? 'on' : ''} onClick={() => { setPicked(true); setTab(x.id); }}>
-            {x.id === 'trades' && <i className="tm-livedot" />}
             {x.label}
             {x.count != null && x.count > 0 && <span className="tm-count num">{x.count}</span>}
           </button>
@@ -79,7 +79,7 @@ function Squads({ squads, loading, ticker, address }: { squads: OpenSquad[] | un
       {loading && <div className="tm-pad"><div className="skel" style={{ height: 120 }} /></div>}
       {squads?.length === 0 && <div className="tm-empty sm">{t('stock.tabs.noSquads', { symbol: ticker })}</div>}
       {squads?.map((s) => (
-        <Link key={s.id} href={`/squads/${s.id}`} className="tm-squad">
+        <Link key={s.id} href={`/squads/${s.code ?? s.id}`} className="tm-squad">
           <div className="tm-squad-ic"><SIcon name="users" size={17} /></div>
           <div className="tm-squad-main">
             <div className="t">{t('stock.tabs.squadName', { symbol: ticker })} <span className="mute">{t('stock.tabs.squadBy', { creator: short(s.creator) })}</span></div>
@@ -113,7 +113,7 @@ function Holders({ data, loading, ticker }: { data: { holders: Holder[]; count: 
               <td className="mute num">{i + 1}</td>
               <td>
                 <span className="tm-member">
-                  <span className="tm-av">{h.avatar && /^https?:/.test(h.avatar) ? <img src={h.avatar} alt="" /> : (h.handle ?? h.address.slice(2)).slice(0, 1).toUpperCase()}</span>
+                  <span className="tm-av"><UserAvatar avatar={h.avatar} name={h.handle ?? h.address.slice(2)} size={24} /></span>
                   {h.handle ? `@${h.handle}` : short(h.address)}
                 </span>
               </td>

@@ -128,6 +128,115 @@ export function Features() {
   );
 }
 
+// ---------------------------------------------------------------- the app
+
+const SCREENS = [
+  {
+    src: '/landing/app/home.webp',
+    eyebrow: 'Home',
+    title: 'Your money, ready when you open it.',
+    body: 'Your balance is already there. Add money, ask Stokd for a mix, and see what’s moving today.',
+    alt: 'Stokd Home: your balance, Add money and Receive, Ask Stokd for a mix, and the hot stocks',
+  },
+  {
+    src: '/landing/app/stocks.webp',
+    eyebrow: 'Stocks',
+    title: 'Every tokenized stock, in one list.',
+    body: 'Search hundreds of real stocks with live prices. Filter to the ones you can buy right now.',
+    alt: 'Stokd Stocks: every tokenized stock with live prices, search and filters',
+  },
+  {
+    src: '/landing/app/stock.webp',
+    eyebrow: 'Buy',
+    title: 'A live chart, then one tap.',
+    body: 'Prices straight from the pool on Base, checked against Chainlink. Face ID approves the buy.',
+    alt: 'Stokd stock page: a live candle chart and a Buy button',
+  },
+  {
+    src: '/landing/app/squad.webp',
+    eyebrow: 'Squads',
+    title: 'Fill a squad with friends.',
+    body: 'Share a link, everyone takes a seat, and the shares land in each person’s own wallet.',
+    alt: 'Stokd squad: friends filling seats to buy one stock together',
+  },
+];
+
+const ROTATE_MS = 7000;
+
+/**
+ * The iPhone app as it really looks, one screen at a time: words on the left, the phone on the right, and
+ * numbered steps that move on by themselves (and on click). Stops rotating while hovered, off screen, or
+ * when the visitor prefers less motion.
+ */
+export function AppScreens() {
+  const [ref, inView] = useReveal<HTMLElement>();
+  const [at, setAt] = useState(0);
+  const [hold, setHold] = useState(false);
+  const [still, setStill] = useState(false);
+  const [tick, setTick] = useState(0);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const sync = () => setStill(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+
+  useEffect(() => {
+    if (!inView || hold || still) return;
+    const id = window.setInterval(() => {
+      if (!document.hidden) setAt((i) => (i + 1) % SCREENS.length);
+    }, ROTATE_MS);
+    return () => window.clearInterval(id);
+  }, [inView, hold, still, tick]);
+
+  const pick = (i: number) => {
+    setAt(i);
+    setTick((n) => n + 1); // restart the timer so a click gets the full seven seconds
+  };
+
+  const s = SCREENS[at]!;
+  return (
+    <section ref={ref} className={`lx-app ${inView ? 'in' : ''}`} id="app" onMouseEnter={() => setHold(true)} onMouseLeave={() => setHold(false)}>
+      <div className="lx-app-grid">
+        <div className="lx-app-copy">
+          <div key={at} className="lx-app-slide" aria-live="polite">
+            <small className="lx-eyebrow">{s.eyebrow}</small>
+            <h2>{s.title}</h2>
+            <p>{s.body}</p>
+          </div>
+          <ol className="lx-app-rail" role="tablist" aria-label="Stokd on iPhone">
+            {SCREENS.map((sc, i) => (
+              <li key={sc.src}>
+                {i > 0 && <span className="lx-app-line" aria-hidden />}
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={i === at}
+                  aria-label={sc.eyebrow}
+                  className={`lx-app-num ${i === at ? 'on' : ''}`}
+                  onClick={() => pick(i)}
+                >
+                  {String(i + 1).padStart(2, '0')}
+                </button>
+              </li>
+            ))}
+          </ol>
+        </div>
+        <div className="lx-app-stage" aria-hidden>
+          {SCREENS.map((sc, i) => (
+            <div key={sc.src} className={`lx-phone ${i === at ? 'on' : ''}`}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={sc.src} alt={sc.alt} width={560} height={1214} loading={i === 0 ? 'eager' : 'lazy'} decoding="async" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 // ---------------------------------------------------------------- stock mix
 
 type Line = { s: LStock; pct: number };

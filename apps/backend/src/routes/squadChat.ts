@@ -15,7 +15,8 @@ import { requireAuth } from '../auth/session.js';
 import { shared } from '../cache.js';
 import { db, schema } from '../db/client.js';
 import { env } from '../env.js';
-import { HttpError, keyedLimit, modelBudget, parse, uintString } from '../http.js';
+import { HttpError, keyedLimit, modelBudget, parse } from '../http.js';
+import { squadParam } from '../squadCode.js';
 import { notifyUsers } from '../push/expo.js';
 import { buildStockList, STOCKS_KEY, STOCKS_TTL } from './squads.js';
 import { toPublicUser } from './users.js';
@@ -35,7 +36,7 @@ const ASK_PREFIX = /^@stokd\b/i;
 const OFF_MESSAGE = 'Stokd isn’t switched on for this server yet.';
 const FAILED_MESSAGE = 'Stokd couldn’t answer just now. Ask again in a moment.';
 
-const params = z.object({ squadId: uintString });
+const params = z.object({ squadId: squadParam });
 /** Message ids are Postgres bigints (at most 19 digits): 18 keeps every value in range, so a made-up cursor is a 400, not a database error. */
 const listQuery = z.object({ after: z.string().regex(/^\d{1,18}$/, 'must be a message id').optional() });
 const postBody = z.object({

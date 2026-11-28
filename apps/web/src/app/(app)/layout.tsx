@@ -10,13 +10,14 @@ import { useAuth } from '@/lib/auth';
 import { usdc } from '@/lib/format';
 import { Mark } from '@/components/Mark';
 import { ThemeToggle } from '@/components/ThemeToggle';
+import { UserAvatar } from '@/components/UserAvatar';
 import { LanguageMenu } from '@/components/LanguageMenu';
 import { useT, type Key } from '@/lib/i18n';
 import { AskPanel, useAskOpen } from '@/components/AskPanel';
 import { SignInMenu } from '@/components/SignInMenu';
 import { ResidenceHost } from '@/components/Residence';
 import { NavProgress } from '@/components/NavProgress';
-import { logoSrc } from '@/lib/logo';
+import { LogoImg } from '@/components/LogoImg';
 
 const NAV: { href: string; label: Key; icon: string }[] = [
   { href: '/dashboard', label: 'nav.dashboard', icon: 'home' },
@@ -114,7 +115,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <LanguageMenu />
           <CashPill />
           <Link href="/portfolio" className="avatar" aria-label={t('top.profile')} title={user?.handle ? `@${user.handle}` : t('top.profile')}>
-            {(user?.handle ?? 'S').charAt(0).toUpperCase()}
+            <UserAvatar avatar={user?.avatar} name={user?.handle ?? 'S'} size={40} />
           </Link>
           </div>
         </header>
@@ -123,8 +124,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <div>
               {[...ticks, ...ticks].map((s, i) => (
                 <Link key={i} href={`/stocks/${s.address}`} className="tk">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  {s.icon && <img className="tk-logo" src={logoSrc(s.icon)} alt="" />}
+                  <LogoImg icon={s.icon} className="tk-logo" fallback={<span className="tk-logo tk-fb">{s.symbol.replace(/c$/, '').slice(0, 2)}</span>} />
                   <span>{s.symbol.replace(/c$/, '')}</span>
                   <span className="num">${Number(s.price!.value).toFixed(2)}</span>
                   <Change value={s.price!.change24hPct} />

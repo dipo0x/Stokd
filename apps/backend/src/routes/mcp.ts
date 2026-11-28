@@ -10,6 +10,7 @@ import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 
 import { db, schema } from '../db/client.js';
+import { squadCode } from '../squadCode.js';
 import { type AgentAuth, challenge, readAgent } from './agents.js';
 
 type Stock = {
@@ -152,7 +153,7 @@ function build(app: FastifyInstance, agent: AgentAuth) {
     {
       title: 'Squad details',
       description: 'One squad: the stock, seats taken and left, seat price, deadline and who has joined.',
-      inputSchema: { id: z.string().regex(/^\d+$/).describe('Squad id, e.g. "12".') },
+      inputSchema: { id: z.string().regex(/^[0-9a-zA-Z]{1,78}$/).describe('Squad id or code, e.g. "12" or "7qk43gvg".') },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     async ({ id }) => {
@@ -162,7 +163,7 @@ function build(app: FastifyInstance, agent: AgentAuth) {
       return answer({
         ...squadBrief(s),
         members: res.members.map((m) => (m.handle ? `@${m.handle}` : `${m.address.slice(0, 6)}…${m.address.slice(-4)}`)),
-        link: `https://www.stokdapp.xyz/squads/${s.id}`,
+        link: `https://www.stokdapp.xyz/squads/${squadCode(s.id)}`,
       });
     },
   );

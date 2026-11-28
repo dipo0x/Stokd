@@ -18,6 +18,13 @@ function read(file) {
   return out;
 }
 const en = new Map([...read(`${dir}/en-shell.ts`), ...read(`${dir}/en-app.ts`), ...read(`${dir}/en-stock.ts`)]);
+// Keys from the other English files (prices, pages, help, residence) are translated only where someone chose to,
+// and fall back to English otherwise, so a locale may carry them without them counting as unknown.
+const known = new Set(
+  readdirSync(dir)
+    .filter((f) => /^en-.*\.ts$/.test(f))
+    .flatMap((f) => [...read(`${dir}/${f}`).keys()]),
+);
 const marks = (s) => [...s.matchAll(/\{\w+\}/g)].map((m) => m[0]).sort().join(' ') + '|' + (s.match(/\[/g)?.length ?? 0);
 
 const only = process.argv[2];
@@ -25,7 +32,7 @@ let bad = 0;
 for (const f of readdirSync(`${dir}/locales`).filter((f) => f.endsWith('.ts') && (!only || f === `${only}.ts`))) {
   const loc = read(`${dir}/locales/${f}`);
   const missing = [...en.keys()].filter((k) => !loc.has(k));
-  const extra = [...loc.keys()].filter((k) => !en.has(k));
+  const extra = [...loc.keys()].filter((k) => !known.has(k));
   const broken = [...loc].filter(([k, v]) => en.has(k) && marks(v) !== marks(en.get(k))).map(([k]) => k);
   const same = [...loc].filter(([k, v]) => en.has(k) && v === en.get(k) && /[a-z]{4,}/i.test(v)).length;
   console.log(`${f}: ${loc.size}/${en.size} keys, ${missing.length} missing, ${extra.length} unknown, ${broken.length} with wrong placeholders, ${same} identical to English`);
