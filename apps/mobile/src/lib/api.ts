@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 
 import { forgetAccount, getCached, setCached } from './cache';
@@ -435,7 +435,9 @@ export function checkHandle(handle: string, signal?: AbortSignal) {
 }
 
 export async function saveProfile(profile: { handle: string; avatar: string; country: string; emailProof?: string; notUsPerson?: true }) {
-  const { user } = await request<{ user: User }>('/v1/me', { method: 'PUT', body: profile });
+  // `source` says which app this account started in; the server keeps it from the first save only.
+  const source = Platform.OS === 'ios' || Platform.OS === 'android' ? Platform.OS : undefined;
+  const { user } = await request<{ user: User }>('/v1/me', { method: 'PUT', body: { ...profile, source } });
   setCached('me', user);
   await rememberUser(user);
   return user;

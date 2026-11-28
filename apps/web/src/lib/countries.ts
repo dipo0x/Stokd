@@ -58,6 +58,43 @@ const RESTRICTED = new Set(['US', 'PR', 'GU', 'VI', 'AS', 'MP', 'UM', 'CU', 'IR'
 
 export const isRestricted = (code: string) => RESTRICTED.has(code.toUpperCase());
 
+/**
+ * The country of the visitor's connection (from the site's own /api/country). Better than the browser language,
+ * which travellers and expats often have set to somewhere else. Undefined on any failure or after 8s.
+ */
+export async function detectCountry(): Promise<Country | undefined> {
+  const kept = cachedCountry();
+  if (kept) return kept;
+  try {
+    const res = await fetch('/api/country', { signal: AbortSignal.timeout(8000) });
+    if (!res.ok) return undefined;
+    const body = (await res.json()) as { country?: string | null };
+    const found = body.country ? countryByCode(body.country) : undefined;
+    if (found) {
+      try {
+        localStorage.setItem(COUNTRY_KEY, JSON.stringify({ code: found.code, at: Date.now() }));
+      } catch {}
+    }
+    return found;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The last answer from detectCountry is kept in this browser for a day, so the picker opens on it at once. */
+const COUNTRY_KEY = 'stokd:country';
+const COUNTRY_FOR_MS = 24 * 60 * 60 * 1000;
+
+/** The country detectCountry found in this browser in the last day, read synchronously (undefined if none). */
+export function cachedCountry(): Country | undefined {
+  try {
+    const kept = JSON.parse(localStorage.getItem(COUNTRY_KEY) ?? 'null') as { code?: string; at?: number } | null;
+    return kept?.code && kept.at && Date.now() - kept.at < COUNTRY_FOR_MS ? countryByCode(kept.code) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** The browser's region (from its language tag, like en-GB), as a first guess the person can change. */
 export function browserCountry(): Country | undefined {
   if (typeof navigator === 'undefined') return undefined;

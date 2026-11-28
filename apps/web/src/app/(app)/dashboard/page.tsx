@@ -4,6 +4,9 @@ import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { LoadError } from '@/components/LoadError';
+import { PopWindow } from '@/components/PopWindow';
+import { ProfileForm } from '@/components/ProfileForm';
+import { UserAvatar } from '@/components/UserAvatar';
 import { Withdraw } from '@/components/Withdraw';
 import { Skel, Stat, StockRow, Logo, useStockOf } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -40,8 +43,8 @@ export default function Dashboard() {
         <Stat k={t('dash.stat.openSeats')} v={portfolio.data?.openSeats ?? (portfolio.isLoading ? '…' : 0)} />
       </div>
 
-      {address && <WalletCard address={address} />}
-
+      <div className="dash-cols">
+      <div className="dash-main">
       <div className="sec"><h2>{t('dash.squads.title')}</h2><Link href="/squads">{t('dash.squads.all')}</Link></div>
       <div className="card flat">
         {squads.isLoading && <div style={{ padding: 18 }}><Skel h={100} /></div>}
@@ -67,6 +70,14 @@ export default function Dashboard() {
         {stocks.isError && <div style={{ padding: 14 }}><LoadError error={stocks.error} onRetry={() => void stocks.refetch()} /></div>}
         {!stocks.isLoading && !stocks.isError && hot.length === 0 && <div style={{ padding: 18, color: 'var(--mute)' }}>{t('dash.hot.empty')}</div>}
         {hot.map((s) => <StockRow key={s.address} s={s} />)}
+      </div>
+      </div>
+      {address && (
+        <aside className="dash-side">
+          {!user && <SetUpProfile />}
+          <WalletCard address={address} />
+        </aside>
+      )}
       </div>
     </>
   );
@@ -104,18 +115,48 @@ function WalletCard({ address }: { address: string }) {
       </div>
       <p className="wallet-body">{t('dash.wallet.body')}</p>
       <div className="wallet-actions">
-        <button type="button" className={`btn sm ${withdrawing ? 'ghost' : ''}`} aria-expanded={withdrawing} onClick={() => setWithdrawing((w) => !w)}>
-          {withdrawing ? t('withdraw.cancel') : t('withdraw.title')}
-        </button>
+        <button type="button" className="btn sm" onClick={() => setWithdrawing(true)}>{t('withdraw.title')}</button>
         <a className="wallet-link" href={`https://basescan.org/address/${address}`} target="_blank" rel="noreferrer">
           {t('dash.wallet.view')}
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M7 17L17 7M8 7h9v9" /></svg>
         </a>
       </div>
-      {withdrawing && (
-        <div className="wallet-withdraw">
-          <Withdraw address={address} onDone={() => setWithdrawing(false)} />
+      {withdrawing && <WithdrawModal address={address} onClose={() => setWithdrawing(false)} />}
+    </section>
+  );
+}
+
+/** Withdraw in its own window over the page. */
+function WithdrawModal({ address, onClose }: { address: string; onClose: () => void }) {
+  const t = useT();
+  return (
+    <PopWindow title={t('withdraw.title')} sub={t('withdraw.sub')} closeLabel={t('withdraw.cancel')} onClose={onClose}>
+      <Withdraw address={address} onDone={onClose} />
+    </PopWindow>
+  );
+}
+
+/**
+ * A signed-in wallet with no profile yet (a browser wallet that never went through the app): the same setup the
+ * app's onboarding has, as a card that opens it again. The layout's ProfileSetupHost opens it by itself on sign-in.
+ */
+function SetUpProfile() {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  return (
+    <section className="card wallet-card pf-prompt">
+      <div className="wallet-top">
+        <UserAvatar avatar="pfp-01" name="" size={40} />
+        <div className="wallet-id">
+          <b>{t('profile.setUp')}</b>
+          <span className="wallet-sub">{t('profile.noneSub')}</span>
         </div>
+      </div>
+      <button type="button" className="btn sm" onClick={() => setOpen(true)}>{t('profile.setUp')}</button>
+      {open && (
+        <PopWindow title={t('profile.setUp')} sub={t('profile.sub')} closeLabel={t('withdraw.cancel')} onClose={() => setOpen(false)}>
+          <ProfileForm onSaved={() => setOpen(false)} />
+        </PopWindow>
       )}
     </section>
   );

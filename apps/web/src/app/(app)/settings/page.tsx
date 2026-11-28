@@ -1,5 +1,8 @@
 'use client';
 
+import { PopWindow } from '@/components/PopWindow';
+import { ProfileForm } from '@/components/ProfileForm';
+import { UserAvatar } from '@/components/UserAvatar';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -11,7 +14,8 @@ import { ResidenceLine } from '@/components/Residence';
 import { api, ApiError, type PushPrefs } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { short, usdc } from '@/lib/format';
-import { LOCALES, useI18n, type Key } from '@/lib/i18n';
+import { LOCALES, useI18n, useT, type Key } from '@/lib/i18n';
+import { countryByCode } from '@/lib/countries';
 
 type Tab = 'account' | 'prefs' | 'agents';
 const TABS: Record<Tab, Key> = { account: 'settings.tab.account', prefs: 'settings.tab.prefs', agents: 'settings.tab.agents' };
@@ -133,6 +137,7 @@ function Preferences() {
 
   return (
     <>
+      <ProfileCard />
       <section className="card set-card">
         <Line k={t('settings.theme')} sub={t('settings.theme.sub')}>
           <div className="tabs">
@@ -169,6 +174,30 @@ function Preferences() {
       </section>
       {error && <div className="err">{error}</div>}
     </>
+  );
+}
+
+/** Your picture, @handle and country, with Edit (the same form the app shows at onboarding). */
+function ProfileCard() {
+  const t = useT();
+  const { user } = useAuth();
+  const [editing, setEditing] = useState(false);
+  return (
+    <section className="card set-card pf-card">
+      <div className="pf-me">
+        <UserAvatar avatar={user?.avatar} name={user?.handle ?? 'S'} size={56} />
+        <div>
+          <div className="t">{user?.handle ? `@${user.handle}` : t('profile.none')}</div>
+          <div className="s">{user ? (countryByCode(user.country)?.name ?? '') : t('profile.noneSub')}</div>
+        </div>
+      </div>
+      <button className="btn sm" onClick={() => setEditing(true)}>{user ? t('profile.edit') : t('profile.setUp')}</button>
+      {editing && (
+        <PopWindow title={user ? t('profile.edit') : t('profile.setUp')} sub={t('profile.sub')} closeLabel={t('withdraw.cancel')} onClose={() => setEditing(false)}>
+          <ProfileForm onSaved={() => setEditing(false)} />
+        </PopWindow>
+      )}
+    </section>
   );
 }
 

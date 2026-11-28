@@ -1,22 +1,25 @@
 :root {
-  /* Warm paper: cream page, white cards, quiet greys, sage as the one accent. */
-  --bg: #fbfaf6; --band: #f3f2ec; --band2: #e9e8e1; --card: #ffffff; --card2: #f3f2ec; --line: #e6e4dc; --line2: #d6d3c8;
-  --fg: #1d1c19; --ink: #fbfaf6; --mute: #7b776d; --dim: #a8a498; --gold: #6b7a5f; --gold-soft: #8a9a7c; --sage: #6b7a5f; --sage-soft: #eef0e8;
-  --up: #2f8f57; --down: #c2453b; --amber: #9a7414; --violet: #6d5f8a; --sky: #3c78a8; --mint: #2f8f57;
+  /* Light: clean white and neutral greys (no warm tint, so it never looks like a night-shift screen). */
+  --bg: #ffffff; --band: #f6f6f6; --band2: #ececee; --card: #ffffff; --card2: #f4f4f5; --line: #e7e7ea; --line2: #d4d4d8;
+  --fg: #0a0a0a; --ink: #ffffff; --mute: #6b6b73; --dim: #a1a1aa; --gold: #6b7a5f; --gold-soft: #8a9a7c; --sage: #5f7a52; --sage-soft: #eef3ea;
+  --up: #1f8f4e; --down: #d23b31; --amber: #9a7414; --violet: #6d5f8a; --sky: #2f6fd6; --mint: #1f8f4e;
+  --panel: #fafafa;
   color-scheme: light;
 }
-/* Warm dark, the app's own palette. A saved choice (data-theme) wins; otherwise the system setting decides. */
+/* Dark (the default): pure black page, with the sidebar, top bar and cards in Stokd's warm near-black. */
 :root[data-theme="dark"] {
-  --bg: #0c0b0a; --band: #131210; --band2: #1a1917; --card: #171614; --card2: #22201e; --line: #2a2825; --line2: #3a3733;
-  --fg: #edebe6; --ink: #0c0b0a; --mute: #8f8b83; --dim: #5f5c56; --gold: #a9b99a; --gold-soft: #c4d1b6; --sage: #a9b99a; --sage-soft: rgba(169,185,154,.12);
+  --bg: #000000; --band: #0c0b0a; --band2: #161513; --card: #0c0b0a; --card2: #1a1917; --line: #1f1d1b; --line2: #2f2c29;
+  --fg: #f2f0eb; --ink: #000000; --mute: #8f8b83; --dim: #5f5c56; --gold: #a9b99a; --gold-soft: #c4d1b6; --sage: #a9b99a; --sage-soft: rgba(169,185,154,.12);
   --up: #2fd574; --down: #ff5a52; --amber: #ffc857; --violet: #a99bff; --sky: #6bb6ff; --mint: #6ee7b7;
+  --panel: #0c0b0a;
   color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #0c0b0a; --band: #131210; --band2: #1a1917; --card: #171614; --card2: #22201e; --line: #2a2825; --line2: #3a3733;
-    --fg: #edebe6; --ink: #0c0b0a; --mute: #8f8b83; --dim: #5f5c56; --gold: #a9b99a; --gold-soft: #c4d1b6; --sage: #a9b99a; --sage-soft: rgba(169,185,154,.12);
+    --bg: #000000; --band: #0c0b0a; --band2: #161513; --card: #0c0b0a; --card2: #1a1917; --line: #1f1d1b; --line2: #2f2c29;
+    --fg: #f2f0eb; --ink: #000000; --mute: #8f8b83; --dim: #5f5c56; --gold: #a9b99a; --gold-soft: #c4d1b6; --sage: #a9b99a; --sage-soft: rgba(169,185,154,.12);
     --up: #2fd574; --down: #ff5a52; --amber: #ffc857; --violet: #a99bff; --sky: #6bb6ff; --mint: #6ee7b7;
+    --panel: #0c0b0a;
     color-scheme: dark;
   }
 }
@@ -45,7 +48,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .num { font-variant-numeric: tabular-nums; }
 
 .shell { display: grid; grid-template-columns: 232px minmax(0, 1fr) 320px; min-height: 100vh; }
-.side { position: sticky; top: 0; height: 100vh; padding: 0 14px 22px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.side { position: sticky; top: 0; height: 100vh; padding: 0 14px 22px; border-right: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; gap: 6px; }
 .brand { font-weight: 800; font-size: 22px; letter-spacing: -0.04em; height: var(--bar-h); flex: none; margin-bottom: 10px; padding: 0 12px; display: flex; align-items: center; gap: 10px; }
 .brand i { width: 24px; height: 24px; border-radius: 7px; background: var(--fg); display: block; }
 .nav { display: flex; align-items: center; gap: 13px; padding: 11px 13px; border-radius: 12px; color: var(--mute); font-weight: 450; font-size: 16px; letter-spacing: -0.01em; transition: background-color .15s, color .15s; }
@@ -220,7 +223,7 @@ a.row:hover { background: var(--card2); }
 
 /* Dashboard top bar: theme, language, Ask Stokd, avatar. */
 :root { --bar-h: 72px; }
-.topbar { position: sticky; top: 0; z-index: 30; height: var(--bar-h); margin: 0 -32px; padding: 0 32px; display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(12px); }
+.topbar { position: sticky; top: 0; z-index: 30; height: var(--bar-h); margin: 0 -32px; padding: 0 32px; display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--panel) 90%, transparent); backdrop-filter: blur(12px); }
 .topbar-title { font-size: 22px; font-weight: 500; letter-spacing: -0.025em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .topbar-tools { display: flex; align-items: center; gap: 6px; flex: none; }
 .topbar-tools .ask-pill { margin-left: 6px; }
@@ -424,22 +427,39 @@ a.row:hover { background: var(--card2); }
 .nav-note.on { opacity: 1; transform: translate(-50%, 0); }
 @media (prefers-reduced-motion: reduce) { .nav-bar.on { animation: none; transform: scaleX(.6); } .nav-note { transition: none; } }
 
-/* Dashboard: the wallet card (address, who controls the money, Basescan). */
-.wallet-card { margin-top: 14px; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px 22px; }
+/* Dashboard: main column, and a side column (the wallet card) like a sidebar on wide screens. */
+.dash-cols { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: start; }
+.dash-side { position: sticky; top: 92px; margin-top: 26px; display: flex; flex-direction: column; gap: 16px; }
+@media (max-width: 1100px) { .dash-cols { grid-template-columns: 1fr; } .dash-side { position: static; margin-top: 0; order: -1; } }
+
+/* The wallet card: whose money this is, and where to see it. */
+.wallet-card { display: flex; flex-direction: column; gap: 14px; padding: 20px; }
 .wallet-top { display: flex; align-items: center; gap: 12px; }
-.wallet-mark { width: 34px; height: 34px; flex: none; border-radius: 9px; background: #0052ff; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
+.wallet-mark { width: 36px; height: 36px; flex: none; border-radius: 10px; background: #0052ff; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
 .wallet-id { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .wallet-addr { display: inline-flex; align-items: center; gap: 7px; font-size: 15.5px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--fg); }
 .wallet-addr svg { color: var(--mute); transition: color .15s; }
 .wallet-addr:hover svg { color: var(--fg); }
 .wallet-sub { font-size: 13px; color: var(--mute); }
-.wallet-body { margin: 0; font-size: 13.5px; line-height: 1.55; color: var(--mute); max-width: 520px; }
+.wallet-body { margin: 0; font-size: 13.5px; line-height: 1.6; color: var(--mute); }
 .wallet-link { display: inline-flex; align-items: center; gap: 5px; font-size: 13.5px; font-weight: 500; color: var(--sky); white-space: nowrap; }
 .wallet-link:hover { text-decoration: underline; }
-@media (max-width: 760px) { .wallet-card { grid-template-columns: 1fr; } }
-.wallet-actions { display: flex; align-items: center; gap: 16px; }
+.wallet-actions { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 4px; border-top: 1px solid var(--line); padding-top: 14px; }
 .btn.sm { padding: 9px 16px; font-size: 13.5px; }
-.wallet-withdraw { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-top: 18px; animation: lang-in .2s ease-out; }
+
+/* A window over the page (Withdraw). */
+.pop-back { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 16px; background: rgba(0,0,0,.55); backdrop-filter: blur(4px); animation: pop-fade .18s ease-out; }
+.pop-win { width: min(520px, 100%); max-height: calc(100vh - 32px); overflow: auto; padding: 24px; border-radius: 20px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 40px 90px -30px rgba(0,0,0,.6); animation: pop-rise .24s cubic-bezier(.2,.8,.2,1); }
+.pop-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pop-head h2 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.02em; }
+.pop-x { width: 34px; height: 34px; border-radius: 99px; display: grid; place-items: center; color: var(--mute); }
+.pop-x:hover { color: var(--fg); background: var(--card2); }
+.pop-sub { margin: 6px 0 20px; font-size: 13.5px; color: var(--mute); }
+.pop-win .wd { max-width: none; }
+.pop-win .wd-go { justify-self: stretch; }
+@keyframes pop-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pop-rise { from { opacity: 0; transform: translateY(14px) scale(.98); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .pop-back, .pop-win { animation: none; } }
 
 /* Withdraw: amount, address, a plain warning, one button. */
 .wd { display: grid; gap: 16px; max-width: 560px; }
@@ -466,3 +486,68 @@ a.row:hover { background: var(--card2); }
 .uav-art svg { display: block; width: calc(100% + 2px); height: calc(100% + 2px); margin: -1px; }
 .uav-letter { font-weight: 600; color: #fff; background: linear-gradient(135deg, var(--violet), var(--sky)); }
 .avatar:has(.uav) { background: none; overflow: hidden; }
+
+/* Profile: the picture grid and form (same steps as the app's onboarding), and its card in Settings. */
+.pf { display: grid; gap: 18px; }
+.pf-field { display: grid; gap: 8px; }
+.pf-label { font-size: 13px; font-weight: 500; color: var(--mute); }
+.pf-field small { font-size: 12.5px; color: var(--mute); }
+.pf-field small.bad { color: var(--down); }
+.pf-field small.good { color: var(--up); }
+.pf-avatars { display: flex; flex-wrap: wrap; gap: 10px; }
+.pf-av { padding: 3px; border-radius: 99px; border: 2px solid transparent; transition: border-color .15s, transform .15s; }
+.pf-av:hover { transform: translateY(-2px); }
+.pf-av.on { border-color: var(--fg); }
+.pf-save { justify-self: stretch; }
+.pf-card { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.pf-me { display: flex; align-items: center; gap: 14px; }
+.pf-me .t { font-size: 16px; font-weight: 600; }
+.pf-me .s { font-size: 13px; color: var(--mute); }
+.pf-prompt b { font-size: 15px; }
+
+/* ---------------------------------------------------------------- profile picture: big pick + "Mint your face" picker (same as the app) */
+.pf-pick { justify-self: center; position: relative; padding: 4px 4px 16px; border-radius: 30px; animation: pf-in .45s cubic-bezier(.2,.8,.2,1) both; }
+.pf-pick-face { display: block; border-radius: 30px; box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--gold-soft); animation: pf-pop .39s cubic-bezier(.34,1.56,.64,1); }
+.pf-pick-face .uav { border-radius: 29px; }
+.pf-pick:hover .pf-pick-face { transform: translateY(-2px); transition: transform .15s; }
+.pf-pick-pill { position: absolute; left: 50%; bottom: 3px; transform: translateX(-50%); height: 26px; padding: 0 12px; display: grid; place-items: center; border-radius: 13px; background: var(--fg); color: var(--ink); border: 2px solid var(--card); font-size: 12.5px; font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; }
+@keyframes pf-in { from { opacity: 0; transform: translateY(14px); } }
+@keyframes pf-pop { 0% { transform: scale(1); } 25% { transform: scale(.92); } 100% { transform: scale(1); } }
+
+.ap { position: fixed; inset: 0; z-index: 120; background: #0c0b0a; color: #f2f0eb; overflow: hidden; animation: ap-up .32s cubic-bezier(.2,.8,.2,1); }
+.ap-glow { position: absolute; inset: 0 0 auto; height: 62%; background: var(--ap-glow); opacity: .55; transition: background-color .26s ease-out; pointer-events: none; }
+.ap-glow::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(12,11,10,.15) 0%, rgba(12,11,10,.55) 55%, #0c0b0a 100%); }
+.ap-inner { position: relative; height: 100%; width: min(560px, 100%); margin: 0 auto; display: flex; flex-direction: column; padding: 16px 16px max(16px, env(safe-area-inset-bottom)); }
+.ap-head { display: flex; align-items: center; justify-content: space-between; }
+.ap-head h2 { margin: 0; font-size: 18px; font-weight: 800; letter-spacing: -0.04em; }
+.ap-round { min-width: 46px; height: 46px; border-radius: 23px; display: grid; place-items: center; background: rgba(255,255,255,.1); color: #f2f0eb; font-size: 13px; font-weight: 700; }
+button.ap-round:hover { background: rgba(255,255,255,.16); }
+.ap-stage { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; touch-action: pan-y; user-select: none; cursor: grab; }
+.ap-stage:active { cursor: grabbing; }
+.ap-card { width: min(284px, 62vw, 38vh); padding: 12px 12px 0; border-radius: 30px; border: 3px solid rgba(255,255,255,.9); box-shadow: 0 22px 50px rgba(0,0,0,.55); transition: transform .5s cubic-bezier(.34,1.8,.5,1), background-color .26s ease-out; }
+.ap-pop { animation: ap-pop .36s cubic-bezier(.34,1.56,.64,1); }
+.ap-art { border-radius: 20px; overflow: hidden; }
+.ap-art svg { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+.ap-foot { display: flex; align-items: baseline; justify-content: space-between; padding: 8px 4px 12px; }
+.ap-foot b { font-size: 24px; font-weight: 800; letter-spacing: -0.06em; color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,.35); }
+.ap-foot span { font-size: 12px; font-weight: 700; letter-spacing: .25em; color: rgba(255,255,255,.85); }
+.ap-traits { list-style: none; margin: 0; padding: 0 4px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.ap-traits li { height: 30px; padding: 0 12px; display: grid; place-items: center; border-radius: 15px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14); font-size: 13px; font-weight: 600; color: #c9c5bd; }
+.ap-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; padding-top: 8px; }
+.ap-tile { border-radius: 18px; border: 3px solid transparent; line-height: 0; transition: transform .12s, border-color .15s; }
+.ap-tile .uav { border-radius: 15px; }
+.ap-tile:hover { transform: translateY(-2px); }
+.ap-tile:active { transform: scale(.94); }
+.ap-tile.on { border-color: #c4d1b6; }
+.ap-footer { display: flex; align-items: center; gap: 12px; padding-top: 20px; }
+.ap-dice { flex: none; width: 58px; height: 58px; border-radius: 29px; display: grid; place-items: center; background: #1a1917; border: 1px solid rgba(255,255,255,.16); color: #c4d1b6; }
+.ap-dice:hover:not(:disabled) svg { transform: rotate(-20deg); }
+.ap-dice svg { transition: transform .2s; }
+.ap-dice:disabled { opacity: .7; }
+.ap-dice:disabled svg { animation: ap-shake .3s linear infinite; }
+.ap-set { flex: 1; height: 58px; border-radius: 29px; background: #f2f0eb; color: #000; font-size: 16px; font-weight: 700; }
+@keyframes ap-up { from { transform: translateY(100%); } }
+@keyframes ap-pop { 0% { transform: scale(1); } 22% { transform: scale(.9); } 100% { transform: scale(1); } }
+@keyframes ap-shake { 50% { transform: rotate(14deg); } }
+@media (max-height: 700px) { .ap-grid .uav { width: 52px !important; height: 52px !important; } .ap-stage { gap: 14px; } }
+@media (prefers-reduced-motion: reduce) { .pf-pick, .pf-pick-face, .ap, .ap-pop, .ap-dice:disabled svg { animation: none; } .ap-card { transition: none; } }

@@ -21,6 +21,8 @@ type State = {
   /** A session the phone approved by scanning the QR. */
   adoptSession: (res: Session & { token: string }, method: SignInMethod) => void;
   signOut: () => void;
+  /** Swap in the saved profile after the person edits it (picture, handle, country). */
+  setProfile: (user: User) => void;
 };
 
 const Ctx = createContext<State | null>(null);
@@ -145,7 +147,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [forget]);
 
-  return <Ctx.Provider value={{ status, address, user, error, signingIn, method, signIn, signInPasskey, adoptSession, signOut }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ status, address, user, error, signingIn, method, signIn, signInPasskey, adoptSession, signOut, setProfile: setUser }}>{children}</Ctx.Provider>;
 }
 
 export function useAuth() {

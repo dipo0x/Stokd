@@ -8,17 +8,18 @@ type Choice = 'system' | 'light' | 'dark';
 const KEY = 'stokd:theme';
 
 /**
- * Runs in <head> before the first paint so the page never flashes the wrong theme. A saved Light or Dark
- * sets data-theme; System (the default) saves nothing and globals.css follows prefers-color-scheme.
+ * Runs in <head> before the first paint so the page never flashes the wrong theme. A saved Light or Dark sets
+ * data-theme; a saved System leaves it unset so globals.css follows prefers-color-scheme; nothing saved means Dark.
  */
-export const themeScript = `(function(){try{var t=localStorage.getItem('${KEY}');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;}catch(e){}})();`;
+export const themeScript = `(function(){var d=document.documentElement;try{var t=localStorage.getItem('${KEY}');if(t==='light'||t==='dark'){d.dataset.theme=t;return;}if(t==='system')return;}catch(e){}d.dataset.theme='dark';})();`;
 
+/** Dark unless the person picked Light or System. */
 function saved(): Choice {
   try {
     const t = localStorage.getItem(KEY);
-    if (t === 'light' || t === 'dark') return t;
+    if (t === 'light' || t === 'dark' || t === 'system') return t;
   } catch {}
-  return 'system';
+  return 'dark';
 }
 
 function apply(choice: Choice) {
@@ -26,8 +27,8 @@ function apply(choice: Choice) {
   if (choice === 'system') delete root.dataset.theme;
   else root.dataset.theme = choice;
   try {
-    if (choice === 'system') localStorage.removeItem(KEY);
-    else localStorage.setItem(KEY, choice);
+    // System is saved too: with nothing saved the site starts in Dark.
+    localStorage.setItem(KEY, choice);
   } catch {}
 }
 
