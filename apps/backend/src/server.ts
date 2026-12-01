@@ -10,6 +10,7 @@ import { env } from './env.js';
 import { HttpError } from './http.js';
 import { accountRoutes } from './routes/account.js';
 import { activityRoutes } from './routes/activity.js';
+import { adminRoutes } from './routes/admin.js';
 import { allowanceRoutes } from './routes/allowances.js';
 import { askRoutes } from './routes/ask.js';
 import { authRoutes } from './routes/auth.js';
@@ -171,6 +172,7 @@ export async function buildServer() {
   await app.register(rootRoutes);
   await app.register(agentRoutes);
   await app.register(mcpRoutes);
+  await app.register(adminRoutes);
 
   return app;
 }

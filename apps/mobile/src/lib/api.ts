@@ -1366,7 +1366,14 @@ export type OndoMarket = { open: boolean; session: string; opensAt: string | nul
 /** A quote: Relay's (one step) or the Ondo route's (bridge, then Jupiter), with `bridgedUsdc` and `router`. */
 /** marketClosed: US shares aren't trading, so the price was checked against the last close (up to 6%, not 3%). */
 /** buyingPaused: Stokd isn't taking buys over a weekend or US market holiday; buyingResumesAt is when it opens again. */
-export type BuyingPause = { buyingPaused?: boolean; buyingResumesAt?: string | null };
+/** Where US shares are in their trading week. Tokens trade around the clock; the shares behind them don't. */
+export type MarketSession = 'regular' | 'pre' | 'after' | 'overnight' | 'weekend' | 'holiday';
+/** market.endsAt: when the session next changes; market.opensAt: when regular hours next open (null while open). */
+export type BuyingPause = {
+  buyingPaused?: boolean;
+  buyingResumesAt?: string | null;
+  market?: { session: MarketSession; endsAt: string | null; opensAt: string | null };
+};
 export type EquivalentQuote = XQuote & { bridgedUsdc?: string; router?: string; marketClosed?: boolean } & BuyingPause;
 
 /** When buying opens again after a pause, in the viewer's own time zone ("Monday 10:00 AM"). */

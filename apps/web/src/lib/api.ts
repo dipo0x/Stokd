@@ -520,7 +520,14 @@ export type OndoMarket = { open: boolean; session: 'overnight' | 'pre' | 'core' 
 export type OndoQuote = { amountIn: string; bridgedUsdc: string; amountOut: string; valueOutUsd: number | null; costPct: number | null; feesUsd: number; seconds: number | null; router: string };
 /** marketClosed: US shares aren't trading, so the price was checked against the last close (up to 6%, not 3%). */
 /** buyingPaused: Stokd isn't taking buys over a weekend or US market holiday; buyingResumesAt is when it opens again. */
-export type BuyingPause = { buyingPaused?: boolean; buyingResumesAt?: string | null };
+/** Where US shares are in their trading week. Tokens trade around the clock; the shares behind them don't. */
+export type MarketSession = 'regular' | 'pre' | 'after' | 'overnight' | 'weekend' | 'holiday';
+/** market.endsAt: when the session next changes; market.opensAt: when regular hours next open (null while open). */
+export type BuyingPause = {
+  buyingPaused?: boolean;
+  buyingResumesAt?: string | null;
+  market?: { session: MarketSession; endsAt: string | null; opensAt: string | null };
+};
 export type EquivalentQuote = (XQuote | OndoQuote) & { marketClosed?: boolean } & BuyingPause;
 export type EquivalentStage = 'bridging' | 'awaiting_signature' | 'swapping' | 'done' | 'failed' | 'returning' | 'returned';
 export type EquivalentOrder = {

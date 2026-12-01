@@ -45,6 +45,7 @@ import { RangeBar } from './detail/RangeBar';
 import { LiveTrades } from './detail/LiveTrades';
 import { FlowsSection } from './detail/FlowsSection';
 import { ChartSourceLine, HeaderPriceSource } from './detail/PriceSourceLine';
+import { MarketSessionChip, MarketSessionNote } from './detail/MarketSession';
 import { useLive } from './detail/useLive';
 import { QuarterBars } from './detail/QuarterBars';
 import { TradeBar, TRADE_BAR_HEIGHT } from './trade/TradeBar';
@@ -318,6 +319,7 @@ export function StockDetail() {
               </Text>
               <View style={styles.tickerLine}>
                 <Text style={styles.ticker}>{stock.symbol}</Text>
+                <MarketSessionChip />
               </View>
             </View>
             {watching != null && watching > 0 && (
@@ -354,6 +356,7 @@ export function StockDetail() {
           {premium != null && !active && (
             <Text style={styles.premium}>{t(premium >= 0 ? 'stocks.detail.premium' : 'stocks.detail.discount', { pct: signedPct(premium, 1) })}</Text>
           )}
+          {!active && <MarketSessionNote />}
         </View>
 
         {(quote?.hasFeed || tradable || !!detail.chart.source) && (

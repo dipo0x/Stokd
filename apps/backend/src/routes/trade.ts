@@ -17,7 +17,7 @@ import { liveSeries } from '../market/live.js';
 import { baseRoute, baseRoutes, independentReference } from '../market/routable.js';
 import { impactVsReference, impliedUsdPerToken, TRADE_MAX_WORSE } from '../market/routeCheck.js';
 import { buildSwap, quoteSwap, type Quote } from '../market/swap.js';
-import { assertBuyingOpen, buyingState, sharesTrading } from '../market/session.js';
+import { assertBuyingOpen, buyingState, marketState, sharesTrading } from '../market/session.js';
 import { recentTrades } from '../market/trades.js';
 import { MARKET_CHAIN_ID } from '../market/sync.js';
 
@@ -67,7 +67,9 @@ export async function tradeRoutes(app: FastifyInstance) {
   // Which stocks can be bought right now, with the venue and depth.
   // Whether Stokd is taking buys right now (it isn't over a weekend or US market holiday), so apps can say so
   // before asking for a quote. The same for every stock; the clock decides, and it changes at most hourly.
-  app.get('/v1/buying', async () => buyingState());
+  // `market` says where US shares are in their week (regular, pre, after, overnight, weekend, holiday), for the
+  // label next to every stock's price.
+  app.get('/v1/buying', async () => ({ ...buyingState(), market: marketState() }));
 
   app.get('/v1/markets', async () => ({ markets: await baseRoutes() }));
 

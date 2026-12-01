@@ -398,4 +398,16 @@ export const stocks = {
   'eq.waiting.title': 'Approve your {symbol} purchase',
   'eq.waiting.body': 'Your USDC is on Solana. One more approval finishes it.',
   'eq.waiting.more': '{n} purchases waiting for you',
+  // Market session chip and note by the price
+  'stocks.session.regular': "Market open",
+  'stocks.session.pre': "Pre-market",
+  'stocks.session.after': "After hours",
+  'stocks.session.overnight': "Overnight",
+  'stocks.session.weekend': "Weekend",
+  'stocks.session.holiday': "Market holiday",
+  'stocks.session.title': "US stock market, New York time",
+  'stocks.session.noteExtended': "US shares are in extended hours: thinner trading, bigger moves. Regular hours open {when}.",
+  'stocks.session.noteExtendedNoTime': "US shares are in extended hours: thinner trading, bigger moves.",
+  'stocks.session.noteClosed': "US shares aren't trading right now, so token prices can drift from the last close and jump when the market opens {when}.",
+  'stocks.session.noteClosedNoTime': "US shares aren't trading right now, so token prices can drift from the last close and jump when the market opens.",
 } as const;

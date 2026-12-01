@@ -139,6 +139,19 @@ const schema = z.object({
   /** Anthropic API key for Ask Stokd. Without it the ask route answers 503 and nothing else changes. */
   ANTHROPIC_API_KEY: optionalString,
   /**
+   * Who may open the admin dashboard (/admin on the website): wallet addresses and/or account emails, comma separated.
+   * An admin signs in the ordinary way; the API then checks the session's wallet, or that wallet's verified email,
+   * against these lists. Both empty: nobody is an admin and every /v1/admin route answers 403.
+   */
+  ADMIN_ADDRESSES: z
+    .string()
+    .default('')
+    .transform((v) => new Set(v.split(',').map((s) => s.trim().toLowerCase()).filter((s) => /^0x[0-9a-f]{40}$/.test(s)))),
+  ADMIN_EMAILS: z
+    .string()
+    .default('')
+    .transform((v) => new Set(v.split(',').map((s) => s.trim().toLowerCase()).filter((s) => s.includes('@')))),
+  /**
    * Private key of the address AI agents spend through (the "spender" in each person's Base Account spend
    * permission). It can only pull what each person signed for, up to their daily cap. Unset: agents can look
    * but not buy, and the limits page says so.

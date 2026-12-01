@@ -6,6 +6,8 @@ import {
   buyingPaused,
   buyingResumesAt,
   CLOSED_TOLERANCE_PCT,
+  marketSession,
+  marketState,
   OPEN_TOLERANCE_PCT,
   sharesTrading,
   tolerancePct,
@@ -74,5 +76,33 @@ describe('US share session and price tolerance', () => {
   it('refuses a buy with the time it opens again', () => {
     expect(() => assertBuyingOpen(new Date('2026-11-24T15:00:00Z'))).not.toThrow();
     expect(() => assertBuyingOpen(new Date('2026-11-21T17:00:00Z'))).toThrow(/Monday 4:00 AM New York time/);
+  });
+
+  it('names the session US shares are in, for the label by the price', () => {
+    const at = (iso: string) => marketSession(new Date(iso));
+    expect(at('2026-11-24T12:00:00Z')).toBe('pre'); // Tuesday 7am New York
+    expect(at('2026-11-24T15:00:00Z')).toBe('regular'); // Tuesday 10am
+    expect(at('2026-11-24T22:00:00Z')).toBe('after'); // Tuesday 5pm
+    expect(at('2026-11-25T02:00:00Z')).toBe('overnight'); // Tuesday 9pm, Wednesday trades
+    expect(at('2026-11-21T02:00:00Z')).toBe('weekend'); // Friday 9pm
+    expect(at('2026-11-21T17:00:00Z')).toBe('weekend'); // Saturday
+    expect(at('2026-11-23T08:00:00Z')).toBe('weekend'); // Monday 3am
+    expect(at('2026-11-26T02:00:00Z')).toBe('holiday'); // Wednesday 9pm before Thanksgiving
+    expect(at('2026-11-26T16:00:00Z')).toBe('holiday'); // Thanksgiving
+    expect(at('2026-11-27T08:00:00Z')).toBe('holiday'); // Black Friday 3am
+    // Black Friday closes at 1pm, after-hours ends at 5pm, then the weekend.
+    expect(at('2026-11-27T17:00:00Z')).toBe('regular');
+    expect(at('2026-11-27T18:30:00Z')).toBe('after');
+    expect(at('2026-11-27T22:30:00Z')).toBe('weekend');
+    // Summer time: 9:30am New York is 13:30 UTC.
+    expect(at('2026-07-07T13:29:00Z')).toBe('pre');
+    expect(at('2026-07-07T13:30:00Z')).toBe('regular');
+  });
+
+  it('says when the session ends and when regular hours open next', () => {
+    expect(marketState(new Date('2026-11-24T15:00:00Z'))).toEqual({ session: 'regular', endsAt: '2026-11-24T21:00:00.000Z', opensAt: null });
+    expect(marketState(new Date('2026-11-24T12:00:00Z'))).toEqual({ session: 'pre', endsAt: '2026-11-24T14:30:00.000Z', opensAt: '2026-11-24T14:30:00.000Z' });
+    expect(marketState(new Date('2026-11-21T17:00:00Z'))).toEqual({ session: 'weekend', endsAt: '2026-11-23T09:00:00.000Z', opensAt: '2026-11-23T14:30:00.000Z' });
+    expect(marketState(new Date('2026-11-26T16:00:00Z'))).toEqual({ session: 'holiday', endsAt: '2026-11-27T09:00:00.000Z', opensAt: '2026-11-27T14:30:00.000Z' });
   });
 });

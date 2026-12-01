@@ -13,8 +13,8 @@ const STORE_KEY = 'stokd:qcache:v1';
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_ENTRY = 400_000;
 const MAX_TOTAL = 3_500_000;
-/** Answers that must always come from the server, never a saved copy. */
-const SKIP = new Set(['oauth-client']);
+/** Answers that must always come from the server, never a saved copy. Admin answers hold other people's emails: never kept. */
+const SKIP = new Set(['oauth-client', 'admin']);
 
 type Entry = { key: readonly unknown[]; hash: string; data: unknown; at: number };
 

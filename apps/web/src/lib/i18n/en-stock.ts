@@ -393,4 +393,16 @@ export const stock = {
   'stock.tag.notIssued': 'Not issued',
   'stock.tag.issued': 'No market',
   'stock.trade.via': 'via {router}',
+  // Market session chip and note by the price
+  'stock.session.regular': "Market open",
+  'stock.session.pre': "Pre-market",
+  'stock.session.after': "After hours",
+  'stock.session.overnight': "Overnight",
+  'stock.session.weekend': "Weekend",
+  'stock.session.holiday': "Market holiday",
+  'stock.session.title': "US stock market, New York time",
+  'stock.session.noteExtended': "US shares are in extended hours: thinner trading, bigger moves. Regular hours open {when}.",
+  'stock.session.noteExtendedNoTime': "US shares are in extended hours: thinner trading, bigger moves.",
+  'stock.session.noteClosed': "US shares aren't trading right now, so token prices can drift from the last close and jump when the market opens {when}.",
+  'stock.session.noteClosedNoTime': "US shares aren't trading right now, so token prices can drift from the last close and jump when the market opens.",
 } as const;

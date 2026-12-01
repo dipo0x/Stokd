@@ -63,7 +63,60 @@ export function buyingState(at = new Date()) {
   return { buyingPaused: paused, buyingResumesAt: paused ? (buyingResumesAt(at)?.toISOString() ?? null) : null };
 }
 
-const RESUME_LABEL = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'long', hour: 'numeric', minute: '2-digit' });
+/**
+ * Where US shares are in their week, for the label next to a stock's price. Tokens trade around the clock, but
+ * the shares behind them only trade on NYSE days: regular hours 9:30am to 4pm New York time (1pm on an early
+ * close), with pre-market from 4am and after-hours to 8pm (5pm on an early close). Outside those hours the token
+ * market is the only price there is, and it can jump when shares open again. A closed stretch that includes a
+ * weekend day or NYSE holiday is named for it; a plain weeknight gap is "overnight".
+ */
+export type MarketSession = 'regular' | 'pre' | 'after' | 'overnight' | 'weekend' | 'holiday';
+
+const PRE_FROM = 4 * 60;
+const REGULAR_FROM = 9 * 60 + 30;
+
+export function marketSession(at = new Date()): MarketSession {
+  const { date, minutes } = nyParts(at);
+  const trading = tradingDay(date);
+  if (trading) {
+    const early = EARLY_CLOSE.has(date);
+    const close = early ? 13 * 60 : 16 * 60;
+    const afterEnd = early ? 17 * 60 : 20 * 60;
+    if (minutes >= REGULAR_FROM && minutes < close) return 'regular';
+    if (minutes >= PRE_FROM && minutes < REGULAR_FROM) return 'pre';
+    if (minutes >= close && minutes < afterEnd) return 'after';
+  }
+  // Closed: collect the non-trading days in this closed stretch (today, and the days before or after it).
+  const days: string[] = trading ? [] : [date];
+  const back = !trading || minutes < PRE_FROM;
+  const forward = !trading || minutes >= PRE_FROM;
+  for (let d = addDays(date, -1), k = 0; back && k < 7 && !tradingDay(d); d = addDays(d, -1), k++) days.push(d);
+  for (let d = addDays(date, 1), k = 0; forward && k < 7 && !tradingDay(d); d = addDays(d, 1), k++) days.push(d);
+  if (!days.length) return 'overnight';
+  const weekendDay = (d: string) => [0, 6].includes(new Date(`${d}T12:00:00Z`).getUTCDay());
+  return days.every(weekendDay) ? 'weekend' : 'holiday';
+}
+
+/**
+ * The session now, when it next changes, and when regular hours next open (null while they're open). Every
+ * change falls on a whole or half hour in New York, which is a whole number of hours from UTC, so a walk in
+ * half-hour steps finds them exactly.
+ */
+export function marketState(at = new Date()) {
+  const session = marketSession(at);
+  const step = 30 * 60_000;
+  const start = Math.floor(at.getTime() / step) * step + step;
+  let endsAt: Date | null = null;
+  let opensAt: Date | null = null;
+  for (let t = start; t < start + 7 * 86_400_000 && (!endsAt || (!opensAt && session !== 'regular')); t += step) {
+    const s = marketSession(new Date(t));
+    if (!endsAt && s !== session) endsAt = new Date(t);
+    if (!opensAt && session !== 'regular' && s === 'regular') opensAt = new Date(t);
+  }
+  return { session, endsAt: endsAt?.toISOString() ?? null, opensAt: opensAt?.toISOString() ?? null };
+}
+
+const RESUME_LABEL =new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'long', hour: 'numeric', minute: '2-digit' });
 
 /** Refuses a buy while buying is paused. Every endpoint that builds a buy calls it; sells never do. */
 export function assertBuyingOpen(at = new Date()): void {

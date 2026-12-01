@@ -9,6 +9,7 @@ import { SIcon } from './icons';
 import type { Hover } from './PriceChart';
 import { Sparkline } from './Sparkline';
 import { HeaderPriceSource } from './PriceSourceTag';
+import { MarketSessionChip, MarketSessionNote } from './MarketSession';
 import { LogoImg } from '@/components/LogoImg';
 
 type Props = {
@@ -76,6 +77,7 @@ export function StockHeader({ detail, market, live, spark, hover, watching, hold
             <div className="tm-id-line">
               <h1>{ticker}</h1>
               <span className="tm-chip">{t(onSolana ? 'stock.header.tokenizedSolana' : 'stock.header.tokenized')}</span>
+              <MarketSessionChip />
               {watching != null && watching > 0 && (
                 <span className="tm-chip ghost" title={t('stock.header.watchingTitle')}>
                   <SIcon name="eye" size={13} /> {rich(t('stock.header.watching'), { n: <span className="num">{watching}</span> })}
@@ -116,6 +118,7 @@ export function StockHeader({ detail, market, live, spark, hover, watching, hold
             )}
           </div>
           {!hover && !navless && <HeaderPriceSource price={detail.price} live={isLive} />}
+          {!hover && <MarketSessionNote />}
         </div>
         <div className="tm-headspark">
           <Sparkline data={sparkData} up={(changePct ?? 0) >= 0} w={168} h={52} fill />
