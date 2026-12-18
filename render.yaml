@@ -1,5 +1,6 @@
 # Render Blueprint for the Stokd backend on the free tier: one web service running the API and the worker
-# together (src/all.ts), a free Key Value for Redis, and a Postgres you create elsewhere (see DATABASE_URL).
+# together (src/all.ts), and a Postgres you create elsewhere (see DATABASE_URL). Redis is optional: without
+# REDIS_URL the cache lives in memory. To use one, add REDIS_URL (e.g. a free Upstash URL) in the dashboard.
 # Free web services sleep after 15 minutes without traffic, which also pauses the worker: ping /health every
 # 5 minutes from an uptime monitor to keep it awake. Secrets are not stored here: every `sync: false` variable
 # is asked for in the Render dashboard on first deploy.
@@ -57,13 +58,6 @@ envVarGroups:
         sync: false
 
 services:
-  - type: keyvalue
-    name: stokd-redis
-    region: oregon
-    plan: free
-    maxmemoryPolicy: allkeys-lru
-    ipAllowList: [] # private network only
-
   - type: web
     name: stokd-api
     runtime: node
@@ -82,9 +76,4 @@ services:
     domains:
       - api.stokdapp.xyz
     envVars:
-      - key: REDIS_URL
-        fromService:
-          type: keyvalue
-          name: stokd-redis
-          property: connectionString
       - fromGroup: stokd-backend-shared
