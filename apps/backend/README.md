@@ -66,12 +66,19 @@ Amounts are strings in token base units (USDC has 6 decimals).
 
 Live API: https://api.stokdapp.xyz (check `/health`).
 
-`render.yaml` at the repo root is the Blueprint: `stokd-api` (web), `stokd-worker`, `stokd-db` (Postgres) and
-`stokd-redis` (Key Value). The two services build from this repo's `main` branch, so every push to `main` that touches `apps/backend/**`, the lockfile or `patches/**` redeploys them.
+`render.yaml` at the repo root is the free-tier Blueprint: one web service, `stokd-api`, that runs the API and the worker
+together (`src/all.ts`, `pnpm start:all`), plus a free Key Value, `stokd-redis`. Postgres is not in it: Render's free
+Postgres is deleted after 30 days, so use a permanent free one (for example Neon, with the direct, non-pooled
+connection string, since the pool sets startup parameters) and paste it into `DATABASE_URL`. It builds from this repo's
+`main` branch,
+so every push to `main` that touches `apps/backend/**`, the lockfile or `patches/**` redeploys it.
+
+Free web services sleep after 15 minutes without traffic, which pauses the worker too. Point an uptime monitor at
+`/health` every 5 minutes. Move to the `starter` plan, with a separate `worker` service, when that stops being enough.
 
 - Build: `pnpm install --frozen-lockfile --prod=false --filter @stokd/backend... && pnpm --filter @stokd/backend build`
-- `api` runs `pnpm --filter @stokd/backend db:migrate:prod` before each release, starts with `pnpm --filter @stokd/backend start`,
-  and is health checked on `/health`. `worker` starts with `start:worker`.
+- Each start runs `pnpm --filter @stokd/backend db:migrate:prod` first (free plans have no pre-deploy step), then
+  `start:all`; the service is health checked on `/health`. On paid plans, split them: `start` and `start:worker`.
 - Production has `NODE_ENV=production`, so `DEV_AUTH` is refused and `/v1/auth/dev` does not exist. Sign in with the wallet signature flow.
 - Variables live in Render, not in git: the shared ones are in the `stokd-backend-shared` group used by both services.
 - Behind Render's proxy, check that `TRUST_PROXY_HOPS` (default 1) gives the real client IP in the logs; adjust if not.

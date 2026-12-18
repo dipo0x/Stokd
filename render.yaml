@@ -1,14 +1,8 @@
-# Render Blueprint for the Stokd backend: API, worker and Postgres.
-# Secrets are not stored here: every `sync: false` variable is asked for in the Render dashboard on first deploy.
-
-databases:
-  - name: stokd-db
-    region: oregon
-    plan: basic-256mb
-    databaseName: stokd
-    user: stokd
-    postgresMajorVersion: "17"
-    ipAllowList: [] # private network only; allow your own IP temporarily to run a restore
+# Render Blueprint for the Stokd backend on the free tier: one web service running the API and the worker
+# together (src/all.ts), a free Key Value for Redis, and a Postgres you create elsewhere (see DATABASE_URL).
+# Free web services sleep after 15 minutes without traffic, which also pauses the worker: ping /health every
+# 5 minutes from an uptime monitor to keep it awake. Secrets are not stored here: every `sync: false` variable
+# is asked for in the Render dashboard on first deploy.
 
 envVarGroups:
   - name: stokd-backend-shared
@@ -59,6 +53,8 @@ envVarGroups:
         sync: false
       - key: ALCHEMY_API_KEY
         sync: false
+      - key: DATABASE_URL
+        sync: false
 
 services:
   - type: keyvalue
@@ -72,53 +68,20 @@ services:
     name: stokd-api
     runtime: node
     region: oregon
-    plan: starter
+    plan: free
     buildCommand: pnpm install --frozen-lockfile --prod=false --filter @stokd/backend... && pnpm --filter @stokd/backend build
+    # Free plans have no pre-deploy step, so migrations run first on every start (idempotent).
+    startCommand: pnpm --filter @stokd/backend db:migrate:prod && pnpm --filter @stokd/backend start:all
+    healthCheckPath: /health
     autoDeploy: true
     buildFilter:
       paths:
         - apps/backend/**
         - pnpm-lock.yaml
         - patches/**
-    preDeployCommand: pnpm --filter @stokd/backend db:migrate:prod
-    startCommand: pnpm --filter @stokd/backend start
-    healthCheckPath: /health
     domains:
       - api.stokdapp.xyz
     envVars:
-      - key: STOKD_PROCESS
-        value: api
-      - key: DATABASE_URL
-        fromDatabase:
-          name: stokd-db
-          property: connectionString
-      - key: REDIS_URL
-        fromService:
-          type: keyvalue
-          name: stokd-redis
-          property: connectionString
-      - fromGroup: stokd-backend-shared
-
-  - type: worker
-    name: stokd-worker
-    runtime: node
-    region: oregon
-    plan: starter
-    buildCommand: pnpm install --frozen-lockfile --prod=false --filter @stokd/backend... && pnpm --filter @stokd/backend build
-    autoDeploy: true
-    buildFilter:
-      paths:
-        - apps/backend/**
-        - pnpm-lock.yaml
-        - patches/**
-    startCommand: pnpm --filter @stokd/backend start:worker
-    envVars:
-      - key: STOKD_PROCESS
-        value: worker
-      - key: DATABASE_URL
-        fromDatabase:
-          name: stokd-db
-          property: connectionString
       - key: REDIS_URL
         fromService:
           type: keyvalue
