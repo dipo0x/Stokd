@@ -2,8 +2,7 @@
  * Who may trade, decided on the server for every endpoint that builds a trade.
  *
  * Every stock token Stokd routes to (Coinbase B20, Ondo, Backpack, xStocks) is offered under Regulation S:
- * never to US persons. The hackathon also excludes "projects that enable trading for US users". So a trade
- * needs all three of:
+ * never to US persons. So a trade needs all three of:
  *
  *   1. a declared country of residence that is allowed for that route,
  *   2. an explicit "I am not a US person" confirmation (users.notUsPersonAt),

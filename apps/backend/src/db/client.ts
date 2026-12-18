@@ -10,8 +10,8 @@ const int = (name: string, fallback: number) => {
 };
 
 /**
- * One pool per process (the API and the worker each have their own). Railway's Postgres allows about
- * 100 connections in all, so keep `DB_POOL_MAX` x (API replicas + worker) well under that.
+ * One pool per process (the API and the worker each have their own). Render's Postgres allows a limited number of
+ * connections in all (see the plan), so keep `DB_POOL_MAX` x (API replicas + worker) well under it.
  *
  * Server-side limits are sent as startup parameters, so they hold for every connection in the pool:
  * - statement_timeout: a runaway query is cancelled instead of holding a connection (and its locks).

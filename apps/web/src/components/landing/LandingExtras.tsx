@@ -43,8 +43,8 @@ function Logo({ s, size = 28 }: { s: LStock; size?: number }) {
 // ---------------------------------------------------------------- built on
 
 /**
- * The rails Stokd runs on, named in plain text. No third-party logos: the hackathon rules allow naming
- * Base and partners only to state accurately what the product uses.
+ * The rails Stokd runs on, named in plain text. No third-party logos: Base and partners are named only to
+ * state accurately what the product uses.
  */
 const RAILS: { name: string; note: string; glyph: string; color: string }[] = [
   { name: 'Base', note: 'Every buy, squad and refund settles here', glyph: '◼', color: '#0052FF' },

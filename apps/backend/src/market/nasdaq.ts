@@ -5,7 +5,7 @@
  * ones too, which no other keyless source does.
  *
  * TERMS: Nasdaq's site terms license its data "solely for your personal, non-commercial use". Showing it
- * in Stokd is a licensing risk the founder accepted knowingly for the hackathon (Nov 2026). Everything
+ * in Stokd is a licensing risk the founder accepted knowingly. Everything
  * Nasdaq-specific stays in this one file so a licensed feed can replace it: callers only use
  * `shareQuote`, `cachedQuote`, `shareIntraday`, `shareDaily`, `nasdaqTicker` and `scheduleNasdaqSweep`.
  *

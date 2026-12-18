@@ -1,0 +1,127 @@
+# Render Blueprint for the Stokd backend: API, worker and Postgres.
+# Secrets are not stored here: every `sync: false` variable is asked for in the Render dashboard on first deploy.
+
+databases:
+  - name: stokd-db
+    region: oregon
+    plan: basic-256mb
+    databaseName: stokd
+    user: stokd
+    postgresMajorVersion: "17"
+    ipAllowList: [] # private network only; allow your own IP temporarily to run a restore
+
+envVarGroups:
+  - name: stokd-backend-shared
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: LOG_LEVEL
+        value: info
+      - key: JWT_SECRET
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: API_PUBLIC_URL
+        sync: false
+      - key: SIWE_DOMAIN
+        sync: false
+      - key: CHAIN_ID
+        sync: false
+      - key: SQUAD_CHAIN_ID
+        sync: false
+      - key: RPC_URL
+        sync: false
+      - key: SQUAD_ADDRESS
+        sync: false
+      - key: BOOST_ADDRESS
+        sync: false
+      - key: USDC_ADDRESS
+        sync: false
+      - key: INDEXER_START_BLOCK
+        sync: false
+      - key: INDEXER_CONFIRMATIONS
+        sync: false
+      - key: TESTNET_STOCKS
+        sync: false
+      - key: QUOTE_SIGNER_KEY
+        sync: false
+      - key: PRIVY_APP_ID
+        sync: false
+      - key: PRIVY_APP_SECRET
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: ALCHEMY_API_KEY
+        sync: false
+
+services:
+  - type: keyvalue
+    name: stokd-redis
+    region: oregon
+    plan: free
+    maxmemoryPolicy: allkeys-lru
+    ipAllowList: [] # private network only
+
+  - type: web
+    name: stokd-api
+    runtime: node
+    region: oregon
+    plan: starter
+    buildCommand: pnpm install --frozen-lockfile --prod=false --filter @stokd/backend... && pnpm --filter @stokd/backend build
+    autoDeploy: true
+    buildFilter:
+      paths:
+        - apps/backend/**
+        - pnpm-lock.yaml
+        - patches/**
+    preDeployCommand: pnpm --filter @stokd/backend db:migrate:prod
+    startCommand: pnpm --filter @stokd/backend start
+    healthCheckPath: /health
+    domains:
+      - api.stokdapp.xyz
+    envVars:
+      - key: STOKD_PROCESS
+        value: api
+      - key: DATABASE_URL
+        fromDatabase:
+          name: stokd-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: stokd-redis
+          property: connectionString
+      - fromGroup: stokd-backend-shared
+
+  - type: worker
+    name: stokd-worker
+    runtime: node
+    region: oregon
+    plan: starter
+    buildCommand: pnpm install --frozen-lockfile --prod=false --filter @stokd/backend... && pnpm --filter @stokd/backend build
+    autoDeploy: true
+    buildFilter:
+      paths:
+        - apps/backend/**
+        - pnpm-lock.yaml
+        - patches/**
+    startCommand: pnpm --filter @stokd/backend start:worker
+    envVars:
+      - key: STOKD_PROCESS
+        value: worker
+      - key: DATABASE_URL
+        fromDatabase:
+          name: stokd-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: stokd-redis
+          property: connectionString
+      - fromGroup: stokd-backend-shared

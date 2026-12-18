@@ -78,7 +78,7 @@ forge script script/Deploy.s.sol --rpc-url https://mainnet.base.org            #
 forge script script/Deploy.s.sol --rpc-url https://mainnet.base.org --broadcast --verify   # for real
 ```
 
-Then put the printed addresses in `apps/backend/.env` and on Railway (`SQUAD_ADDRESS`, `BOOST_ADDRESS`,
+Then put the printed addresses in `apps/backend/.env` and on Render (`SQUAD_ADDRESS`, `BOOST_ADDRESS`,
 `INDEXER_START_BLOCK` = the deploy block) and in the mobile app.
 
 ### Smoke test before anyone else uses it

@@ -103,7 +103,7 @@ process.on('unhandledRejection', (err) => {
   void shutdown('unhandledRejection', 1);
 });
 process.on('uncaughtException', (err) => {
-  // After this the process state can't be trusted: log, drain what we can, exit non-zero so Railway restarts us.
+  // After this the process state can't be trusted: log, drain what we can, exit non-zero so Render restarts us.
   app.log.fatal({ err }, 'uncaught exception');
   void shutdown('uncaughtException', 1);
 });

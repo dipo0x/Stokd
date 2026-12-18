@@ -233,7 +233,7 @@ export function Sponsored({ stocks }: { stocks: LStock[] }) {
           <div className="lp-rule"><span>Per stock</span><b>A cap the sponsor sets</b></div>
           <div className="lp-rule"><span>Allowed</span><b>{allowed.length ? allowed.join(' · ') : 'Any listed stock'}</b></div>
           <div className="lp-rule"><span>Outside the rules</span><b>Ask the sponsor</b></div>
-          <small className="lp-note">Shipping during the hackathon window. Rules live in the squad contract on Base, so they are enforced, not just displayed.</small>
+          <small className="lp-note">Rules live in the squad contract on Base, so they are enforced, not just displayed.</small>
         </div>
       }
     />

@@ -101,7 +101,7 @@ export default function StatusPage() {
           <div><dt><span className="st-pill fail">fail</span></dt><dd>on a critical check means that piece is down and the API answers 503. On any other check, that feature is unavailable until it recovers.</dd></div>
           <div><dt><span className="st-pill off">off</span></dt><dd>means the feature isn’t switched on for this server.</dd></div>
         </dl>
-        <p className="st-third">Third parties: Base, Chainlink, Blockscout, Alchemy, Moralis, Velora, Anthropic, Resend, Onramper and Railway.</p>
+        <p className="st-third">Third parties: Base, Chainlink, Blockscout, Alchemy, Moralis, Velora, Anthropic, Resend, Onramper and Render.</p>
       </section>
     </main>
   );

@@ -15,11 +15,11 @@ and nothing here is investment advice.
 
 ## Run it
 
-Needs Node 22+ and pnpm 10. The database is the hosted Railway Postgres; no Docker.
+Needs Node 22+ and pnpm 10. The database is the hosted Render Postgres; no Docker.
 
 ```bash
 pnpm install
-cp apps/backend/.env.example apps/backend/.env   # then set JWT_SECRET (openssl rand -hex 32) and DATABASE_URL (Railway DATABASE_PUBLIC_URL)
+cp apps/backend/.env.example apps/backend/.env   # then set JWT_SECRET (openssl rand -hex 32) and DATABASE_URL (the Render Postgres external connection string)
 pnpm db:migrate
 pnpm dev        # API on :4000 and the worker
 pnpm mobile     # Expo dev server; open it in Expo Go

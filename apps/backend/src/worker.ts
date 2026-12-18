@@ -2,7 +2,7 @@
  * Background process: chain indexer plus timed jobs.
  * Runs separately from the API so a slow RPC never blocks requests.
  *
- * Shutdown (SIGTERM from Railway on a deploy, or SIGINT): stop starting jobs, let the indexer finish
+ * Shutdown (SIGTERM from Render on a deploy, or SIGINT): stop starting jobs, let the indexer finish
  * the batch it is in (it only checks for shutdown between batches), wait for running jobs, close the
  * database and Redis, exit. If that takes longer than SHUTDOWN_TIMEOUT_MS, exit anyway: everything is
  * safe to redo (the indexer resumes from its committed cursor; jobs are idempotent).

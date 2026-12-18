@@ -105,7 +105,7 @@ const schema = z.object({
   /** Tags Postgres connections (application_name) so the API and worker are told apart. Read by db/client.ts. */
   STOKD_PROCESS: z.string().trim().regex(/^[a-z0-9_-]{1,32}$/, 'lowercase letters, digits, - or _').optional(),
   /**
-   * Reverse proxies in front of the API whose X-Forwarded-For entries are trusted (Railway's edge = 1).
+   * Reverse proxies in front of the API whose X-Forwarded-For entries are trusted (Render's edge = 1; verify in the logs).
    * server.ts should read env.TRUST_PROXY_HOPS instead of process.env (it still reads process.env today).
    */
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(1),

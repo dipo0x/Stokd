@@ -68,7 +68,7 @@ export async function buildServer() {
       const given = req.headers['x-request-id'];
       return typeof given === 'string' && /^[A-Za-z0-9._-]{8,64}$/.test(given) ? given : randomUUID();
     },
-    // Trust only the hops in front of us (Railway's edge: one). `true` would take the left-most
+    // Trust only the hops in front of us (Render's edge: one). `true` would take the left-most
     // X-Forwarded-For entry, which the caller writes, so anyone could pick their own IP and walk
     // around every per-IP rate limit.
     trustProxy: (_address: string, hop: number) => hop < TRUST_PROXY_HOPS,

@@ -1,6 +1,6 @@
 # Stokd database
 
-Postgres on Railway, Drizzle ORM. Schema: `src/db/schema.ts`. Migrations: `drizzle/` (generated with
+Postgres on Render, Drizzle ORM. Schema: `src/db/schema.ts`. Migrations: `drizzle/` (generated with
 `pnpm db:generate`, applied with `pnpm db:migrate:prod` on deploy). There is no local database.
 
 ## What lives here
@@ -39,7 +39,7 @@ Postgres on Railway, Drizzle ORM. Schema: `src/db/schema.ts`. Migrations: `drizz
 | `lock_timeout` | 5 s | `DB_LOCK_TIMEOUT_MS` |
 
 Budget: `DB_POOL_MAX` x (API replicas + 1 worker) must stay well under the server's
-`max_connections` (Railway's default image: 100). Set `STOKD_PROCESS=api|worker` to tell them apart in
+`max_connections` (Render's basic-256mb plan allows far fewer than 100: check the plan's limit). Set `STOKD_PROCESS=api|worker` to tell them apart in
 `pg_stat_activity.application_name`. Migrations use their own one-connection client
 (`src/db/migrate.ts`) with no statement timeout and a 5 s lock timeout, so a migration that cannot get a
 lock fails instead of stalling live traffic; re-run it.
@@ -211,22 +211,20 @@ commit;
 - Backups still hold the person for the retention window; document that window (e.g. 30 days) in the
   privacy policy rather than editing backups.
 
-## Backups, restore testing and point-in-time recovery (Railway)
+## Backups, restore testing and point-in-time recovery (Render)
 
-Nothing here has been changed in Railway; these are the settings to turn on.
+Nothing here has been changed in Render beyond the defaults; these are the settings to turn on.
 
-1. **Volume backups** (Railway dashboard, Postgres service, Backups tab; needs a paid plan): turn on the
-   daily schedule, plus weekly. These are disk snapshots, restorable in place from the same tab.
-2. **Logical off-site backup**: a small Railway cron service running nightly
+1. **Managed backups** (Render dashboard, stokd-db, Recovery tab): paid databases keep daily logical backups and
+   point-in-time recovery for the plan's retention window, restorable into a new database from that tab.
+2. **Logical off-site backup**: a small Render cron job running nightly
    `pg_dump --format=custom --no-owner "$DATABASE_URL"` to object storage (S3/R2) with 30-day lifecycle
-   expiry. This survives losing the Railway project and lets you restore a single table.
-3. **Point-in-time recovery**: Railway's Postgres template does not offer managed WAL archiving/PITR.
-   If losing up to a day of off-chain data is not acceptable, either run WAL archiving yourself
-   (`wal-g` or `pgBackRest` in the Postgres container, pushing WAL to S3/R2; gives PITR to any second)
-   or move to a host with managed PITR. The chain read model can always be rebuilt from the contracts,
+   expiry. This survives losing the Render workspace and lets you restore a single table.
+3. **Point-in-time recovery**: included on Render's paid Postgres plans (retention depends on the plan). Check the
+   Recovery tab shows it enabled. The chain read model can always be rebuilt from the contracts,
    so what PITR protects is users, auth, alerts, snapshots and chat.
 4. **Test a restore every month** (and before any risky migration):
-   - Create a new, empty Postgres service in a separate Railway environment (never production).
+   - Create a new, empty Postgres service as a separate Render database (never production).
    - `pg_restore --no-owner --dbname "$RESTORE_URL" latest.dump` (or restore a volume backup into it).
    - Check: `select count(*) from users;` matches production within a day's growth;
      `select max(created_at) from users;` is the backup time; `select * from drizzle.__drizzle_migrations

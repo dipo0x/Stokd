@@ -15,7 +15,7 @@ so the squad and boost tables can be rebuilt by replaying it.
 From the repo root (see the root README for the whole workspace):
 
 ```bash
-cp apps/backend/.env.example apps/backend/.env   # then set JWT_SECRET (openssl rand -hex 32) and DATABASE_URL (the Railway Postgres DATABASE_PUBLIC_URL)
+cp apps/backend/.env.example apps/backend/.env   # then set JWT_SECRET (openssl rand -hex 32) and DATABASE_URL (the Render Postgres external connection string)
 pnpm install
 pnpm db:migrate
 pnpm dev                        # API on :4000 and the worker (idles until contract addresses are set)
@@ -62,17 +62,18 @@ Amounts are strings in token base units (USDC has 6 decimals).
 - **Geogate** only checks the country the user declares. Add an IP check before mainnet.
 - **Rate limiting** on auth and the paymaster.
 
-## Deploy (Railway)
+## Deploy (Render)
 
 Live API: https://api.stokdapp.xyz (check `/health`).
 
-Project `stokd` on Railway has three services: `api`, `worker` and `Postgres`. `api` and `worker` build from this
-repo's `main` branch, so every push to `main` that touches `apps/backend/**`, the lockfile or `patches/**` redeploys them.
+`render.yaml` at the repo root is the Blueprint: `stokd-api` (web), `stokd-worker`, `stokd-db` (Postgres) and
+`stokd-redis` (Key Value). The two services build from this repo's `main` branch, so every push to `main` that touches `apps/backend/**`, the lockfile or `patches/**` redeploys them.
 
 - Build: `pnpm install --frozen-lockfile --prod=false --filter @stokd/backend... && pnpm --filter @stokd/backend build`
 - `api` runs `pnpm --filter @stokd/backend db:migrate:prod` before each release, starts with `pnpm --filter @stokd/backend start`,
   and is health checked on `/health`. `worker` starts with `start:worker`.
 - Production has `NODE_ENV=production`, so `DEV_AUTH` is refused and `/v1/auth/dev` does not exist. Sign in with the wallet signature flow.
-- Variables live on the services, not in git. `worker` reads most of them from `api` through references.
+- Variables live in Render, not in git: the shared ones are in the `stokd-backend-shared` group used by both services.
+- Behind Render's proxy, check that `TRUST_PROXY_HOPS` (default 1) gives the real client IP in the logs; adjust if not.
 - To go live with contracts, set `SQUAD_ADDRESS`, `BOOST_ADDRESS`, `USDC_ADDRESS` and `INDEXER_START_BLOCK` on `api`.
   Set `CDP_PAYMASTER_URL` for sponsored gas.
