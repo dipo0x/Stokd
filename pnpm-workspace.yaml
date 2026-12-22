@@ -26,8 +26,22 @@ auditConfig:
     # zod 4 only). apps/web does not validate untrusted input with that copy. Drop this once cdp-sdk
     # moves to zod 4.
     - GHSA-mrhx-c7xc-m3w5
-    # ip-address <= 10.3.0 reads leading-zero IPv4 octets ambiguously, via apps/backend > geoip-country, which
-    # pins ip-address 6 (the fix is 10.3.1 and up, a different major). geoip-country imports it only in its
-    # database-build script (scripts/updatedb.js, never run here); the country lookups we call at runtime don't
-    # load it. Drop this once geoip-country moves to ip-address 10.
-    - GHSA-mwp4-54f8-5fhr
+    # css-what < 8.1.0 (nested-selector overflows, raw CSS re-emitted), via apps/mobile > react-native-svg >
+    # css-select 5, which require()s css-what 6. The fix is css-what 8, ESM only, so it can't be forced under
+    # css-select 5. Unreachable here: css-select only runs for SvgCss/SvgCssUri, and the app uses SvgXml with
+    # its own fixed avatar artwork, never remote or user-supplied SVG. Drop once react-native-svg moves on.
+    - GHSA-4x64-245j-54h4
+    - GHSA-2xp8-p559-r942
+    - GHSA-9j36-46c5-8qff
+
+# Patched transitive versions (security advisories; drop once the parents depend on these themselves).
+overrides:
+  cross-spawn@>=7 <7.1.1: ^7.1.1
+  ws@>=8 <8.23.0: ^8.23.0
+  # geoip-country pins ip-address 6 but only loads it in its database-build script (never run here), so the
+  # major jump can't break the runtime lookups.
+  geoip-country>ip-address: ^10.7.4
+  # Build-time only (Expo's project fingerprint globs).
+  '@expo/fingerprint>minimatch': ^11.0.10
+  node-forge@<1.4.4: ^1.4.4
+  terser@>=5 <5.51.3: ^5.51.3

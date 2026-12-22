@@ -11,6 +11,7 @@ import { z } from 'zod';
 import { requireAuth } from '../auth/session.js';
 import { env } from '../env.js';
 import { HttpError, parse } from '../http.js';
+import { clientIp } from '../clientIp.js';
 
 const query = z.object({
   method: z.enum(['bank', 'card']).default('bank'),
@@ -56,7 +57,7 @@ export async function onrampRoutes(app: FastifyInstance) {
         onlyCryptos: 'USDC_BASE',
         defaultCrypto: 'USDC_BASE',
         networkWallets: `BASE:${req.address}`,
-        endUserIpHash: createHash('sha256').update(req.ip).digest('hex'),
+        endUserIpHash: createHash('sha256').update(clientIp(req)).digest('hex'),
         defaultFiat: (q.fiat ?? (q.method === 'bank' ? 'NGN' : 'USD')).toUpperCase(),
         partnerContext: `stokd:${req.address.slice(2, 10)}`,
       };

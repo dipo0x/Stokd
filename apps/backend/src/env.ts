@@ -106,9 +106,16 @@ const schema = z.object({
   STOKD_PROCESS: z.string().trim().regex(/^[a-z0-9_-]{1,32}$/, 'lowercase letters, digits, - or _').optional(),
   /**
    * Reverse proxies in front of the API whose X-Forwarded-For entries are trusted (Render's edge = 1; verify in the logs).
-   * server.ts should read env.TRUST_PROXY_HOPS instead of process.env (it still reads process.env today).
    */
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(1),
+  /** Header the edge sets to the real client IP, e.g. true-client-ip behind Cloudflare. See clientIp.ts before setting it. */
+  CLIENT_IP_HEADER: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z0-9-]{1,64}$/, 'a header name')
+    .optional()
+    .or(z.literal('').transform(() => undefined)),
   /** Postgres timeouts, read by db/client.ts (validated here so a typo fails the boot). */
   DB_STATEMENT_TIMEOUT_MS: z.coerce.number().int().min(100).optional(),
   DB_IDLE_TX_TIMEOUT_MS: z.coerce.number().int().min(100).optional(),

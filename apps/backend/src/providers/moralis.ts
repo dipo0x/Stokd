@@ -8,6 +8,7 @@
  *
  * Transfer history lives in market/transfers.ts with the other providers. The key is a header: never log headers.
  */
+import { timingSafeEqual } from 'node:crypto';
 import { keccak256, toBytes } from 'viem';
 
 import { env, log as rootLog } from '../env.js';
@@ -108,7 +109,10 @@ export const moralisStreamOn = () => Boolean(env.MORALIS_API_KEY && env.MORALIS_
  */
 export function moralisSignatureOk(rawBody: string, signature: string | undefined, secret = env.MORALIS_STREAM_SECRET): boolean {
   if (!secret || !signature) return false;
-  return keccak256(toBytes(rawBody + secret)).toLowerCase() === signature.toLowerCase();
+  // Constant-time compare, so response timing can't be used to guess the signature byte by byte.
+  const want = Buffer.from(keccak256(toBytes(rawBody + secret)).toLowerCase(), 'utf8');
+  const got = Buffer.from(signature.toLowerCase(), 'utf8');
+  return got.length === want.length && timingSafeEqual(got, want);
 }
 
 /** Adds (and removes) wallets on the stream. No-op without the stream settings. */

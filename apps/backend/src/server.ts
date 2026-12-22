@@ -2,7 +2,7 @@ import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
 import { sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
-import Fastify from 'fastify';
+import Fastify, { type FastifyRequest } from 'fastify';
 import { Redis } from 'ioredis';
 
 import { db } from './db/client.js';
@@ -40,6 +40,7 @@ import { statementRoutes } from './routes/statement.js';
 import { tradeRoutes } from './routes/trade.js';
 import { userRoutes } from './routes/users.js';
 import { residenceRoutes } from './routes/residence.js';
+import { clientIp } from './clientIp.js';
 
 const TRUST_PROXY_HOPS = env.TRUST_PROXY_HOPS;
 
@@ -56,6 +57,8 @@ export async function buildServer() {
           url: req.url.replace(/([?&]t=)[^&#]*/g, '$1[redacted]'),
           host: req.host,
           remoteAddress: req.ip,
+          // What rate limits and the geo check use; differs from remoteAddress only when CLIENT_IP_HEADER is set.
+          clientIp: env.CLIENT_IP_HEADER ? clientIp(req as unknown as FastifyRequest) : undefined,
           remotePort: req.socket?.remotePort,
         }),
       },
@@ -103,6 +106,7 @@ export async function buildServer() {
   // Off by default; sensitive routes opt in with `config: { rateLimit: { max, timeWindow } }`. Counted per client IP.
   await app.register(rateLimit, {
     global: false,
+    keyGenerator: clientIp,
     store: failSafeStore(limitRedis, `stokd:rl:${env.SQUAD_CHAIN_ID}:`),
     errorResponseBuilder: (_req, ctx) => ({
       statusCode: 429,

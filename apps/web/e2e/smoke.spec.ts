@@ -44,7 +44,7 @@ async function watch(page: Page): Promise<Problems> {
   });
   page.on('console', (m) => {
     if (m.type() !== 'error') return;
-    // Logos go through Next's image optimiser, which fetches metadata.coinbase.com server side. Where that host
+    // Logos go through Next's image optimiser, which fetches api.coinbase.com server side. Where that host
     // is unreachable (some networks block it), the optimiser answers 504: a network fact, not a site bug.
     if (!logoHostUp && m.location().url.includes('/_next/image?') && /status of 50[24]/.test(m.text())) return;
     p.console.push(m.text());
@@ -71,10 +71,10 @@ let stockAddress = '';
 let logoHostUp = true;
 test.beforeAll(async ({ request }) => {
   logoHostUp = await request
-    .head('https://metadata.coinbase.com/', { timeout: 8_000 })
+    .head('https://api.coinbase.com/', { timeout: 8_000 })
     .then(() => true)
     .catch(() => false);
-  if (!logoHostUp) console.warn('metadata.coinbase.com is unreachable from here: ignoring logo 504s from /_next/image');
+  if (!logoHostUp) console.warn('api.coinbase.com is unreachable from here: ignoring logo 504s from /_next/image');
   const res = await request.get(`${API}/v1/stocks`);
   expect(res.ok()).toBeTruthy();
   const { stocks } = (await res.json()) as { stocks: { address: string }[] };
@@ -88,7 +88,7 @@ for (const path of PAGES) {
   test(`loads ${path === 'STOCK' ? '/stocks/[address]' : path} cleanly`, async ({ page }) => {
     const url = path === 'STOCK' ? `/stocks/${stockAddress}` : path;
     const problems = await watch(page);
-    // Not 'load': third-party logos (metadata.coinbase.com) can be slow, and that says nothing about the CSP.
+    // Not 'load': third-party logos (api.coinbase.com) can be slow, and that says nothing about the CSP.
     const res = await page.goto(url, { waitUntil: 'domcontentloaded' });
     expect(res, 'main response').not.toBeNull();
     expect(res!.status(), `status of ${url}`).toBeGreaterThanOrEqual(200);

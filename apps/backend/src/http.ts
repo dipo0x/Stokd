@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import { clientIp } from './clientIp.js';
 
 /** Thrown from handlers; the server's error handler turns it into a JSON response. */
 export class HttpError extends Error {
@@ -50,7 +51,7 @@ export function keyedLimit(app: FastifyInstance, name: string, opts: { max: numb
   const check = app.createRateLimit({
     max: opts.max,
     timeWindow: opts.timeWindow,
-    keyGenerator: (req) => `kl:${name}:${limitKeys.get(req) ?? req.ip}`,
+    keyGenerator: (req) => `kl:${name}:${limitKeys.get(req) ?? clientIp(req)}`,
   });
   const run = async (req: FastifyRequest, key: string, increment: boolean) => {
     limitKeys.set(req, key);

@@ -21,6 +21,7 @@ import type { FastifyRequest } from 'fastify';
 
 import { db, schema } from '../db/client.js';
 import { HttpError } from '../http.js';
+import { clientIp } from '../clientIp.js';
 
 const require = createRequire(import.meta.url);
 const geoip = require('geoip-country') as { lookup(ip: string): { country: string } | null };
@@ -44,10 +45,10 @@ export function blockedIn(country: string, route: Route): boolean {
   return route === 'ondo' && ONDO_EXTRA.has(c);
 }
 
-/** ISO country of the connection, or null when unknown (private, local, unlisted). Uses Fastify's req.ip (trustProxy-aware). */
+/** ISO country of the connection, or null when unknown (private, local, unlisted). Uses clientIp (trustProxy- and CLIENT_IP_HEADER-aware). */
 export function ipCountry(req: FastifyRequest): string | null {
   try {
-    return geoip.lookup(req.ip)?.country ?? null;
+    return geoip.lookup(clientIp(req))?.country ?? null;
   } catch {
     return null;
   }

@@ -76,7 +76,8 @@ function between(col: SQL, from?: string, to?: string): SQL[] {
 
 /** ORDER BY from a fixed map of sort keys; ties broken by `tie` so pages never shuffle. */
 function orderOf(map: Record<string, string>, sort: string, dir: 'asc' | 'desc', tie: string): SQL {
-  const col = map[sort] ?? Object.values(map)[0]!;
+  // Own keys only: `sort` is validated by each route's enum, but never let a name like `constructor` reach SQL.
+  const col = Object.hasOwn(map, sort) ? map[sort]! : Object.values(map)[0]!;
   return sql.raw(`order by ${col} ${dir} nulls last, ${tie} ${dir}`);
 }
 

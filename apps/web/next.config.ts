@@ -31,6 +31,8 @@ const config: NextConfig = {
     minimumCacheTTL: 60 * 60 * 24 * 30,
     remotePatterns: [
       { protocol: 'https', hostname: 'metadata.coinbase.com' },
+      // Coinbase's tokenized-stock logos now come from its API host; only the image path, never the rest of the API.
+      { protocol: 'https', hostname: 'api.coinbase.com', pathname: '/v1/tokenized-stocks/images/**' },
       // Logos of stocks bought on Solana (xStocks), PNGs only under this path.
       { protocol: 'https', hostname: 'xstocks-metadata.backed.fi', pathname: '/logos/**' },
     ],
