@@ -249,6 +249,8 @@ export const core = {
   'portfolio.positions.count': '({count})',
   'portfolio.loadFail': 'Couldn’t load this portfolio. Tap to retry.',
   'portfolio.empty': 'Nothing held yet. Shares land here once a squad fills.',
+  'portfolio.private': 'This portfolio is private.',
+  'portfolio.privateOwn': 'Private: only you can see this',
   'portfolio.wallet.title': 'In your wallet',
   'portfolio.wallet.sub': 'Every stock token in your wallet on Base, however it got there. Gain or loss is against what you paid on average.',
   'portfolio.wallet.line': '{shares} at {price}',
