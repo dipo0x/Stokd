@@ -49,7 +49,25 @@ export async function buildServer() {
   const app = Fastify({
     logger: {
       level: env.LOG_LEVEL,
-      redact: ['req.headers.authorization', 'req.headers.cookie', 'req.headers["x-api-key"]', '*.token', '*.refresh_token', '*.code'],
+      // Credentials never reach the logs: request auth headers and cookies, the cookies a response sets, and any
+      // token in a logged object (body fields, error details).
+      redact: {
+        paths: [
+          'req.headers.authorization',
+          'req.headers.cookie',
+          'req.headers["x-api-key"]',
+          'res.headers["set-cookie"]',
+          '*.headers.authorization',
+          '*.headers.cookie',
+          '*.headers["set-cookie"]',
+          '*.token',
+          '*.accessToken',
+          '*.refreshToken',
+          '*.refresh_token',
+          '*.code',
+        ],
+        censor: '[redacted]',
+      },
       serializers: {
         // Fastify's default request fields, with the value of any `t` query parameter hidden: the
         // unsubscribe and account-deletion links carry their signed token there.
