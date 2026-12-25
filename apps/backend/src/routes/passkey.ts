@@ -27,7 +27,8 @@ import type { FastifyInstance } from 'fastify';
 import type { Address } from 'viem';
 import { z } from 'zod';
 
-import { issueSession, requireAuth } from '../auth/session.js';
+import { requireAuth } from '../auth/session.js';
+import { startSession } from '../auth/signIn.js';
 import { db, schema } from '../db/client.js';
 import { env } from '../env.js';
 import { HttpError, parse } from '../http.js';
@@ -151,7 +152,7 @@ export async function passkeyRoutes(app: FastifyInstance) {
     return options;
   });
 
-  app.post('/v1/auth/passkey/login/verify', limit, async (req) => {
+  app.post('/v1/auth/passkey/login/verify', limit, async (req, reply) => {
     const { response } = parse(credentialBody, req.body);
     const challenge = challengeOf(response);
     const row = await consumeChallenge(challenge);
@@ -188,6 +189,6 @@ export async function passkeyRoutes(app: FastifyInstance) {
 
     const address = passkey.address as Address;
     const user = await db.query.users.findFirst({ where: eq(schema.users.address, address) });
-    return { token: await issueSession(address), address, user: user ? toUser(user) : null };
+    return { ...(await startSession(req, reply, address)), address, user: user ? toUser(user) : null };
   });
 }
