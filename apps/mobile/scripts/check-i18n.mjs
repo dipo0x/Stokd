@@ -2,8 +2,10 @@
 // Usage: node scripts/check-i18n.mjs [locale]
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const dir = new URL('../src/lib/i18n/', import.meta.url).pathname;
+// fileURLToPath, not .pathname: a checkout under a folder with a space in its name must work too.
+const dir = fileURLToPath(new URL('../src/lib/i18n/', import.meta.url));
 const entries = (src) => {
   const out = new Map();
   const re = /^\s*'([^']+)':\s*((?:'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|`(?:[^`\\]|\\.)*`)(?:\s*\+\s*(?:'(?:[^'\\]|\\.)*'))*)\s*,?\s*$/gm;
