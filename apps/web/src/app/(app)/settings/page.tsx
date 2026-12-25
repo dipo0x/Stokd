@@ -147,6 +147,32 @@ function Switch({ on, onChange, label, disabled }: { on: boolean; onChange: (v: 
   return <button role="switch" aria-checked={on} aria-label={label} className={`switch set-switch ${on ? 'on' : ''}`} onClick={() => onChange(!on)} disabled={disabled}><i /></button>;
 }
 
+/** Whether others can see your portfolio. Shown at once, saved on the server, and put back if that fails. */
+function PortfolioVisibility() {
+  const { t } = useI18n();
+  const { user, setProfile } = useAuth();
+  const qc = useQueryClient();
+  const [error, setError] = useState<string | null>(null);
+  if (!user?.handle) return null;
+  const on = user.portfolioPublic ?? true;
+  const change = async (value: boolean) => {
+    setError(null);
+    setProfile({ ...user, portfolioPublic: value });
+    try {
+      await api.setPortfolioPublic(value);
+      void qc.invalidateQueries({ queryKey: ['portfolio', user.handle] });
+    } catch (err) {
+      setProfile({ ...user, portfolioPublic: !value });
+      setError(err instanceof ApiError ? err.message : t('common.sendFailed'));
+    }
+  };
+  return (
+    <Line icon="users" k={t('settings.publicPortfolio')} sub={error ?? t(on ? 'settings.publicPortfolio.on' : 'settings.publicPortfolio.off')}>
+      <Switch on={on} onChange={change} label={t('settings.publicPortfolio')} />
+    </Line>
+  );
+}
+
 /** The country row (from Residence.tsx) with its pin icon. */
 const PinLine = (p: { k: string; sub?: string; children: React.ReactNode }) => <Line icon="pin" {...p} />;
 
@@ -185,6 +211,7 @@ function Account() {
           {address && <a className="btn ghost sm set-ext" href={`https://basescan.org/address/${address}`} target="_blank" rel="noreferrer">{t('settings.explorer')}<Icon name="ext" size={14} /></a>}
         </Line>
         <ResidenceLine Line={PinLine} />
+        <PortfolioVisibility />
         {user?.createdAt && <Line icon="clock" k={t('settings.since')}><span className="set-val">{new Date(user.createdAt).toLocaleDateString(locale, { month: 'long', day: 'numeric', year: 'numeric' })}</span></Line>}
       </section>
       <section className="card set-card">
