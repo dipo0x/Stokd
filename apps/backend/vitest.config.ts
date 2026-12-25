@@ -3,6 +3,9 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     include: ['test/**/*.test.ts'],
+    // The database suites migrate a fresh Postgres and start the server before their first test: slow on a cold
+    // run with every suite going at once.
+    hookTimeout: 30_000,
     // env.ts validates process.env on import. Unit tests never reach a real database, RPC or mail service:
     // the URLs below are placeholders, and anything that would be called is mocked in the test.
     env: {
