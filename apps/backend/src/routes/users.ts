@@ -10,7 +10,7 @@ import { publicClient } from '../chain/client.js';
 import { marketClient } from '../chain/market.js';
 import { readNav } from '../chain/nav.js';
 import { BASE_USDC } from '../market/dex.js';
-import { forget, shared } from '../cache.js';
+import { drop, forget, shared } from '../cache.js';
 import { db, schema } from '../db/client.js';
 import { env } from '../env.js';
 import { residenceBlocked } from '../geo/eligibility.js';
@@ -32,7 +32,7 @@ const RESERVED = new Set(['stokd', 'admin', 'support', 'help', 'team', 'official
 type UserRow = typeof schema.users.$inferSelect;
 
 export function toUser(u: UserRow) {
-  return { id: u.id, address: u.address, handle: u.handle, avatar: u.avatar, country: u.country, createdAt: u.createdAt };
+  return { id: u.id, address: u.address, handle: u.handle, avatar: u.avatar, country: u.country, createdAt: u.createdAt, portfolioPublic: u.portfolioPublic };
 }
 
 export function toPublicUser(u: Pick<UserRow, 'address' | 'handle' | 'avatar'>) {
@@ -333,6 +333,18 @@ export async function userRoutes(app: FastifyInstance) {
         req.log.warn({ fromUser: previous, toUser: user.id, platform: body.platform }, 'push token moved to another user');
       }
       return reply.code(204).send();
+    });
+
+    // Whether other people can see this person's portfolio (holdings, amounts, performance, ranking). They
+    // always see their own.
+    authed.put('/v1/me/portfolio-visibility', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
+      const { public: portfolioPublic } = parse(z.object({ public: z.boolean() }).strict(), req.body);
+      const user = await currentUser(req.address);
+      await db.update(schema.users).set({ portfolioPublic, updatedAt: new Date() }).where(eq(schema.users.id, user.id));
+      // The ranked list is cached for a minute per size (limitParam, 1 to 100): drop every size, so a portfolio
+      // made private leaves it now rather than after one more stale answer.
+      await Promise.all(Array.from({ length: 100 }, (_, i) => drop(`users:recommended:${i + 1}`)));
+      return { public: portfolioPublic };
     });
 
     // The PIN that opens the app, kept with the account so it survives a reinstall or a new phone. The phone
