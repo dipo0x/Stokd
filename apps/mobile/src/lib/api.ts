@@ -51,6 +51,8 @@ export type User = {
   avatar: string | null;
   country: string | null;
   createdAt: string;
+  /** Whether others can see this account's portfolio. Absent from servers before the setting existed: public. */
+  portfolioPublic?: boolean;
 };
 
 export type Session = { address: string; user: User | null };
@@ -714,7 +716,12 @@ export type Holding = {
 };
 
 export type Portfolio = {
-  user: PublicUser & { country: string | null; joinedAt: string };
+  user: PublicUser & { country?: string | null; joinedAt: string };
+  /**
+   * The owner made it private. Seen by anyone else, the money is left out (empty holdings, nothing invested);
+   * seen by the owner, everything is there and this says only they can see it.
+   */
+  private?: boolean;
   holdings: Holding[];
   invested: string;
   openSeats: number;
@@ -757,6 +764,11 @@ export type WalletPositions = { positions: WalletPosition[]; total: number; bala
 /** Every stock token in the signed-in wallet on Base, with cost and profit when the server has Moralis. */
 export function fetchPositions(opts: ReadOptions = {}) {
   return request<WalletPositions>('/v1/me/positions', opts);
+}
+
+/** Whether others can see this account's portfolio (holdings, amounts, performance, ranking). */
+export function setPortfolioPublic(value: boolean) {
+  return request<{ public: boolean }>('/v1/me/portfolio-visibility', { method: 'PUT', body: { public: value } });
 }
 
 export function fetchPortfolio(handle: string, opts: ReadOptions = {}) {
