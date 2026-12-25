@@ -20,7 +20,8 @@ function boot(origins: string) {
   return { ok: r.status === 0, out: r.stdout + r.stderr };
 }
 
-describe('CORS_ORIGINS', () => {
+// Each case boots a fresh node process: slow when the whole suite runs at once.
+describe('CORS_ORIGINS', { timeout: 30_000 }, () => {
   it('keeps a list of exact origins', () => {
     const r = boot(' https://www.stokdapp.xyz , http://localhost:3000 ');
     expect(r.ok).toBe(true);
