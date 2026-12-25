@@ -5,7 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
 import { db, schema } from '../db/client.js';
-import { env } from '../env.js';
+import { keyFor } from '../auth/keys.js';
 import { emailAddress, emailEnabled } from '../email/send.js';
 import { codeMail } from '../email/codeMail.js';
 import { checkEmail } from '../email/validate.js';
@@ -18,7 +18,7 @@ export const MAX_ATTEMPTS = 5;
 const PROOF_TTL_MS = 30 * 60 * 1000;
 
 /** What is stored for a code: an HMAC bound to the email, never the code itself. */
-export const codeHash = (email: string, code: string) => createHmac('sha256', env.JWT_SECRET).update(`code:${email}:${code}`).digest('hex');
+export const codeHash = (email: string, code: string) => createHmac('sha256', keyFor('email-code')).update(`code:${email}:${code}`).digest('hex');
 const hash = codeHash;
 
 /** A fresh six-digit code, leading zeros kept. */
@@ -43,14 +43,14 @@ export function wrongCodeOutcome(
 export function emailProof(email: string) {
   const exp = Date.now() + PROOF_TTL_MS;
   const body = Buffer.from(`${email}|${exp}`).toString('base64url');
-  const mac = createHmac('sha256', env.JWT_SECRET).update(`proof:${body}`).digest('base64url');
+  const mac = createHmac('sha256', keyFor('email-proof')).update(`proof:${body}`).digest('base64url');
   return `${body}.${mac}`;
 }
 
 export function readEmailProof(token: string): string | null {
   const [body, mac] = token.split('.');
   if (!body || !mac) return null;
-  const want = createHmac('sha256', env.JWT_SECRET).update(`proof:${body}`).digest('base64url');
+  const want = createHmac('sha256', keyFor('email-proof')).update(`proof:${body}`).digest('base64url');
   const a = Buffer.from(mac);
   const b = Buffer.from(want);
   if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
