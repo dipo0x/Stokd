@@ -10,7 +10,7 @@ const USDC = '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913';
 async function load(vars: Record<string, string> = {}) {
   vi.resetModules();
   for (const [k, v] of Object.entries(vars)) vi.stubEnv(k, v);
-  return { alchemy: await import('../../src/providers/alchemy'), moralis: await import('../../src/providers/moralis') };
+  return { alchemy: await import('../../src/providers/alchemy.js'), moralis: await import('../../src/providers/moralis.js') };
 }
 
 describe('webhook signatures', () => {
