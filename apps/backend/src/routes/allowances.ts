@@ -12,6 +12,7 @@ import { requireAuth } from '../auth/session.js';
 import { db, schema } from '../db/client.js';
 import { assertCanTrade, declaredReason } from '../geo/eligibility.js';
 import { signBuy } from '../chain/quotes.js';
+import { signedFloor, SIGNED_MAX_SLIPPAGE_BPS } from '../market/signedFloor.js';
 import { env } from '../env.js';
 import { HttpError, addressParam, cursorParam, decodeCursor, encodeCursor, isoTime, pageLimit, parse, uintDigits, uintString } from '../http.js';
 import { baseRoute } from '../market/routable.js';
@@ -40,7 +41,7 @@ const swapQuery = z.object({
   stock: addressParam,
   /** USDC base units. */
   amount: uintString,
-  slippageBps: z.coerce.number().int().min(10).max(500).default(100),
+  slippageBps: z.coerce.number().int().min(10).max(SIGNED_MAX_SLIPPAGE_BPS).default(100),
 });
 
 /** Same rule as the contract: once the window is 7 days old it starts again, with nothing spent. */
@@ -285,16 +286,18 @@ export async function allowanceRoutes(app: FastifyInstance) {
         taker: req.address,
         beneficiary: env.ALLOWANCE_ADDRESS,
       });
-      // The member spends the sponsor's money, so the contract only accepts a floor the quote key signed.
+      // The member spends the sponsor's money, so the contract only accepts a floor the quote key signed, and the
+      // floor is checked against Stokd's own price, never signed without one.
+      const minOut = await signedFloor(stock, quote, q.slippageBps);
       const signed = await signBuy({
         chainId: 8453,
         allowance: env.ALLOWANCE_ADDRESS,
         grantId: BigInt(grantId),
         stock: stock.address as Address,
         amount: amountIn,
-        minOut: BigInt(quote.minOut),
+        minOut,
       });
-      return { quote, swapData, minOut: quote.minOut, ...signed };
+      return { quote: { ...quote, minOut: minOut.toString() }, swapData, minOut: minOut.toString(), ...signed };
     });
   });
 }
