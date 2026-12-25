@@ -114,6 +114,31 @@ export const revokedWallets = pgTable(
   (t) => [check('revoked_wallets_address_lower', sql`${t.address} = lower(${t.address})`)],
 );
 
+/**
+ * Refresh tokens (auth/refreshTokens.ts). Only a SHA-256 of each token is stored. Every sign-in starts a
+ * family; each refresh marks the presented token used and adds the next one to the same family. A used
+ * token presented again means it was copied, so the whole family is revoked.
+ */
+export const refreshTokens = pgTable(
+  'refresh_tokens',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    familyId: uuid().notNull(),
+    address: address().notNull(),
+    tokenHash: text().notNull().unique(),
+    createdAt: createdAt(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    usedAt: timestamp({ withTimezone: true }),
+    revokedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [
+    index().on(t.familyId),
+    index().on(t.address),
+    index().on(t.expiresAt),
+    check('refresh_tokens_address_lower', sql`${t.address} = lower(${t.address})`),
+  ],
+);
+
 /** One-time SIWE nonces. Rows are consumed on verify and swept after expiry. */
 export const authNonces = pgTable(
   'auth_nonces',
