@@ -1,6 +1,6 @@
 import { ed25519 } from '@noble/curves/ed25519';
 import { base58 } from '@scure/base';
-import { and, eq, ne } from 'drizzle-orm';
+import { and, eq, isNull, ne } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
@@ -10,6 +10,7 @@ import { db, schema } from '../db/client.js';
 import { assertCanTrade } from '../geo/eligibility.js';
 import { assertBuyingOpen } from '../market/session.js';
 import { HttpError, parse, uintString } from '../http.js';
+import { notifyUsers } from '../push/expo.js';
 import { withReceipts } from '../receipts/index.js';
 import { buildBuy, holdings, listXStocks, ordersFor, quoteBuy, relayStatus, xstockByMint } from '../xstocks/index.js';
 
@@ -21,6 +22,24 @@ const solanaAddress = z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/, 'not a S
 /** What the person's Solana key signs to link itself to their Stokd account. Names both addresses. */
 export const linkMessage = (solana: string, wallet: string) =>
   `Stokd: link Solana wallet ${solana} to Base wallet ${wallet.toLowerCase()}`;
+
+/** What the linked Solana key signs to let deliveries move to another address. Names all three. */
+export const relinkMessage = (from: string, to: string, wallet: string) =>
+  `Stokd: move deliveries for Base wallet ${wallet.toLowerCase()} from Solana wallet ${from} to ${to}`;
+
+/** A Solana signature, hex or base58. */
+const solanaSignature = z.string().min(64).max(200);
+
+/** True when `signature` is the key of Solana address `address` signing `message`. */
+function signedBy(address: string, signature: string, message: string): boolean {
+  try {
+    const pub = base58.decode(address);
+    const sig = /^[0-9a-f]+$/i.test(signature) ? Buffer.from(signature, 'hex') : base58.decode(signature);
+    return pub.length === 32 && sig.length === 64 && ed25519.verify(sig, new TextEncoder().encode(message), pub);
+  } catch {
+    return false;
+  }
+}
 
 async function me(address: string) {
   const user = await db.query.users.findFirst({ where: eq(schema.users.address, address) });
@@ -46,25 +65,46 @@ export async function xstockRoutes(app: FastifyInstance) {
 
     authed.get('/v1/me/solana', async (req) => ({ address: (await me(req.address)).solanaAddress ?? null }));
 
-    // Link the person's Solana address, proven by a signature from its key over linkMessage.
+    // Link the person's Solana address, proven by a signature from its key over linkMessage. Once one is linked,
+    // a session alone can't move deliveries elsewhere: switching to another address also needs the linked key's
+    // signature over relinkMessage. The app derives both keys from the same 12 words, so it never has to.
     authed.put('/v1/me/solana', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
-      const body = parse(z.object({ address: solanaAddress, signature: z.string().min(64).max(200) }), req.body);
+      const body = parse(
+        z.object({ address: solanaAddress, signature: solanaSignature, previousSignature: solanaSignature.optional() }),
+        req.body,
+      );
       const user = await me(req.address);
-      let ok = false;
-      try {
-        const pub = base58.decode(body.address);
-        const sig = /^[0-9a-f]+$/i.test(body.signature) ? Buffer.from(body.signature, 'hex') : base58.decode(body.signature);
-        ok = pub.length === 32 && sig.length === 64 && ed25519.verify(sig, new TextEncoder().encode(linkMessage(body.address, req.address)), pub);
-      } catch {
-        ok = false;
+      if (!signedBy(body.address, body.signature, linkMessage(body.address, req.address))) {
+        throw new HttpError(401, 'bad_signature', 'That signature doesn’t match the Solana address');
       }
-      if (!ok) throw new HttpError(401, 'bad_signature', 'That signature doesn’t match the Solana address');
+      const previous = user.solanaAddress;
+      if (previous === body.address) return { address: body.address };
+      if (previous) {
+        if (!body.previousSignature) {
+          throw new HttpError(409, 'solana_linked', 'Another Solana address is already linked. Sign with it to switch.');
+        }
+        if (!signedBy(previous, body.previousSignature, relinkMessage(previous, body.address, req.address))) {
+          throw new HttpError(401, 'bad_signature', 'That signature doesn’t match the Solana address linked now');
+        }
+      }
       const taken = await db.query.users.findFirst({
         where: and(eq(schema.users.solanaAddress, body.address), ne(schema.users.id, user.id)),
         columns: { id: true },
       });
       if (taken) throw new HttpError(409, 'solana_taken', 'That Solana address is linked to another account');
-      await db.update(schema.users).set({ solanaAddress: body.address, updatedAt: new Date() }).where(eq(schema.users.id, user.id));
+      // Only from the address checked above: two switches at once can't both win.
+      const moved = await db
+        .update(schema.users)
+        .set({ solanaAddress: body.address, updatedAt: new Date() })
+        .where(and(eq(schema.users.id, user.id), previous ? eq(schema.users.solanaAddress, previous) : isNull(schema.users.solanaAddress)))
+        .returning({ id: schema.users.id });
+      if (moved.length === 0) throw new HttpError(409, 'solana_changed', 'The linked Solana address just changed. Try again.');
+      if (previous) {
+        await notifyUsers(`solana:${user.id}:${body.address}`, [user.id], {
+          title: 'Solana address changed',
+          body: `Stocks you buy now go to ${body.address.slice(0, 4)}…${body.address.slice(-4)}. If this wasn’t you, contact support.`,
+        }).catch((err) => req.log.warn({ err }, 'solana relink push failed'));
+      }
       return { address: body.address };
     });
 
