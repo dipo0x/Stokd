@@ -42,6 +42,12 @@ const schema = z.object({
   DATABASE_URL: z.string().url(),
 
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
+  /**
+   * Whether the old 30-day session tokens still work. On by default: app builds from before refresh tokens
+   * (and a website tab opened before the switch) send no X-Stokd-Client header and only know that token.
+   * Turn it off once those builds are gone; every session is then a 15-minute access token plus a refresh token.
+   */
+  LEGACY_SESSIONS: z.stringbool().default(true),
   SIWE_DOMAIN: z.string().min(1),
   /**
    * Other domains a wallet may put in a sign-in message it writes itself (comma separated). Empty by default:
