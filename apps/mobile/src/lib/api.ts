@@ -414,19 +414,13 @@ async function readSecure(key: string) {
 }
 
 /**
- * Swaps the session for a fresh 30-day one, so opening the app at least once a month keeps you
- * signed in for good. Also re-saves it with the current keychain setting. Failures are ignored:
- * the old token still works until it expires.
+ * Renews the session on launch (refresh-token rotation), which also re-saves it with the current keychain
+ * setting. A refresh token is good for 30 days from its last use, so opening the app at least once a month keeps
+ * you signed in. Failures are ignored here: a request that gets a 401 renews or signs back in by itself.
  */
 async function refreshSession() {
-  try {
-    const res = await request<{ token: string; address: string }>('/v1/auth/refresh', { method: 'POST' });
-    token = res.token;
-    await SecureStore.setItemAsync(TOKEN_KEY, res.token, KEYCHAIN);
-    await SecureStore.setItemAsync(ADDRESS_KEY, res.address, KEYCHAIN);
-  } catch (err) {
-    console.warn('[session] could not refresh the session:', err instanceof Error ? err.message : err);
-  }
+  const r = await renewSession();
+  if (r !== 'ok') console.warn(`[session] could not renew the session at launch (${r})`);
 }
 
 /** The wallet address a session token was issued for (its `sub`), without verifying it. */
