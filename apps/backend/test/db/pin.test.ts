@@ -22,6 +22,13 @@ vi.mock('../../src/db/client.js', async () => {
     },
   };
 });
+const pushes = vi.hoisted(() => [] as string[]);
+vi.mock('../../src/push/expo.js', async (importActual) => ({
+  ...(await importActual<typeof import('../../src/push/expo.js')>()),
+  notifyUsers: async (key: string) => {
+    pushes.push(key);
+  },
+}));
 vi.mock('../../src/cache.js', async (importActual) => ({
   ...(await importActual<typeof import('../../src/cache.js')>()),
   fresh: (_k: string, _t: number, load: () => Promise<unknown>) => load(),
@@ -50,7 +57,9 @@ afterAll(async () => {
   await pg?.close();
 });
 
-const verify = (pin: string) => app.inject({ method: 'POST', url: '/v1/me/pin/verify', headers: auth, payload: { pin } });
+// A new IP per guess: the per-IP rate limit is not what these tests are about.
+let ip = 0;
+const verify = (pin: string) => app.inject({ method: 'POST', url: '/v1/me/pin/verify', headers: auth, payload: { pin }, remoteAddress: `10.1.0.${++ip % 250}` });
 
 describe('PIN lockout', () => {
   it('a burst of parallel wrong guesses gets no more than 5 checks', async () => {
@@ -72,5 +81,45 @@ describe('PIN lockout', () => {
     expect((await verify('4821')).json()).toEqual({ ok: true, left: 5 });
     const { rows } = await pg.query<{ pin_tries: number }>('select pin_tries from users where address = $1', [WALLET]);
     expect(rows[0]!.pin_tries).toBe(0);
+  });
+});
+
+describe('clearing wrong tries without the PIN', () => {
+  const reset = () => app.inject({ method: 'POST', url: '/v1/me/pin/reset-tries', headers: auth });
+  const tries = async () => (await pg.query<{ pin_tries: number }>('select pin_tries from users where address = $1', [WALLET])).rows[0]!.pin_tries;
+
+  it('changes nothing, and uses up nothing, when there are no wrong tries', async () => {
+    await app.inject({ method: 'PUT', url: '/v1/me/pin', headers: auth, payload: { pin: '4821' } });
+    for (let i = 0; i < 3; i++) expect((await reset()).statusCode).toBe(204);
+    const { rows } = await pg.query<{ pin_reset_at: Date | null }>('select pin_reset_at from users where address = $1', [WALLET]);
+    expect(rows[0]!.pin_reset_at).toBeNull();
+  });
+
+  it('clears them once a day, so a session alone gets about 10 guesses a day', async () => {
+    for (let i = 0; i < 5; i++) await verify(String(2000 + i));
+    expect((await verify('2005')).statusCode).toBe(423);
+    expect((await reset()).statusCode).toBe(204);
+    expect(await tries()).toBe(0);
+    for (let i = 0; i < 5; i++) await verify(String(3000 + i));
+    const again = await reset();
+    expect(again.statusCode).toBe(429);
+    expect(again.json().error).toBe('pin_reset_wait');
+    expect((await verify('4821')).statusCode).toBe(423);
+  });
+
+  it('clears them again a day later', async () => {
+    await pg.query(`update users set pin_reset_at = now() - interval '25 hours' where address = $1`, [WALLET]);
+    expect((await reset()).statusCode).toBe(204);
+    expect((await verify('4821')).json()).toEqual({ ok: true, left: 5 });
+  });
+
+  it('tells the person when an existing PIN is changed, not when the first one is set', async () => {
+    pushes.length = 0;
+    await app.inject({ method: 'PUT', url: '/v1/me/pin', headers: auth, payload: { pin: '1357' } });
+    expect(pushes).toHaveLength(1);
+    expect(pushes[0]).toMatch(/^pin:/);
+    await pg.query(`update users set pin_hash = null where address = $1`, [WALLET]);
+    await app.inject({ method: 'PUT', url: '/v1/me/pin', headers: auth, payload: { pin: '2468' } });
+    expect(pushes).toHaveLength(1);
   });
 });
