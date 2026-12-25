@@ -163,6 +163,12 @@ export async function buildServer() {
     }
     const { statusCode, message } = err as { statusCode?: number; message?: string };
     if (statusCode && statusCode < 500) {
+      // A framework error's message can quote the request (a JSON parse error shows part of the body, which may
+      // hold a token). In production the client gets a fixed message; the detail stays in the log.
+      if (env.NODE_ENV === 'production') {
+        req.log.info({ err: { code: (err as { code?: string }).code, statusCode } }, 'rejected request');
+        return reply.code(statusCode).send({ error: 'bad_request', message: 'The request could not be processed' });
+      }
       return reply.code(statusCode).send({ error: 'bad_request', message });
     }
     req.log.error({ err }, 'unhandled error');
