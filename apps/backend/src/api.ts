@@ -16,6 +16,12 @@ import { warmXStocks } from './xstocks/index.js';
 
 const app = await buildServer();
 
+// PINs are peppered with a key derived from JWT_SECRET until PIN_PEPPER is set, and then rotating JWT_SECRET
+// would stop every PIN (auth/keys.ts).
+if (env.NODE_ENV === 'production' && !env.PIN_PEPPER) {
+  app.log.warn('PIN_PEPPER is not set: account PINs are tied to JWT_SECRET. Set it (openssl rand -hex 32) and keep it.');
+}
+
 /** Set on SIGTERM: readiness fails at once so no new traffic is routed here while in-flight requests finish. */
 let draining = false;
 
