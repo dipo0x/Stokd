@@ -18,6 +18,12 @@ export const SESSION_ENDED = 'stokd:session-ended';
 export const RESTRICTED = 'stokd:restricted';
 export type RestrictedDetail = { code: string; message: string; path: string };
 let token: string | null = null;
+/** Goes up every time this browser's session changes (sign-in, sign-out), so caches tied to a session can tell. */
+let epoch = 0;
+export const sessionEpoch = () => epoch;
+export const bumpSessionEpoch = () => {
+  epoch++;
+};
 
 /** Seconds-since-epoch expiry from the session JWT's payload; null when it can't be read. */
 function expiryOf(jwt: string): number | null {
@@ -48,6 +54,7 @@ export function getToken() {
   return token;
 }
 export function setToken(t: string | null) {
+  if (t !== token) bumpSessionEpoch();
   token = t;
   try {
     if (t) localStorage.setItem(TOKEN_KEY, t);
