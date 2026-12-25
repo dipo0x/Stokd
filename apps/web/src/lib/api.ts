@@ -124,7 +124,8 @@ export async function request<T>(
 }
 
 // ---------------------------------------------------------------- types (mirror the backend)
-export type User = { id: string; address: string; handle: string | null; avatar: string | null; country: string | null; createdAt: string };
+/** `portfolioPublic`: whether others can see this account's portfolio. Absent from servers before the setting: public. */
+export type User = { id: string; address: string; handle: string | null; avatar: string | null; country: string | null; createdAt: string; portfolioPublic?: boolean };
 export type Session = { address: string; user: User | null };
 export type PublicUser = { address: string; handle: string | null; avatar: string | null };
 
@@ -289,7 +290,9 @@ export type WalletPosition = {
 export type WalletPositions = { positions: WalletPosition[]; total: number; balancesFrom: 'alchemy' | 'moralis' | 'rpc' | null; profitFrom: 'moralis' | null };
 
 export type Portfolio = {
-  user: PublicUser & { country: string | null; joinedAt: string };
+  user: PublicUser & { country?: string | null; joinedAt: string };
+  /** The owner made it private: anyone else gets no money in it; the owner gets everything, and this flag. */
+  private?: boolean;
   holdings: Holding[];
   invested: string;
   openSeats: number;
@@ -389,6 +392,7 @@ type Api = {
   squads: (q?: string) => Promise<OpenSquad[]>;
   squad: (id: string) => Promise<SquadDetail>;
   portfolio: (handle: string) => Promise<Portfolio>;
+  setPortfolioPublic: (value: boolean) => Promise<{ public: boolean }>;
   positions: () => Promise<WalletPositions>;
   stockDetail: (a: string) => Promise<StockDetail>;
   chart: (a: string, range: ChartRange) => Promise<{ range: ChartRange; points: ChartPoint[] | null; summary: RangeSummary | null; source?: ChartSource | null }>;
@@ -490,6 +494,7 @@ export const api: Api = {
   squads: (q = 'status=open&limit=50') => request<{ squads: OpenSquad[] }>(`/v1/squads?${q}`).then((r) => r.squads),
   squad: (id: string) => request<SquadDetail>(`/v1/squads/${id}`),
   portfolio: (handle: string) => request<Portfolio>(`/v1/users/${encodeURIComponent(handle)}/portfolio`),
+  setPortfolioPublic: (value) => request<{ public: boolean }>('/v1/me/portfolio-visibility', { method: 'PUT', body: { public: value } }),
   positions: () => request<WalletPositions>('/v1/me/positions'),
   stockDetail: (a: string) => request<StockDetail>(`/v1/stocks/${a}/detail`).then((d) => ({ ...d, chain: d.chain ?? 'base', xstock: d.xstock ?? null })),
   chart: (a: string, range: ChartRange) =>
