@@ -230,9 +230,13 @@ async function send<T>(path: string, init: RequestInit): Promise<T> {
   try {
     return await sendOnce<T>(path, init);
   } catch (err) {
-    // A rejected session on a normal request: sign back in with the wallet here (the session only; the wallet is
-    // never touched) and try once more. Sign-in calls themselves are excluded, so this can't loop.
-    if (!(err instanceof ApiError) || err.status !== 401 || path.startsWith('/v1/auth/') || !token) throw err;
+    // A rejected session on a normal request. First renew it with the refresh token (the access token only lasts
+    // 15 minutes); failing that, sign back in with the wallet here (the session only; the wallet is never touched).
+    // Either way, try once more. Sign-in calls themselves are excluded, so this can't loop.
+    if (!(err instanceof ApiError) || err.status !== 401 || path.startsWith('/v1/auth/') || path.startsWith('/auth/') || !token) throw err;
+    const renewed = await renewSession();
+    if (renewed === 'ok') return sendOnce<T>(path, init);
+    if (renewed === 'offline') throw new ApiError(0, 'offline', t('errors.offline'));
     const signedBack = await signBackIn().catch((e) => {
       // Offline or server trouble while signing back in: say that, not "signed out", so nobody is logged out for it.
       if (e instanceof ApiError && e.code === 'offline') throw e;
@@ -257,6 +261,7 @@ async function sendOnce<T>(path: string, init: RequestInit) {
     res = await fetch(API_URL + path, {
       method: init.method ?? 'GET',
       headers: {
+        ...CLIENT,
         ...(init.body !== undefined && { 'content-type': 'application/json' }),
         ...(token && { authorization: `Bearer ${token}` }),
       },
