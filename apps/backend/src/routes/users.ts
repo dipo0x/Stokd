@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, like, lt, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, isNull, like, lt, ne, or, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { erc20Abi, type Address } from 'viem';
 import { z } from 'zod';
@@ -329,6 +329,8 @@ export async function userRoutes(app: FastifyInstance) {
     // proves it's the owner (Face ID, or the current PIN) before it asks to change it; the server can't see that,
     // so a change is as strong as the session. Checking a PIN is counted here: MAX_PIN_TRIES wrong ones lock it
     // until a new one is set.
+    /** How often wrong PIN tries can be cleared without the PIN. */
+    const PIN_RESET_EVERY_MS = 24 * 60 * 60 * 1000;
     const pinBody = z.object({ pin: z.string().regex(/^\d{4}$/, 'PIN must be 4 digits') }).strict();
     const pinState = (u: { pinHash: string | null; pinTries: number }) => ({ set: !!u.pinHash, left: Math.max(0, MAX_PIN_TRIES - u.pinTries) });
 
@@ -364,10 +366,29 @@ export async function userRoutes(app: FastifyInstance) {
       return { ok: false, left: Math.max(0, MAX_PIN_TRIES - slot.pinTries) };
     });
 
-    // Face ID (or the phone passcode) proved it's the owner: wrong tries start over.
+    // Face ID (or the phone passcode) proved it's the owner: wrong tries start over. The server can't see Face ID,
+    // so this is only as strong as the session: clearing wrong tries is allowed once a day, or a stolen session
+    // could clear them after every 5 guesses and work through all 10,000 PINs. With no wrong tries it changes
+    // nothing and isn't counted (the phone calls it on every Face ID unlock). Past the daily one, the way back is
+    // the right PIN, or a new PIN.
     authed.post('/v1/me/pin/reset-tries', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
       const user = await currentUser(req.address);
-      await db.update(schema.users).set({ pinTries: 0 }).where(eq(schema.users.id, user.id));
+      const since = new Date(Date.now() - PIN_RESET_EVERY_MS);
+      const [cleared] = await db
+        .update(schema.users)
+        .set({ pinTries: 0, pinResetAt: new Date() })
+        .where(
+          and(
+            eq(schema.users.id, user.id),
+            gt(schema.users.pinTries, 0),
+            or(isNull(schema.users.pinResetAt), lt(schema.users.pinResetAt, since)),
+          ),
+        )
+        .returning({ id: schema.users.id });
+      if (!cleared) {
+        const now = await currentUser(req.address);
+        if (now.pinTries > 0) throw new HttpError(429, 'pin_reset_wait', 'Wrong tries were already cleared today. Enter your PIN, or set a new one.');
+      }
       return reply.code(204).send();
     });
 
