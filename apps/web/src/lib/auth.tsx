@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { api, ApiError, getToken, SESSION_ENDED, setToken, type Session, type User } from './api';
+import { api, ApiError, bumpSessionEpoch, SESSION_ENDED, setToken, type Session, type User } from './api';
 import { isPasskeyCancel, signInWithPasskey } from './passkey';
 import { setSignInMethod, signInMethod, walletProvider, type SignInMethod } from './wallet';
 import { clearSavedQueries } from './queryCache';
@@ -20,7 +20,7 @@ type State = {
   /** The passkey the iPhone app made (iCloud Keychain, or the phone over the browser's QR). */
   signInPasskey: () => Promise<void>;
   /** A session the phone approved by scanning the QR. */
-  adoptSession: (res: Session & { token: string }, method: SignInMethod) => void;
+  adoptSession: (res: Session & { token?: string }, method: SignInMethod) => void;
   signOut: () => void;
   /** Swap in the saved profile after the person edits it (picture, handle, country). */
   setProfile: (user: User) => void;
@@ -53,6 +53,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   /** Drops every trace of the session in this browser: token, saved address, cached personal data. */
   const forget = useCallback(() => {
     setToken(null);
+    bumpSessionEpoch();
     try {
       localStorage.removeItem(ADDRESS_KEY);
       localStorage.removeItem(USER_KEY);
@@ -68,9 +69,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Any request the API answers 401 ends the session here too (another tab signed out, the token expired).
   useEffect(() => {
-    // Signing out in another tab removes the shared token; follow it.
+    // Signing out in another tab removes the remembered address; follow it.
     const onStorage = (e: StorageEvent) => {
-      if (e.key === 'stokd:token' && e.newValue === null) forget();
+      if (e.key === ADDRESS_KEY && e.newValue === null) forget();
     };
     window.addEventListener(SESSION_ENDED, forget);
     window.addEventListener('storage', onStorage);
@@ -83,13 +84,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     setMethod(signInMethod());
     (async () => {
-      if (!getToken()) return setStatus('out');
-      // Seen this wallet and its profile before: open the app now, from what this browser remembers, and check the
-      // session underneath. Only a fresh browser (nothing remembered) waits for the API.
+      // The session itself is an HttpOnly cookie this code can't see. The remembered address says whether this
+      // browser signed in at all: without it, there's nothing to check.
       let remembered: string | null = null;
       try {
         remembered = localStorage.getItem(ADDRESS_KEY);
       } catch {}
+      if (!remembered) return setStatus('out');
+      // Seen this wallet and its profile before: open the app now, from what this browser remembers, and check the
+      // session underneath.
       const kept = remembered ? savedUser(remembered) : null;
       if (remembered && kept) {
         setAddress(remembered);
@@ -98,7 +101,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       try {
         const r = await api.refresh();
-        setToken(r.token);
+        if (r.token) setToken(r.token);
         setAddress(r.address);
         setUser(await api.me().catch(() => (kept ? kept.user : null)));
         setStatus('in');
@@ -124,8 +127,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {}
   }, [status, address, user]);
 
-  const adoptSession = useCallback((res: Session & { token: string }, how: SignInMethod) => {
-    setToken(res.token);
+  const adoptSession = useCallback((res: Session & { token?: string }, how: SignInMethod) => {
+    if (res.token) setToken(res.token);
+    bumpSessionEpoch();
     try {
       localStorage.setItem(ADDRESS_KEY, res.address);
     } catch {}
@@ -168,9 +172,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [adoptSession]);
 
   const signOut = useCallback(() => {
-    // Ask the server to end the session everywhere. Best effort: request() reads the token before its
-    // first await, so forgetting it right after still sends it; a failure (offline) is ignored.
-    if (getToken()) void api.logout().catch(() => {});
+    // Ask the server to end this session and clear its cookies. Best effort: request() reads what it sends
+    // before its first await, so forgetting the session right after is fine; a failure (offline) is ignored.
+    void api.logout().catch(() => {});
     const how = signInMethod();
     forget();
     // Also end the wallet's connection to this site, so the next sign-in asks again. Best effort.
