@@ -76,6 +76,8 @@ export async function stockExtraRoutes(app: FastifyInstance) {
             eq(squads.stock, row.address),
             eq(seats.refunded, false),
             isNotNull(users.handle),
+            // Named with what they hold, so only people whose portfolio is public.
+            eq(users.portfolioPublic, true),
           ),
         )
         .limit(500);
