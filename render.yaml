@@ -18,6 +18,11 @@ envVarGroups:
         value: info
       - key: JWT_SECRET
         sync: false
+      # Peppers account PINs. Set once and keep it: changing it stops every PIN hashed with it.
+      - key: PIN_PEPPER
+        sync: false
+      - key: AGENT_TOKEN_SECRET
+        sync: false
       - key: CORS_ORIGINS
         sync: false
       - key: API_PUBLIC_URL
