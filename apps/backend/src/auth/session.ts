@@ -6,6 +6,8 @@ import type { Address } from 'viem';
 import { drop, fresh } from '../cache.js';
 import { db, schema } from '../db/client.js';
 import { env } from '../env.js';
+import { ACCESS_COOKIE, readCookie } from './cookies.js';
+import { csrfOk } from './csrf.js';
 import { familyLive } from './refreshTokens.js';
 
 const secret = new TextEncoder().encode(env.JWT_SECRET);
@@ -108,23 +110,33 @@ declare module 'fastify' {
   }
 }
 
-/** preHandler: reject the request unless it carries a valid, unrevoked Bearer session. */
+/**
+ * preHandler: reject the request unless it carries a valid, unrevoked session. The Expo app (and older
+ * builds) send a Bearer header; the website sends the HttpOnly `stokd_at` cookie, and a cookie-authenticated
+ * write must also pass the CSRF check (auth/csrf.ts). A Bearer header wins when both are present.
+ */
 export async function requireAuth(req: FastifyRequest, reply: FastifyReply) {
   const header = req.headers.authorization;
-  if (!header?.startsWith('Bearer ')) {
-    return reply.code(401).send({ error: 'unauthorized', message: 'Missing bearer token' });
+  const fromCookie = header?.startsWith('Bearer ') ? undefined : readCookie(req, ACCESS_COOKIE);
+  const jwt = header?.startsWith('Bearer ') ? header.slice(7) : fromCookie;
+  if (!jwt) {
+    return reply.code(401).send({ error: 'unauthorized', message: 'Missing session' });
+  }
+  if (fromCookie && !csrfOk(req)) {
+    return reply.code(403).send({ error: 'csrf', message: 'This request did not come from the Stokd website' });
   }
   let sub: string;
   let iat: number;
   let family: string | null = null;
   try {
-    const { payload } = await jwtVerify(header.slice(7), secret, { issuer: ISSUER, algorithms: ['HS256'], requiredClaims: ['sub', 'exp', 'iat'] });
+    const { payload } = await jwtVerify(jwt, secret, { issuer: ISSUER, algorithms: ['HS256'], requiredClaims: ['sub', 'exp', 'iat'] });
     // Session tokens carry a wallet and nothing else; agent (MCP) tokens have another issuer and a `cid`.
     if (!payload.sub || !ADDRESS.test(payload.sub) || 'cid' in payload || typeof payload.iat !== 'number') throw new Error('not a session token');
     if (payload.typ === 'access') {
       if (typeof payload.sid !== 'string' || !payload.sid) throw new Error('access token without a family');
       family = payload.sid;
-    } else if (payload.typ !== undefined || !env.LEGACY_SESSIONS) {
+    } else if (payload.typ !== undefined || !env.LEGACY_SESSIONS || fromCookie) {
+      // Cookies only ever hold access tokens; an old 30-day token is a Bearer header or nothing.
       throw new Error('not a session token');
     }
     sub = payload.sub;
