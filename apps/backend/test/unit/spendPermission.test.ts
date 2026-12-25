@@ -189,7 +189,7 @@ describe('agent-limits body', () => {
   });
 
   it('compares wallet, spender and token case-insensitively', () => {
-    expect(problem(body(), { ...ctx, address: ctx.address.toUpperCase().replace('0X', '0x'), usdc: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913' })).toBeNull();
+    expect(problem(body(), { ...ctx, address: ctx.address.toUpperCase().replace('0X', '0x') as `0x${string}`, usdc: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913' })).toBeNull();
   });
 
   it('needs a daily period and the signed cap to equal the daily cap', () => {
