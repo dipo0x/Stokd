@@ -83,6 +83,8 @@ export const users = pgTable(
     pinTries: integer().notNull().default(0),
     /** When wrong PIN tries were last cleared without the PIN (Face ID on the phone). Allowed once a day. */
     pinResetAt: timestamp({ withTimezone: true }),
+    /** Whether others see this person's holdings, amounts and performance. They always see their own. */
+    portfolioPublic: boolean().notNull().default(true),
     /** Where the profile was first created: the website or the iOS / Android app. Set once, never changed. Null: before this was recorded. */
     signupSource: text(),
     createdAt: createdAt(),
