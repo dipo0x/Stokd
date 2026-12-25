@@ -5,6 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
 import { requireAuth } from '../auth/session.js';
+import { intentFor, rememberIntent } from '../xstocks/intents.js';
 import { db, schema } from '../db/client.js';
 import { assertCanTrade } from '../geo/eligibility.js';
 import { assertBuyingOpen } from '../market/session.js';
@@ -76,6 +77,8 @@ export async function xstockRoutes(app: FastifyInstance) {
       const user = await me(req.address);
       if (!user.solanaAddress) throw new HttpError(409, 'no_solana', 'Open the Stokd app once to set up where these stocks are kept');
       const built = await buildBuy(req.address, user.solanaAddress, mint, amount);
+      // Only a request id handed out here, to this account, can be recorded as this account's order.
+      await rememberIntent(user.id, built.requestId, mint, amount);
       return { ...built, recipient: user.solanaAddress };
     });
 
@@ -87,11 +90,14 @@ export async function xstockRoutes(app: FastifyInstance) {
         req.body,
       );
       const user = await me(req.address);
-      const stock = await xstockByMint(body.mint);
+      // The mint and the amount are what this server quoted for this account, never what the client says now.
+      const intent = await intentFor(user.id, body.requestId);
+      if (intent.mint !== body.mint) throw new HttpError(409, 'unknown_order', 'This order was for another stock');
+      const stock = await xstockByMint(intent.mint);
       const status = await relayStatus(body.requestId).catch(() => ({ status: 'pending', baseTx: null, solanaTx: null }));
       await db
         .insert(schema.xstockOrders)
-        .values({ requestId: body.requestId.toLowerCase(), userId: user.id, symbol: stock.symbol, mint: body.mint, amountIn: body.amountIn, amountOut: body.amountOut ?? null, ...status })
+        .values({ requestId: body.requestId.toLowerCase(), userId: user.id, symbol: stock.symbol, mint: intent.mint, amountIn: intent.amountIn, amountOut: body.amountOut ?? null, ...status })
         .onConflictDoNothing();
       return reply.code(201).send({ requestId: body.requestId.toLowerCase(), ...status });
     });
