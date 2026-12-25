@@ -770,6 +770,27 @@ export const agentLimits = pgTable(
 );
 
 /**
+ * Every Relay buy this server built, and for whom. An order is recorded (xstock_orders) only for a request id
+ * found here under the same user: a request id is public on chain, so otherwise anyone could file someone
+ * else's purchase as their own and get Stokd's receipt for it. The amount is the one the server quoted.
+ */
+export const relayIntents = pgTable(
+  'relay_intents',
+  {
+    requestId: text().primaryKey(),
+    userId: uuid().notNull().references(() => users.id, { onDelete: 'cascade' }),
+    mint: text().notNull(),
+    amountIn: uint().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index().on(t.createdAt),
+    check('relay_intents_request_id_format', sql`${t.requestId} ~ '^0x[0-9a-f]{64}$'`),
+    check('relay_intents_amount_in_nonneg', sql`${t.amountIn} >= 0`),
+  ],
+);
+
+/**
  * A buy of a stock that isn't on Base: USDC paid on Base, the xStock delivered on Solana by Relay. Both
  * transactions are kept so the buy can be proven on each chain.
  */
