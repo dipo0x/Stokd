@@ -15,7 +15,7 @@ const SAFE = new Set(['GET', 'HEAD', 'OPTIONS']);
 /** Whether `origin` is listed in CORS_ORIGINS, compared exactly. */
 export function allowedOrigin(origin: string | undefined): boolean {
   if (!origin) return false;
-  return env.CORS_ORIGINS.some((o) => typeof o === 'string' && o === origin);
+  return env.CORS_ORIGINS.includes(origin);
 }
 
 /** Who is calling, from X-Stokd-Client: the website, the Expo app, or an older build that doesn't say. */
