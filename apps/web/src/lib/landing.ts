@@ -99,7 +99,9 @@ export function spark(values: number[] | null, w = 80, h = 26) {
 }
 
 export type LPortfolio = {
-  user: { address: string; handle: string; avatar: string | null; country: string | null; joinedAt: string };
+  user: { address: string; handle: string; avatar: string | null; country?: string | null; joinedAt: string };
+  /** The owner made it private: no money in it here. */
+  private?: boolean;
   holdings: { stock: string; symbol: string | null; name: string | null; invested: string; squads: number }[];
   invested: string;
   openSeats: number;
