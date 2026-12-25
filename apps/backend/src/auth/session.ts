@@ -112,21 +112,21 @@ declare module 'fastify' {
   }
 }
 
+type SessionCheck =
+  | { ok: true; address: Address; iat: number; family: string | null }
+  | { ok: false; status: 401 | 403; error: string; message: string };
+
 /**
- * preHandler: reject the request unless it carries a valid, unrevoked session. The Expo app (and older
- * builds) send a Bearer header; the website sends the HttpOnly `stokd_at` cookie, and a cookie-authenticated
- * write must also pass the CSRF check (auth/csrf.ts). A Bearer header wins when both are present.
+ * Whether the request carries a valid, unrevoked session, and whose. The Expo app (and older builds) send a
+ * Bearer header; the website sends the HttpOnly `stokd_at` cookie, and a cookie-authenticated write must also
+ * pass the CSRF check (auth/csrf.ts). A Bearer header wins when both are present.
  */
-export async function requireAuth(req: FastifyRequest, reply: FastifyReply) {
+async function checkSession(req: FastifyRequest): Promise<SessionCheck> {
   const header = req.headers.authorization;
   const fromCookie = header?.startsWith('Bearer ') ? undefined : readCookie(req, ACCESS_COOKIE);
   const jwt = header?.startsWith('Bearer ') ? header.slice(7) : fromCookie;
-  if (!jwt) {
-    return reply.code(401).send({ error: 'unauthorized', message: 'Missing session' });
-  }
-  if (fromCookie && !csrfOk(req)) {
-    return reply.code(403).send({ error: 'csrf', message: 'This request did not come from the Stokd website' });
-  }
+  if (!jwt) return { ok: false, status: 401, error: 'unauthorized', message: 'Missing session' };
+  if (fromCookie && !csrfOk(req)) return { ok: false, status: 403, error: 'csrf', message: 'This request did not come from the Stokd website' };
   let sub: string;
   let iat: number;
   let family: string | null = null;
@@ -144,20 +144,30 @@ export async function requireAuth(req: FastifyRequest, reply: FastifyReply) {
     sub = payload.sub;
     iat = payload.iat;
   } catch {
-    return reply.code(401).send({ error: 'unauthorized', message: 'Invalid or expired token' });
+    return { ok: false, status: 401, error: 'unauthorized', message: 'Invalid or expired token' };
   }
+  const revoked = { ok: false, status: 401, error: 'session_revoked', message: 'This session was signed out. Sign in again.' } as const;
   // Signing out one device revokes its family: its access tokens stop here, not 15 minutes later.
-  if (family && !(await familyLive(family))) {
-    return reply.code(401).send({ error: 'session_revoked', message: 'This session was signed out. Sign in again.' });
-  }
+  if (family && !(await familyLive(family))) return revoked;
   // Outside the try above: a database error here must surface as a server error, not pass as valid
   // and not read as "signed out" either.
   const cutoff = await sessionCutoff(sub);
   // iat is whole seconds, so a token issued in the same second as the cutoff counts as before it.
-  if (cutoff !== null && iat * 1000 < cutoff) {
-    return reply.code(401).send({ error: 'session_revoked', message: 'This session was signed out. Sign in again.' });
-  }
-  req.address = sub as Address;
-  req.sessionIssuedAt = iat;
-  req.sessionFamily = family;
+  if (cutoff !== null && iat * 1000 < cutoff) return revoked;
+  return { ok: true, address: sub as Address, iat, family };
+}
+
+/** preHandler: reject the request unless it carries a valid, unrevoked session (checkSession). */
+export async function requireAuth(req: FastifyRequest, reply: FastifyReply) {
+  const s = await checkSession(req);
+  if (!s.ok) return reply.code(s.status).send({ error: s.error, message: s.message });
+  req.address = s.address;
+  req.sessionIssuedAt = s.iat;
+  req.sessionFamily = s.family;
+}
+
+/** Who is signed in on a public route, or null for anyone else (no session, or one that is no longer good). */
+export async function viewerAddress(req: FastifyRequest): Promise<Address | null> {
+  const s = await checkSession(req);
+  return s.ok ? s.address : null;
 }
