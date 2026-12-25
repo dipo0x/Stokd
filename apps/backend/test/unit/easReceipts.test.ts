@@ -115,7 +115,11 @@ describe('reading the delivery on Solana', () => {
     expect(readDelivery(t, mint, 'BUYER')).toEqual({ owner: 'BUYER', amount: 135_123_456n, decimals: 8, deliveredAt: 1_795_400_000, tokenAccount: null });
     const keyed = { ...t, transaction: { message: { accountKeys: [{ pubkey: 'FEE' }, { pubkey: 'SOLVER-ATA' }, { pubkey: 'BUYER-ATA' }] } } };
     expect(readDelivery(keyed, mint, 'BUYER')).toMatchObject({ tokenAccount: 'BUYER-ATA' });
-    expect(readDelivery(t, mint, null)).toMatchObject({ owner: 'BUYER' });
+  });
+  it('counts no delivery to anyone but the buyer, even when only one address received the token', () => {
+    const t = tx([], [bal(2, 'SOMEONE-ELSE', '135123456')]);
+    expect(readDelivery(t, mint, 'BUYER')).toHaveProperty('problem');
+    expect(readDelivery(t, mint, null)).toHaveProperty('problem');
   });
   it('counts only the increase when the buyer already held some', () => {
     const t = tx([bal(2, 'BUYER', '100')], [bal(2, 'BUYER', '350')]);
