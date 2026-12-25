@@ -6,6 +6,7 @@ import type { Address } from 'viem';
 import { drop, fresh } from '../cache.js';
 import { db, schema } from '../db/client.js';
 import { env } from '../env.js';
+import { familyLive } from './refreshTokens.js';
 
 const secret = new TextEncoder().encode(env.JWT_SECRET);
 const ISSUER = 'stokd';
@@ -16,6 +17,21 @@ const ADDRESS = /^0x[0-9a-f]{40}$/;
 const CUTOFF_TTL_S = 60;
 const cutoffKey = (address: string) => `session-cutoff:${address}`;
 
+/** Access tokens: 15 minutes, renewed through /auth/refresh with a refresh token (auth/refreshTokens.ts). */
+export const ACCESS_TTL_SECONDS = 15 * 60;
+
+/** A 15-minute access token for one sign-in (refresh-token family `familyId`). */
+export async function issueAccessToken(address: Address | string, familyId: string): Promise<string> {
+  return new SignJWT({ typ: 'access', sid: familyId })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setSubject(address.toLowerCase())
+    .setIssuer(ISSUER)
+    .setIssuedAt()
+    .setExpirationTime(`${ACCESS_TTL_SECONDS}s`)
+    .sign(secret);
+}
+
+/** The old 30-day session token, for clients that predate refresh tokens (LEGACY_SESSIONS). */
 export async function issueSession(address: Address): Promise<string> {
   return new SignJWT({})
     .setProtectedHeader({ alg: 'HS256' })
@@ -87,6 +103,8 @@ declare module 'fastify' {
     address: Address;
     /** When the session token was issued (its `iat`, in seconds). Set by `requireAuth`. */
     sessionIssuedAt: number;
+    /** The refresh-token family of this sign-in, or null for an old 30-day token. Set by `requireAuth`. */
+    sessionFamily: string | null;
   }
 }
 
@@ -98,14 +116,25 @@ export async function requireAuth(req: FastifyRequest, reply: FastifyReply) {
   }
   let sub: string;
   let iat: number;
+  let family: string | null = null;
   try {
     const { payload } = await jwtVerify(header.slice(7), secret, { issuer: ISSUER, algorithms: ['HS256'], requiredClaims: ['sub', 'exp', 'iat'] });
     // Session tokens carry a wallet and nothing else; agent (MCP) tokens have another issuer and a `cid`.
     if (!payload.sub || !ADDRESS.test(payload.sub) || 'cid' in payload || typeof payload.iat !== 'number') throw new Error('not a session token');
+    if (payload.typ === 'access') {
+      if (typeof payload.sid !== 'string' || !payload.sid) throw new Error('access token without a family');
+      family = payload.sid;
+    } else if (payload.typ !== undefined || !env.LEGACY_SESSIONS) {
+      throw new Error('not a session token');
+    }
     sub = payload.sub;
     iat = payload.iat;
   } catch {
     return reply.code(401).send({ error: 'unauthorized', message: 'Invalid or expired token' });
+  }
+  // Signing out one device revokes its family: its access tokens stop here, not 15 minutes later.
+  if (family && !(await familyLive(family))) {
+    return reply.code(401).send({ error: 'session_revoked', message: 'This session was signed out. Sign in again.' });
   }
   // Outside the try above: a database error here must surface as a server error, not pass as valid
   // and not read as "signed out" either.
@@ -116,4 +145,5 @@ export async function requireAuth(req: FastifyRequest, reply: FastifyReply) {
   }
   req.address = sub as Address;
   req.sessionIssuedAt = iat;
+  req.sessionFamily = family;
 }
