@@ -24,7 +24,12 @@ function resolveBaseUrl() {
 export const API_URL = resolveBaseUrl();
 
 const TIMEOUT_MS = 10_000;
+/** The 15-minute access token (a 30-day one on builds from before refresh tokens). */
 const TOKEN_KEY = 'stokd.session';
+/** The 30-day refresh token, spent on every renewal (POST /auth/refresh). Keychain only, never AsyncStorage. */
+const REFRESH_KEY = 'stokd.refresh';
+/** Tells the API this is the app: it answers sign-ins with an access and a refresh token, never cookies. */
+const CLIENT = { 'x-stokd-client': 'mobile' };
 const ADDRESS_KEY = 'stokd.address';
 /** Last profile we saw, so a relaunch without signal still lands on the right screen. */
 const USER_KEY = 'stokd.user';
@@ -152,6 +157,51 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       releaseIdleSlot();
     }
   }
+}
+
+type Renewal = 'ok' | 'rejected' | 'offline';
+let renewing: Promise<Renewal> | null = null;
+
+/**
+ * Spends the refresh token for a new access and refresh token, and stores both in the keychain. One at a time,
+ * however many requests ask: the API treats a refresh token presented twice as stolen and signs the session out.
+ * A phone updated from a build without refresh tokens has only the old 30-day token: that is swapped here, once,
+ * for a refresh token. 'rejected' means the session is over; 'offline' means try again later.
+ */
+function renewSession(): Promise<Renewal> {
+  renewing ??= (async (): Promise<Renewal> => {
+    const refreshToken = await SecureStore.getItemAsync(REFRESH_KEY, KEYCHAIN).catch(() => null);
+    const current = token ?? (await SecureStore.getItemAsync(TOKEN_KEY, KEYCHAIN).catch(() => null));
+    if (!refreshToken && !current) return 'rejected';
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+    let res: Response;
+    try {
+      res = await fetch(`${API_URL}/auth/refresh`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...CLIENT, ...(!refreshToken && current ? { authorization: `Bearer ${current}` } : {}) },
+        body: JSON.stringify(refreshToken ? { refreshToken } : {}),
+        signal: controller.signal,
+      });
+    } catch {
+      return 'offline';
+    } finally {
+      clearTimeout(timer);
+    }
+    if (!res.ok) return res.status === 401 || res.status === 403 ? 'rejected' : 'offline';
+    const data = (await res.json().catch(() => null)) as { token?: string; refreshToken?: string; address?: string } | null;
+    if (!data?.token || !data.refreshToken) return 'offline';
+    token = data.token;
+    await Promise.all([
+      SecureStore.setItemAsync(TOKEN_KEY, data.token, KEYCHAIN),
+      SecureStore.setItemAsync(REFRESH_KEY, data.refreshToken, KEYCHAIN),
+      data.address ? SecureStore.setItemAsync(ADDRESS_KEY, data.address, KEYCHAIN) : undefined,
+    ]);
+    return 'ok';
+  })().finally(() => {
+    renewing = null;
+  });
+  return renewing;
 }
 
 /**
