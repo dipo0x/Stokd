@@ -334,21 +334,23 @@ export async function getSignInMessage(address: string) {
 }
 
 export async function verifySignIn(message: string, signature: string): Promise<Session> {
-  const res = await request<Session & { token: string }>('/v1/auth/verify', {
+  const res = await request<Session & { token: string; refreshToken?: string }>('/v1/auth/verify', {
     method: 'POST',
     body: { message, signature },
   });
   return startSession(res);
 }
 
-/** Keeps a fresh session from the server: token, address and profile, in memory and the keychain. */
-async function startSession(res: Session & { token: string }): Promise<Session> {
+/** Keeps a fresh session from the server: access and refresh tokens, address and profile, in memory and the keychain. */
+async function startSession(res: Session & { token: string; refreshToken?: string }): Promise<Session> {
   token = res.token;
   // Another wallet may have been signed in on this phone before; none of its data carries over.
   forgetAccount();
   if (res.user) setCached('me', res.user);
   await Promise.all([
     SecureStore.setItemAsync(TOKEN_KEY, res.token, KEYCHAIN),
+    // A server from before refresh tokens sends none: drop any left from an earlier sign-in, it belongs to that one.
+    res.refreshToken ? SecureStore.setItemAsync(REFRESH_KEY, res.refreshToken, KEYCHAIN) : SecureStore.deleteItemAsync(REFRESH_KEY, KEYCHAIN),
     SecureStore.setItemAsync(ADDRESS_KEY, res.address, KEYCHAIN),
     rememberUser(res.user),
   ]);
@@ -365,7 +367,7 @@ export function passkeyLoginOptions() {
 
 /** Checks what the passkey signed and starts the session, the same as a wallet sign-in. */
 export async function verifyPasskeyLogin(response: unknown): Promise<Session> {
-  const res = await request<Session & { token: string }>('/v1/auth/passkey/login/verify', { method: 'POST', body: { response } });
+  const res = await request<Session & { token: string; refreshToken?: string }>('/v1/auth/passkey/login/verify', { method: 'POST', body: { response } });
   return startSession(res);
 }
 
