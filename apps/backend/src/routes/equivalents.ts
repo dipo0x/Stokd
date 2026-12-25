@@ -33,6 +33,7 @@ import { plausible, referenceCost } from '../equivalents/reference.js';
 import { assertBuyingOpen, buyingState, sharesTrading } from '../market/session.js';
 import { assertCanTrade } from '../geo/eligibility.js';
 import { HttpError, parse, uintString } from '../http.js';
+import { intentFor, rememberIntent } from '../xstocks/intents.js';
 import { buildRelayBuy, ordersFor, QUOTE_ONLY_EVM, QUOTE_ONLY_SOL, relayQuote, relayStatus, summary } from '../xstocks/index.js';
 
 const base58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
@@ -104,6 +105,8 @@ export async function equivalentRoutes(app: FastifyInstance) {
       assertBuyingOpen();
       const user = await withSolana(req);
       const built = await buildRelayBuy(req.address, user.solanaAddress, mint, amount, e.symbol, fairFor(e));
+      // Only a request id handed out here, to this account, can be recorded as this account's order.
+      await rememberIntent(user.id, built.requestId, mint, amount);
       return { ...built, equivalent: e, recipient: user.solanaAddress };
     });
 
@@ -114,6 +117,9 @@ export async function equivalentRoutes(app: FastifyInstance) {
       if (e.route !== 'relay') throw new HttpError(409, 'wrong_route', 'Ondo orders are recorded when they start');
       await assertCanTrade(req, e.issuer);
       const user = await me(req);
+      // The mint and the amount are what this server quoted for this account, never what the client says now.
+      const intent = await intentFor(user.id, body.requestId);
+      if (intent.mint !== body.mint) throw new HttpError(409, 'unknown_order', 'This order was for another stock');
       const status = await relayStatus(body.requestId).catch(() => ({ status: 'pending', baseTx: null, solanaTx: null }));
       await db
         .insert(schema.xstockOrders)
@@ -121,8 +127,8 @@ export async function equivalentRoutes(app: FastifyInstance) {
           requestId: body.requestId.toLowerCase(),
           userId: user.id,
           symbol: e.ticker,
-          mint: body.mint,
-          amountIn: body.amountIn,
+          mint: intent.mint,
+          amountIn: intent.amountIn,
           amountOut: body.amountOut ?? null,
           route: 'relay',
           issuer: e.issuer,
