@@ -126,7 +126,12 @@ export async function authRoutes(app: FastifyInstance) {
   // requireAuth reads the cutoff through a one-minute cache. A refresh mints a token that outlives that
   // minute, so it re-reads the cutoff from the database first: a session revoked seconds ago (on another
   // instance, or while Redis missed the delete) must not be able to renew itself.
+  // Only for the old 30-day tokens (LEGACY_SESSIONS): a 15-minute access token, or the website's cookie, must
+  // renew through POST /auth/refresh, which spends a refresh token. Swapping one here would skip the rotation.
   app.post('/v1/auth/refresh', { preHandler: requireAuth, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
+    if (req.sessionFamily !== null) {
+      return reply.code(400).send({ error: 'use_auth_refresh', message: 'Renew this session with POST /auth/refresh' });
+    }
     if (await revokedSince(req.address, req.sessionIssuedAt)) {
       return reply.code(401).send({ error: 'session_revoked', message: 'This session was signed out. Sign in again.' });
     }
