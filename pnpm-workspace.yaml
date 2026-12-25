@@ -33,6 +33,11 @@ auditConfig:
     - GHSA-4x64-245j-54h4
     - GHSA-2xp8-p559-r942
     - GHSA-9j36-46c5-8qff
+    # domutils <= 4.0.2 (CPU blow-ups in removeSubsets and getFeed on hostile documents), the same path:
+    # css-select 5 require()s domutils 3 and the fix, 4.1, is ESM only. Unreachable for the same reason: only
+    # SvgCss/SvgCssUri run css-select, and the app draws its own SVG with Svg components and SvgXml.
+    - GHSA-42h4-gpjh-8xhf
+    - GHSA-67qx-9g9r-35qr
 
 # Patched transitive versions (security advisories; drop once the parents depend on these themselves).
 overrides:
