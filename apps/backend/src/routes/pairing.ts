@@ -18,7 +18,8 @@ import type { FastifyInstance } from 'fastify';
 import type { Address } from 'viem';
 import { z } from 'zod';
 
-import { issueSession, requireAuth } from '../auth/session.js';
+import { requireAuth } from '../auth/session.js';
+import { startSession } from '../auth/signIn.js';
 import { db, schema } from '../db/client.js';
 import { HttpError, parse } from '../http.js';
 import { toUser } from './users.js';
@@ -106,7 +107,7 @@ export async function pairingRoutes(app: FastifyInstance) {
   });
 
   // The website polls this every couple of seconds while the QR is on screen.
-  app.post('/v1/auth/pair/:id/claim', { config: { rateLimit: { max: 90, timeWindow: '1 minute' } } }, async (req) => {
+  app.post('/v1/auth/pair/:id/claim', { config: { rateLimit: { max: 90, timeWindow: '1 minute' } } }, async (req, reply) => {
     const { id } = parse(idParam, req.params);
     const { secret } = parse(z.object({ secret: z.string().min(20).max(128) }), req.body);
     const row = await db.query.devicePairings.findFirst({ where: eq(devicePairings.id, id) });
@@ -126,6 +127,6 @@ export async function pairingRoutes(app: FastifyInstance) {
     if (!taken?.address) throw new HttpError(404, 'pairing_expired', 'This code was already used');
     const address = taken.address as Address;
     const user = await db.query.users.findFirst({ where: eq(schema.users.address, address) });
-    return { status: 'approved' as const, token: await issueSession(address), address, user: user ? toUser(user) : null };
+    return { status: 'approved' as const, ...(await startSession(req, reply, address)), address, user: user ? toUser(user) : null };
   });
 }
