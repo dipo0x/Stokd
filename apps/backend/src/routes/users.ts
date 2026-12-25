@@ -5,7 +5,7 @@ import { z } from 'zod';
 
 import { hashPin, MAX_PIN_TRIES, pinMatches, pinNeedsRehash } from '../auth/pin.js';
 import { notifyUsers } from '../push/expo.js';
-import { requireAuth } from '../auth/session.js';
+import { requireAuth, viewerAddress } from '../auth/session.js';
 import { publicClient } from '../chain/client.js';
 import { marketClient } from '../chain/market.js';
 import { readNav } from '../chain/nav.js';
@@ -132,11 +132,17 @@ export async function userRoutes(app: FastifyInstance) {
     });
   });
 
-  // What someone holds: their filled-squad seats grouped by stock. Public, like the squad member list.
+  // What someone holds: their filled-squad seats grouped by stock. Public, like the squad member list, unless
+  // the person made it private: then only they see it, and anyone else gets who they are and nothing about their
+  // money. The empty fields keep the shape older app builds expect, so they show an empty portfolio, never a
+  // private one.
   app.get('/v1/users/:handle/portfolio', { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (req) => {
     const { handle } = parse(z.object({ handle: handleParam }), req.params);
     const user = await db.query.users.findFirst({ where: eq(schema.users.handle, handle) });
     if (!user) throw new HttpError(404, 'not_found', 'No user with that handle');
+    if (!user.portfolioPublic && (await viewerAddress(req)) !== user.address) {
+      return { user: { ...toPublicUser(user), joinedAt: user.createdAt }, private: true, holdings: [], invested: '0', openSeats: 0, performance: null };
+    }
 
     const held = await db
       .select({
@@ -221,6 +227,8 @@ export async function userRoutes(app: FastifyInstance) {
 
     return {
       user: { ...toPublicUser(user), country: user.country, joinedAt: user.createdAt },
+      // True only for the owner looking at their own private portfolio: "only you can see this".
+      private: !user.portfolioPublic,
       holdings: held.map(({ priceFeed: _feed, ...h }) => h),
       invested: invested.toString(),
       openSeats: open?.n ?? 0,
