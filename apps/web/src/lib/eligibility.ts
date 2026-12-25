@@ -3,7 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useSyncExternalStore } from 'react';
 
-import { fetchEligibility, getToken, type Eligibility, type EligibilityReason, type TradeRoute } from './api';
+import { fetchEligibility, sessionEpoch, type Eligibility, type EligibilityReason, type TradeRoute } from './api';
 import { useAuth } from './auth';
 import { translate } from './i18n';
 
@@ -18,16 +18,16 @@ export const ELIGIBILITY_KEY = ['eligibility'] as const;
 const FRESH_MS = 60_000;
 
 /** The last answer, for ensureCanTrade; tied to the session it was read with, so another account never sees it. */
-let last: { at: number; data: Eligibility; session: string | null } | null = null;
+let last: { at: number; data: Eligibility; session: number } | null = null;
 /** Reads eligibility and remembers it for ensureCanTrade. */
 export async function loadEligibility(): Promise<Eligibility> {
-  const session = getToken();
+  const session = sessionEpoch();
   const data = await fetchEligibility();
   last = { at: Date.now(), data, session };
   return data;
 }
 export function rememberEligibility(data: Eligibility | null) {
-  last = data ? { at: Date.now(), data, session: getToken() } : null;
+  last = data ? { at: Date.now(), data, session: sessionEpoch() } : null;
 }
 
 export type Blocked = Exclude<EligibilityReason, 'declare' | 'sign_in'>;
@@ -76,7 +76,7 @@ export function useDialog() {
  * instead. When eligibility can't be read, it says yes and leaves the decision to the server (which answers 451).
  */
 export async function ensureCanTrade(route: TradeRoute = 'base', then?: () => void): Promise<boolean> {
-  let e: Eligibility | null = last && last.session === getToken() && Date.now() - last.at < FRESH_MS ? last.data : null;
+  let e: Eligibility | null = last && last.session === sessionEpoch() && Date.now() - last.at < FRESH_MS ? last.data : null;
   if (!e) e = await loadEligibility().catch(() => null);
   const r = reasonFor(e, route);
   if (r === 'declare') {
