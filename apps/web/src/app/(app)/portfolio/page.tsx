@@ -26,6 +26,7 @@ export default function PortfolioPage() {
       {(pf.isError && !pf.data) && <LoadError error={pf.error} onRetry={() => pf.refetch()} />}
       {pf.data && (
         <>
+          {pf.data.private && <div className="mute" style={{ marginBottom: 12 }}>{t('portfolio.privateOwn')}</div>}
           <div className="grid g4">
             <Stat k={t('portfolio.stat.value')} v={p ? usdc(p.value) : pf.data.holdings.length === 0 ? usdc(0) : '–'} sub={p?.dayChangePct != null ? t('common.today', { pct: pct(p.dayChangePct) }) : undefined} />
             <Stat k={t('portfolio.stat.pnl')} v={p ? usdc(p.pnl) : pf.data.holdings.length === 0 ? usdc(0) : '–'} sub={p?.pnlPct != null ? pct(p.pnlPct) : undefined} />
