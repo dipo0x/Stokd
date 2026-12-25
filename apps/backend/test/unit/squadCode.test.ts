@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { squadCode, squadIdFromCode, squadParam } from '../../src/squadCode';
+import { squadCode, squadIdFromCode, squadParam } from '../../src/squadCode.js';
 
 describe('squad link codes', () => {
   it('turns a serial number into 8 characters and back, for every number we try', () => {
