@@ -51,7 +51,8 @@ async function shape(db: PGlite) {
   return { cols, cons, idx: idx.map((r) => r.indexdef) };
 }
 
-describe('migrations', () => {
+// Replays every migration from scratch, some more than once: slow when the whole suite runs at once.
+describe('migrations', { timeout: 30_000 }, () => {
   it('the journal lists every .sql file once, in numeric order', () => {
     const entries = journal();
     expect(entries.map((e) => e.idx)).toEqual(entries.map((_, i) => i));
