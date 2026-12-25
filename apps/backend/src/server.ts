@@ -132,6 +132,11 @@ export async function buildServer() {
     reply.header('strict-transport-security', 'max-age=63072000; includeSubDomains');
     // Says nothing useful to a client and tells an attacker what runs here.
     reply.removeHeader('x-powered-by');
+    // Sign-in, refresh and sign-out answers carry tokens or set cookies: no browser or proxy may keep a copy.
+    const path = req.url.split('?')[0] ?? '';
+    if (path.startsWith('/auth/') || path.startsWith('/v1/auth/') || reply.hasHeader('set-cookie')) {
+      reply.header('cache-control', 'no-store');
+    }
   });
 
   app.setErrorHandler((err, req, reply) => {
