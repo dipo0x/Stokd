@@ -12,10 +12,14 @@ import { z } from 'zod';
 
 import { boostAbi, erc20Abi, smartAccountAbi, squadAbi } from '../chain/abi.js';
 import { env } from '../env.js';
+import { HttpError, keyedLimit } from '../http.js';
 import { declaredReason } from '../geo/eligibility.js';
 import { alchemyGasOn, alchemyRpcUrl } from '../providers/alchemy.js';
 
 const METHODS = new Set(['pm_getPaymasterStubData', 'pm_getPaymasterData']);
+/** Sponsored operations one account can get an hour, and all accounts together a day. */
+export const SPONSORED_PER_SENDER_HOUR = 30;
+export const SPONSORED_PER_DAY = 3_000;
 
 const rpcBody = z.object({
   jsonrpc: z.literal('2.0'),
@@ -94,6 +98,13 @@ function isTradeCall(call: Call): boolean {
 }
 
 export async function paymasterRoutes(app: FastifyInstance) {
+  // Every pm_getPaymasterData answer can be spent as Stokd's gas, and the IP cap alone doesn't stop a script that
+  // spreads over many IPs. So also per account (a person sends a handful of operations an hour) and across all
+  // accounts per day (a new account costs nothing to make). Stub data is only an estimate and isn't counted.
+  // The CDP portal's own per-user and global caps are the backstop for both.
+  const perSender = keyedLimit(app, 'paymaster-sender', { max: SPONSORED_PER_SENDER_HOUR, timeWindow: '1 hour' });
+  const perDay = keyedLimit(app, 'paymaster-day', { max: SPONSORED_PER_DAY, timeWindow: '1 day' });
+
   // Unauthenticated by design (the wallet calls it), so cap it per IP: every accepted call spends Stokd's gas budget.
   app.post('/v1/paymaster', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req, reply) => {
     const rpcError = (id: unknown, code: number, message: string) =>
@@ -109,6 +120,9 @@ export async function paymasterRoutes(app: FastifyInstance) {
 
     if (!METHODS.has(method)) return rpcError(id, -32601, `Method ${method} not supported`);
     if (Number(params[2]) !== env.SQUAD_CHAIN_ID) return rpcError(id, -32602, 'Wrong chain');
+
+    const sender = params[0].sender;
+    if (!/^0x[0-9a-fA-F]{40}$/.test(sender)) return rpcError(id, -32602, 'Invalid params');
 
     const calls = decodeCalls(params[0].callData as Hex);
     if (!calls || calls.length === 0) return rpcError(id, -32602, 'Unrecognised account call data');
@@ -126,7 +140,7 @@ export async function paymasterRoutes(app: FastifyInstance) {
     if (calls.some(isTradeCall)) {
       let blocked: string | null;
       try {
-        blocked = /^0x[0-9a-fA-F]{40}$/.test(params[0].sender) ? await declaredReason(params[0].sender, 'squads') : 'sign_in';
+        blocked = await declaredReason(sender, 'squads');
       } catch (err) {
         req.log.warn({ err: (err as Error).name }, 'paymaster eligibility check failed');
         return rpcError(id, -32603, 'Paymaster unavailable');
@@ -134,6 +148,17 @@ export async function paymasterRoutes(app: FastifyInstance) {
       if (blocked) {
         req.log.info({ sender: params[0].sender, reason: blocked }, 'paymaster refused: not eligible to trade');
         return rpcError(id, -32602, 'Not sponsored: trading is not available for this account');
+      }
+    }
+
+    if (method === 'pm_getPaymasterData') {
+      try {
+        await perSender.hit(req, sender.toLowerCase());
+        await perDay.hit(req, 'all');
+      } catch (err) {
+        if (!(err instanceof HttpError) || err.status !== 429) throw err;
+        req.log.warn({ sender }, 'paymaster refused: sponsorship limit reached');
+        return rpcError(id, -32602, 'Not sponsored: too many sponsored operations. Try again later.');
       }
     }
 
