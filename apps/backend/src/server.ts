@@ -127,9 +127,11 @@ export async function buildServer() {
     reply.header('x-content-type-options', 'nosniff');
     reply.header('x-frame-options', 'DENY');
     reply.header('referrer-policy', 'no-referrer');
-    // Browsers that have reached the API over TLS once never try plain http again (a year). Production only:
-    // local development runs on http.
-    if (env.NODE_ENV === 'production') reply.header('strict-transport-security', 'max-age=31536000; includeSubDomains');
+    // Browsers that have reached the API over TLS once never try plain http again (two years). Sent on every
+    // response: a browser ignores it over plain http (local development), so it's harmless there.
+    reply.header('strict-transport-security', 'max-age=63072000; includeSubDomains');
+    // Says nothing useful to a client and tells an attacker what runs here.
+    reply.removeHeader('x-powered-by');
   });
 
   app.setErrorHandler((err, req, reply) => {
