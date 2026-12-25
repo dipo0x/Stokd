@@ -1,7 +1,7 @@
 /**
  * The decisions behind the receipt worker, kept pure so they can be tested without a chain or a database.
  */
-import { decodeEventLog, type Address, type Hex } from 'viem';
+import { decodeEventLog, erc20Abi, type Address, type Hex } from 'viem';
 
 import { EAS_ADDRESS, easAbi } from './schema.js';
 
@@ -74,6 +74,25 @@ export function attestedUid(logs: readonly Log[], attester: Address, schema: Hex
     }
   }
   return null;
+}
+
+/**
+ * The USDC (`usdc`, the token contract) that `payer` sent in a mined transaction: the sum of its Transfer events
+ * from that address. A smart account's payment is mined by a bundler, so the transaction's own `from` says
+ * nothing about who paid; the Transfer events do.
+ */
+export function usdcPaidBy(logs: readonly Log[], payer: string, usdc: string): bigint {
+  let paid = 0n;
+  for (const l of logs) {
+    if (l.address.toLowerCase() !== usdc.toLowerCase()) continue;
+    try {
+      const ev = decodeEventLog({ abi: erc20Abi, eventName: 'Transfer', topics: l.topics as [Hex, ...Hex[]], data: l.data });
+      if (ev.args.from.toLowerCase() === payer.toLowerCase()) paid += ev.args.value;
+    } catch {
+      // An Approval or another event from the token.
+    }
+  }
+  return paid;
 }
 
 // ---------------------------------------------------------------- reading the delivery on Solana
