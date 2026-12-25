@@ -55,8 +55,8 @@ async function sessionCutoff(address: string): Promise<number | null> {
   return fresh(cutoffKey(address), CUTOFF_TTL_S, () => readCutoff(address));
 }
 
-/** The cutoff straight from the database, no cache. */
-async function readCutoff(address: string): Promise<number | null> {
+/** The cutoff straight from the database, no cache (refresh rotation reads it too). */
+export async function readCutoff(address: string): Promise<number | null> {
   const [user, erased] = await Promise.all([
     db.query.users.findFirst({
       columns: { sessionsValidAfter: true },
