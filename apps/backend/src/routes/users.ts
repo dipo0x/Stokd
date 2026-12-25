@@ -4,6 +4,7 @@ import { erc20Abi, type Address } from 'viem';
 import { z } from 'zod';
 
 import { hashPin, MAX_PIN_TRIES, pinMatches } from '../auth/pin.js';
+import { notifyUsers } from '../push/expo.js';
 import { requireAuth } from '../auth/session.js';
 import { publicClient } from '../chain/client.js';
 import { marketClient } from '../chain/market.js';
@@ -344,6 +345,13 @@ export async function userRoutes(app: FastifyInstance) {
         .set({ pinHash: await hashPin(pin), pinTries: 0, updatedAt: new Date() })
         .where(eq(schema.users.id, user.id))
         .returning({ pinHash: schema.users.pinHash, pinTries: schema.users.pinTries });
+      // A new PIN only needs the session, so the person hears about every change and can act on one they didn't make.
+      if (user.pinHash) {
+        await notifyUsers(`pin:${user.id}:${Date.now()}`, [user.id], {
+          title: 'Your Stokd PIN was changed',
+          body: 'If this wasn’t you, contact Stokd support.',
+        }).catch((err) => req.log.warn({ err }, 'PIN change push failed'));
+      }
       return pinState(row!);
     });
 
