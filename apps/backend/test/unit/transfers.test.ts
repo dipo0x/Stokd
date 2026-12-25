@@ -33,7 +33,7 @@ async function load(alchemyKey?: string, moralisKey?: string) {
   vi.resetModules();
   vi.stubEnv('ALCHEMY_API_KEY', alchemyKey ?? '');
   vi.stubEnv('MORALIS_API_KEY', moralisKey ?? '');
-  return import('../../src/market/transfers');
+  return import('../../src/market/transfers.js');
 }
 
 describe('transfer providers', () => {
@@ -46,7 +46,7 @@ describe('transfer providers', () => {
   });
 
   it('uses Blockscout while it answers, and never touches Alchemy', async () => {
-    const fetchMock = vi.fn(async () => json(blockscoutBody));
+    const fetchMock = vi.fn(async (_url: string) => json(blockscoutBody));
     vi.stubGlobal('fetch', fetchMock);
     const { erc20Transfers } = await load('key');
     const out = await erc20Transfers('mainnet', WALLET);
@@ -162,7 +162,7 @@ describe('transfer providers', () => {
   });
 
   it('skips Moralis when no key is set', async () => {
-    const fetchMock = vi.fn(async () => blocked());
+    const fetchMock = vi.fn(async (_url: string) => blocked());
     vi.stubGlobal('fetch', fetchMock);
     const { erc20Transfers } = await load('a-key');
     expect(await erc20Transfers('mainnet', WALLET)).toBeNull();
