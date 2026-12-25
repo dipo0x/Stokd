@@ -89,7 +89,7 @@ export type Delivery = { owner: string; amount: bigint; decimals: number; delive
 
 /**
  * What a finalized Solana transaction delivered of `mint`: the owner whose balance of it went up, by how much.
- * Prefers `expectedOwner` (the buyer's linked address); otherwise accepts a single owner that received it.
+ * Only `expectedOwner` (the buyer's linked address) counts: a delivery to anyone else is no delivery to this buyer.
  * Returns a reason instead when the transaction doesn't show a delivery we can stand behind.
  */
 export function readDelivery(tx: SolanaTx, mint: string, expectedOwner: string | null): Delivery | { problem: string } {
@@ -110,8 +110,13 @@ export function readDelivery(tx: SolanaTx, mint: string, expectedOwner: string |
   add(tx.meta.postTokenBalances, 1n);
   add(tx.meta.preTokenBalances, -1n);
   const received = [...delta].filter(([, d]) => d > 0n);
-  const pick = (expectedOwner && received.find(([o]) => o === expectedOwner)) || (received.length === 1 ? received[0] : undefined);
-  if (!pick || decimals == null) return { problem: received.length ? 'more than one address received this token' : 'this token was not delivered in that transaction' };
+  // Only a delivery to the buyer's own linked address counts. No "the only one who received it" fallback: that
+  // would let a receipt name this buyer for a token that went to someone else.
+  if (!expectedOwner) return { problem: 'the buyer has no Solana address on file' };
+  const pick = received.find(([o]) => o === expectedOwner);
+  if (!pick || decimals == null) {
+    return { problem: received.length ? 'the token went to an address that is not the buyer’s' : 'this token was not delivered in that transaction' };
+  }
   const key = tx.transaction?.message?.accountKeys?.[accountOf.get(pick[0]) ?? -1];
   const tokenAccount = typeof key === 'string' ? key : (key?.pubkey ?? null);
   return { owner: pick[0], amount: pick[1], decimals, deliveredAt: tx.blockTime, tokenAccount };
