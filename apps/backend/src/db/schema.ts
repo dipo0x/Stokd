@@ -81,6 +81,8 @@ export const users = pgTable(
      */
     pinHash: text(),
     pinTries: integer().notNull().default(0),
+    /** When wrong PIN tries were last cleared without the PIN (Face ID on the phone). Allowed once a day. */
+    pinResetAt: timestamp({ withTimezone: true }),
     /** Where the profile was first created: the website or the iOS / Android app. Set once, never changed. Null: before this was recorded. */
     signupSource: text(),
     createdAt: createdAt(),
