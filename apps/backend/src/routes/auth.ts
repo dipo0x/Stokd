@@ -5,7 +5,8 @@
  * 2. GET  /v1/auth/nonce?address=0x… -> { nonce, chainId, message }
  *    With an address, the server also writes the SIWE message so the app only signs it.
  * 3. App asks Base Account to personal_sign that message.
- * 4. POST /v1/auth/verify { message, signature } -> { token, address, user }
+ * 4. POST /v1/auth/verify { message, signature } -> { address, user } plus the session (auth/signIn.ts):
+ *    cookies for the website, { token, refreshToken } for the app, { token } for older builds.
  *
  * Signatures from undeployed smart wallets are ERC-6492 wrapped; viem's
  * verifySiweMessage handles those as well as ERC-1271 and plain EOAs.
@@ -19,6 +20,7 @@ import { createSiweMessage, generateSiweNonce, parseSiweMessage } from 'viem/siw
 import { z } from 'zod';
 
 import { issueSession, requireAuth, revokeSessions, revokedSince } from '../auth/session.js';
+import { startSession } from '../auth/signIn.js';
 import { publicClient } from '../chain/client.js';
 import { marketClient } from '../chain/market.js';
 import { db, schema } from '../db/client.js';
@@ -62,7 +64,7 @@ export async function authRoutes(app: FastifyInstance) {
     return { nonce, chainId: env.CHAIN_ID, message };
   });
 
-  app.post('/v1/auth/verify', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
+  app.post('/v1/auth/verify', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req, reply) => {
     const { message, signature } = parse(verifyBody, req.body);
 
     const fields = parseSiweMessage(message);
@@ -102,7 +104,7 @@ export async function authRoutes(app: FastifyInstance) {
     const user = await db.query.users.findFirst({ where: eq(schema.users.address, address) });
 
     return {
-      token: await issueSession(address),
+      ...(await startSession(req, reply, address)),
       address,
       /** null means the app should show the "Make it yours" profile step. */
       user: user ? toUser(user) : null,
@@ -145,11 +147,11 @@ export async function authRoutes(app: FastifyInstance) {
   if (env.DEV_AUTH) {
     app.log.warn('DEV_AUTH is on: POST /v1/auth/dev issues sessions without a signature');
 
-    app.post('/v1/auth/dev', async (req) => {
+    app.post('/v1/auth/dev', async (req, reply) => {
       const { address } = parse(z.object({ address: addressParam.optional() }), req.body ?? {});
       const resolved = (address ?? `0x${randomBytes(20).toString('hex')}`) as Address;
       const user = await db.query.users.findFirst({ where: eq(schema.users.address, resolved) });
-      return { token: await issueSession(resolved), address: resolved, user: user ? toUser(user) : null };
+      return { ...(await startSession(req, reply, resolved)), address: resolved, user: user ? toUser(user) : null };
     });
   }
 }
