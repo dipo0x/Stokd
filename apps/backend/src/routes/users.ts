@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { erc20Abi, type Address } from 'viem';
 import { z } from 'zod';
 
-import { hashPin, MAX_PIN_TRIES, pinMatches } from '../auth/pin.js';
+import { hashPin, MAX_PIN_TRIES, pinMatches, pinNeedsRehash } from '../auth/pin.js';
 import { notifyUsers } from '../push/expo.js';
 import { requireAuth } from '../auth/session.js';
 import { publicClient } from '../chain/client.js';
@@ -368,7 +368,9 @@ export async function userRoutes(app: FastifyInstance) {
         .returning({ pinTries: schema.users.pinTries, pinHash: schema.users.pinHash });
       if (!slot) throw new HttpError(423, 'pin_locked', 'Too many wrong tries');
       if (slot.pinHash && (await pinMatches(pin, slot.pinHash))) {
-        await db.update(schema.users).set({ pinTries: 0 }).where(eq(schema.users.id, user.id));
+        // A hash from an older pepper is made again with the current one: only possible now, with the digits.
+        const rehashed = pinNeedsRehash(slot.pinHash) ? { pinHash: await hashPin(pin) } : {};
+        await db.update(schema.users).set({ pinTries: 0, ...rehashed }).where(eq(schema.users.id, user.id));
         return { ok: true, left: MAX_PIN_TRIES };
       }
       return { ok: false, left: Math.max(0, MAX_PIN_TRIES - slot.pinTries) };
