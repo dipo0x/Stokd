@@ -21,6 +21,24 @@ export default async function PublicPortfolio({ params }: Props) {
   const { handle } = await params;
   const p = await portfolioByHandle(handle.replace(/^@/, '').toLowerCase());
   if (!p) notFound();
+  if (p.private) {
+    return (
+      <main className="o">
+        <header className="o-nav">
+          <Link href="/" className="o-brand"><Mark />Stokd</Link>
+          <Link href="/dashboard" className="o-btn sm">Open app</Link>
+        </header>
+        <section className="o-hero" style={{ paddingBottom: 24 }}>
+          <div className="o-chip"><i />Portfolio</div>
+          <h1>@{p.user.handle}</h1>
+          <p>This portfolio is private.</p>
+        </section>
+        <div style={{ textAlign: 'center', marginTop: 8, paddingBottom: 80 }}>
+          <Link href="/" className="o-link">Buy stocks with your people on Stokd</Link>
+        </div>
+      </main>
+    );
+  }
   const perf = p.performance;
   const invested = Number(p.invested);
   const squads = p.holdings.reduce((n, h) => n + h.squads, 0);
