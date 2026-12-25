@@ -123,3 +123,17 @@ describe('clearing wrong tries without the PIN', () => {
     expect(pushes).toHaveLength(1);
   });
 });
+
+describe('a PIN hashed before the key split', () => {
+  it('is hashed again with the current pepper the next time it is entered right', async () => {
+    const { createHmac, scryptSync } = await import('node:crypto');
+    const salt = Buffer.alloc(16, 3);
+    const peppered = createHmac('sha256', process.env.JWT_SECRET!).update('stokd-pin:9753').digest('hex');
+    const legacy = `${salt.toString('hex')}:${scryptSync(peppered, salt, 32).toString('hex')}`;
+    await pg.query(`update users set pin_hash = $2, pin_tries = 0 where address = $1`, [WALLET, legacy]);
+    expect((await verify('9753')).json()).toEqual({ ok: true, left: 5 });
+    const { rows } = await pg.query<{ pin_hash: string }>('select pin_hash from users where address = $1', [WALLET]);
+    expect(rows[0]!.pin_hash).toMatch(/^v2:[0-9a-f]{8}:/);
+    expect((await verify('9753')).json()).toEqual({ ok: true, left: 5 });
+  });
+});
