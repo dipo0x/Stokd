@@ -25,7 +25,14 @@ async function allowApiCors(page: Page) {
   const apiOrigin = new URL(API).origin;
   await page.route(`${apiOrigin}/**`, async (route) => {
     const origin = new URL(page.url()).origin;
-    const cors = { 'access-control-allow-origin': origin, 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS' };
+    // As the real API answers: credentials on (the session cookies) and the X-Stokd-Client header allowed.
+    const cors = {
+      'access-control-allow-origin': origin,
+      'access-control-allow-credentials': 'true',
+      'access-control-allow-headers': 'content-type, x-stokd-client',
+      'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS',
+      vary: 'Origin',
+    };
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
     const res = await route.fetch();
     await route.fulfill({ response: res, headers: { ...res.headers(), ...cors } });
