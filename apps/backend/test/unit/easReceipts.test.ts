@@ -1,8 +1,8 @@
-import { decodeAbiParameters, encodeAbiParameters, encodeEventTopics, encodePacked, keccak256, parseAbiParameters, type Hex } from 'viem';
+import { decodeAbiParameters, encodeAbiParameters, encodeEventTopics, encodePacked, erc20Abi, keccak256, parseAbiParameters, type Hex } from 'viem';
 import { describe, expect, it } from 'vitest';
 
 import { withReceipt } from '../../src/receipts/index.js';
-import { attestedUid, backoffSeconds, bumpedFees, deliveryTx, nextStep, readDelivery, DEAD_AFTER_MS, STUCK_AFTER_MS, type SolanaTx } from '../../src/receipts/logic.js';
+import { attestedUid, backoffSeconds, bumpedFees, deliveryTx, nextStep, readDelivery, usdcPaidBy, DEAD_AFTER_MS, STUCK_AFTER_MS, type SolanaTx } from '../../src/receipts/logic.js';
 import { decodeReceipt, EAS_ADDRESS, easAbi, encodeReceipt, RECEIPT_SCHEMA, RECEIPT_SCHEMA_UID, type Receipt } from '../../src/receipts/schema.js';
 
 const sample: Receipt = {
@@ -102,6 +102,30 @@ describe('reading the UID back from a mined transaction', () => {
     expect(attestedUid([log(`0x${'22'.repeat(20)}`, RECEIPT_SCHEMA_UID)], attester, RECEIPT_SCHEMA_UID)).toBeNull();
     expect(attestedUid([log(attester, `0x${'33'.repeat(32)}`)], attester, RECEIPT_SCHEMA_UID)).toBeNull();
     expect(attestedUid([log(attester, RECEIPT_SCHEMA_UID, `0x${'44'.repeat(20)}`)], attester, RECEIPT_SCHEMA_UID)).toBeNull();
+  });
+});
+
+describe('reading who paid on Base', () => {
+  const usdc = '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913';
+  const buyer = `0x${'ab'.repeat(20)}` as Hex;
+  const other = `0x${'cd'.repeat(20)}` as Hex;
+  const depository = `0x${'de'.repeat(20)}` as Hex;
+  const transfer = (from: Hex, value: bigint, address = usdc) => ({
+    address,
+    topics: encodeEventTopics({ abi: erc20Abi, eventName: 'Transfer', args: { from, to: depository } }) as Hex[],
+    data: encodeAbiParameters([{ type: 'uint256' }], [value]),
+  });
+  const approval = {
+    address: usdc,
+    topics: encodeEventTopics({ abi: erc20Abi, eventName: 'Approval', args: { owner: buyer, spender: depository } }) as Hex[],
+    data: encodeAbiParameters([{ type: 'uint256' }], [10n ** 30n]),
+  };
+  it('sums only USDC Transfers out of the payer, whatever the address case', () => {
+    const logs = [approval, transfer(buyer, 20_000_000n), transfer(buyer, 5_000_000n), transfer(other, 99_000_000n), transfer(buyer, 7n, `0x${'ee'.repeat(20)}`)];
+    expect(usdcPaidBy(logs, buyer.toUpperCase().replace('0X', '0x'), usdc.toUpperCase().replace('0X', '0x'))).toBe(25_000_000n);
+  });
+  it('finds nothing paid in someone else\'s payment', () => {
+    expect(usdcPaidBy([transfer(other, 25_000_000n)], buyer, usdc)).toBe(0n);
   });
 });
 
