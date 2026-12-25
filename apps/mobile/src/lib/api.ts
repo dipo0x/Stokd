@@ -495,11 +495,12 @@ export async function saveProfile(profile: { handle: string; avatar: string; cou
 }
 
 /**
- * Signs out: first asks the server to end every session of this wallet (best effort, a few seconds at
- * most; offline or an already-rejected token is fine), then forgets the session on this device.
+ * Signs out this phone: first asks the server to revoke this sign-in (its refresh family, best effort, a few
+ * seconds at most; offline or an already-rejected token is fine), then forgets the session on this device.
  */
 export async function signOut() {
   const current = token ?? (await SecureStore.getItemAsync(TOKEN_KEY, KEYCHAIN).catch(() => null));
+  const refreshToken = await SecureStore.getItemAsync(REFRESH_KEY, KEYCHAIN).catch(() => null);
   const pushToken = await SecureStore.getItemAsync(PUSH_TOKEN_KEY, KEYCHAIN).catch(() => null);
   if (current && pushToken) {
     // Stop this phone's pushes for the account first, while the session is still good: logout ends it.
@@ -507,19 +508,21 @@ export async function signOut() {
     const timer = setTimeout(() => controller.abort(), 3_000);
     await fetch(`${API_URL}/v1/me/push-tokens/${encodeURIComponent(pushToken)}`, {
       method: 'DELETE',
-      headers: { authorization: `Bearer ${current}` },
+      headers: { ...CLIENT, authorization: `Bearer ${current}` },
       signal: controller.signal,
     })
       .catch(() => {})
       .finally(() => clearTimeout(timer));
   }
-  if (current) {
-    // A plain fetch, not request(): no retry queue, no recursion into signOut on a 401.
+  if (refreshToken || current) {
+    // A plain fetch, not request(): no retry queue, no recursion into signOut on a 401. A phone that only has an
+    // old 30-day token (no refresh token) ends it with sign out everywhere, the only way that token can be ended.
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 4_000);
-    await fetch(`${API_URL}/v1/auth/logout`, {
+    await fetch(`${API_URL}${refreshToken ? '/auth/logout' : '/v1/auth/logout'}`, {
       method: 'POST',
-      headers: { authorization: `Bearer ${current}` },
+      headers: refreshToken ? { ...CLIENT, 'content-type': 'application/json' } : { ...CLIENT, authorization: `Bearer ${current}` },
+      body: refreshToken ? JSON.stringify({ refreshToken }) : undefined,
       signal: controller.signal,
     })
       .catch(() => {})
@@ -527,7 +530,7 @@ export async function signOut() {
   }
   token = null;
   forgetAccount();
-  await Promise.all([TOKEN_KEY, ADDRESS_KEY, USER_KEY, PUSH_TOKEN_KEY].map((key) => SecureStore.deleteItemAsync(key)));
+  await Promise.all([TOKEN_KEY, REFRESH_KEY, ADDRESS_KEY, USER_KEY, PUSH_TOKEN_KEY].map((key) => SecureStore.deleteItemAsync(key)));
   // An alert-switch change that never reached the server belongs to this account; don't send it for the next one.
   await AsyncStorage.removeItem('stokd.prefs.pending').catch(() => {});
 }
