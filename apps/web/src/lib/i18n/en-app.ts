@@ -241,6 +241,7 @@ export const app = {
   'portfolio.stat.openSeats': 'Open seats',
   'portfolio.holdings': 'Holdings',
   'portfolio.empty': 'No holdings yet. Join a squad to buy your first stock.',
+  'portfolio.privateOwn': 'Private: only you can see your holdings.',
   'portfolio.wallet.title': 'In your wallet',
   'portfolio.wallet.sub': 'Every stock token in your wallet on Base, however it got there. Gain or loss is against what you paid on average.',
   'portfolio.wallet.line': '{shares} at {price}',
