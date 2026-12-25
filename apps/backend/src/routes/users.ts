@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, like, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, like, lt, ne, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { erc20Abi, type Address } from 'viem';
 import { z } from 'zod';
@@ -349,18 +349,19 @@ export async function userRoutes(app: FastifyInstance) {
       const { pin } = parse(pinBody, req.body);
       const user = await currentUser(req.address);
       if (!user.pinHash) throw new HttpError(404, 'no_pin', 'No PIN is set');
-      if (user.pinTries >= MAX_PIN_TRIES) throw new HttpError(423, 'pin_locked', 'Too many wrong tries');
-      if (await pinMatches(pin, user.pinHash)) {
-        if (user.pinTries) await db.update(schema.users).set({ pinTries: 0 }).where(eq(schema.users.id, user.id));
-        return { ok: true, left: MAX_PIN_TRIES };
-      }
-      // Counted in the database in one step, so two guesses at once can't both read the same count.
-      const [row] = await db
+      // Take the try before checking, in one conditional update: guesses sent in parallel each need their own
+      // slot under MAX_PIN_TRIES, so a burst can't all be checked against the same "0 tries so far".
+      const [slot] = await db
         .update(schema.users)
         .set({ pinTries: sql`${schema.users.pinTries} + 1` })
-        .where(eq(schema.users.id, user.id))
-        .returning({ pinTries: schema.users.pinTries });
-      return { ok: false, left: Math.max(0, MAX_PIN_TRIES - row!.pinTries) };
+        .where(and(eq(schema.users.id, user.id), lt(schema.users.pinTries, MAX_PIN_TRIES)))
+        .returning({ pinTries: schema.users.pinTries, pinHash: schema.users.pinHash });
+      if (!slot) throw new HttpError(423, 'pin_locked', 'Too many wrong tries');
+      if (slot.pinHash && (await pinMatches(pin, slot.pinHash))) {
+        await db.update(schema.users).set({ pinTries: 0 }).where(eq(schema.users.id, user.id));
+        return { ok: true, left: MAX_PIN_TRIES };
+      }
+      return { ok: false, left: Math.max(0, MAX_PIN_TRIES - slot.pinTries) };
     });
 
     // Face ID (or the phone passcode) proved it's the owner: wrong tries start over.
