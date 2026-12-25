@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { api, ApiError, bumpSessionEpoch, SESSION_ENDED, setToken, type Session, type User } from './api';
+import { api, ApiError, bumpSessionEpoch, dropLegacyTokens, SESSION_ENDED, type Session, type User } from './api';
 import { isPasskeyCancel, signInWithPasskey } from './passkey';
 import { setSignInMethod, signInMethod, walletProvider, type SignInMethod } from './wallet';
 import { clearSavedQueries } from './queryCache';
@@ -50,9 +50,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [method, setMethod] = useState<SignInMethod>('wallet');
   const qc = useQueryClient();
 
-  /** Drops every trace of the session in this browser: token, saved address, cached personal data. */
+  /** Drops every trace of the session in this browser: saved address, cached personal data (the API clears the cookies). */
   const forget = useCallback(() => {
-    setToken(null);
+    dropLegacyTokens();
     bumpSessionEpoch();
     try {
       localStorage.removeItem(ADDRESS_KEY);
@@ -83,6 +83,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     setMethod(signInMethod());
+    // Older builds kept the session token in localStorage. The session is an HttpOnly cookie now: delete it.
+    dropLegacyTokens();
     (async () => {
       // The session itself is an HttpOnly cookie this code can't see. The remembered address says whether this
       // browser signed in at all: without it, there's nothing to check.
@@ -101,7 +103,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       try {
         const r = await api.refresh();
-        if (r.token) setToken(r.token);
         setAddress(r.address);
         setUser(await api.me().catch(() => (kept ? kept.user : null)));
         setStatus('in');
@@ -128,7 +129,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [status, address, user]);
 
   const adoptSession = useCallback((res: Session & { token?: string }, how: SignInMethod) => {
-    if (res.token) setToken(res.token);
+    // The API set the session cookies on the sign-in response; there is no token here to keep.
     bumpSessionEpoch();
     try {
       localStorage.setItem(ADDRESS_KEY, res.address);
