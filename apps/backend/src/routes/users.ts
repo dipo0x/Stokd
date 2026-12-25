@@ -122,7 +122,8 @@ export async function userRoutes(app: FastifyInstance) {
         .from(schema.users)
         .leftJoin(schema.seats, eq(schema.seats.member, schema.users.address))
         .leftJoin(schema.squads, filled)
-        .where(sql`${schema.users.handle} is not null`)
+        // Ranked by what they invested, so only people whose portfolio is public.
+        .where(and(sql`${schema.users.handle} is not null`, eq(schema.users.portfolioPublic, true)))
         .groupBy(schema.users.id)
         .orderBy(desc(invested), desc(sql`count(${schema.seats.squadId})`), desc(schema.users.createdAt))
         .limit(limit);
