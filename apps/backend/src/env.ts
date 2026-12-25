@@ -22,9 +22,10 @@ const schema = z.object({
   HOST: z.string().default('0.0.0.0'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
   /**
-   * Comma-separated browser origins allowed to call the API. An entry with `*` matches one DNS label there,
-   * e.g. `https://stokd-*-oladipo.vercel.app` for Vercel preview builds (staging only; production lists the
-   * live site alone).
+   * Comma-separated browser origins allowed to call the API with credentials (the website's session cookies),
+   * e.g. `https://www.stokdapp.xyz,https://stokdapp.xyz`. Exact origins only: a wildcard would let every site
+   * it matches make signed-in requests, so an entry with `*` stops the boot. The CSRF check (auth/csrf.ts)
+   * compares the Origin header against this same list.
    */
   CORS_ORIGINS: z
     .string()
@@ -33,11 +34,10 @@ const schema = z.object({
       v
         .split(',')
         .map((s) => s.trim())
-        .filter(Boolean)
-        .map((s) =>
-          s.includes('*') ? new RegExp(`^${s.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[a-z0-9-]+')}$`) : s,
-        ),
-    ),
+        .filter(Boolean),
+    )
+    .refine((list) => list.every((o) => !o.includes('*')), 'CORS_ORIGINS takes exact origins only, no wildcards')
+    .refine((list) => list.every((o) => /^https?:\/\/[^/\s]+$/.test(o)), 'each CORS_ORIGINS entry is scheme://host[:port], no path'),
 
   DATABASE_URL: z.string().url(),
 
