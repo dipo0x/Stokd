@@ -18,6 +18,7 @@ import { equivalents, pickEquivalent, type Equivalent } from '../equivalents/ind
 import { db, schema } from '../db/client.js';
 import { requireAuth } from '../auth/session.js';
 import { signFill } from '../chain/quotes.js';
+import { signedFloor, SIGNED_MAX_SLIPPAGE_BPS } from '../market/signedFloor.js';
 import { assertBuyingOpen } from '../market/session.js';
 import { buildSwap } from '../market/swap.js';
 import { env } from '../env.js';
@@ -266,7 +267,7 @@ export async function squadRoutes(app: FastifyInstance) {
       await assertCanTrade(req, 'squads');
       assertBuyingOpen();
       const { squadId } = parse(z.object({ squadId: squadParam }), req.params);
-      const { slippageBps } = parse(z.object({ slippageBps: z.coerce.number().int().min(10).max(300).default(100) }), req.query);
+      const { slippageBps } = parse(z.object({ slippageBps: z.coerce.number().int().min(10).max(SIGNED_MAX_SLIPPAGE_BPS).default(100) }), req.query);
       if (chainId !== 8453 || !env.SQUAD_ADDRESS) throw new HttpError(409, 'fill_unavailable', 'Squad buys run on Base mainnet only.');
 
       const [row] = await db
@@ -298,8 +299,10 @@ export async function squadRoutes(app: FastifyInstance) {
         taker: req.address,
         beneficiary: env.SQUAD_ADDRESS,
       });
-      const signed = await signFill({ chainId, squad: env.SQUAD_ADDRESS, squadId: BigInt(squadId), minStockOut: BigInt(quote.minOut) });
-      return { squadId, quote, swapData, minStockOut: quote.minOut, poolId: '0', ...signed };
+      // Everyone's pot rides on this floor: it is checked against Stokd's own price, and never signed without one.
+      const minStockOut = await signedFloor(row.stock, quote, slippageBps);
+      const signed = await signFill({ chainId, squad: env.SQUAD_ADDRESS, squadId: BigInt(squadId), minStockOut });
+      return { squadId, quote: { ...quote, minOut: minStockOut.toString() }, swapData, minStockOut: minStockOut.toString(), poolId: '0', ...signed };
     },
   );
 
