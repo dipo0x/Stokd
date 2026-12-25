@@ -8,7 +8,7 @@ import { db, schema } from '../db/client.js';
 import { env } from '../env.js';
 import { ACCESS_COOKIE, readCookie } from './cookies.js';
 import { csrfOk } from './csrf.js';
-import { familyLive } from './refreshTokens.js';
+import { familyLive, revokeAllFamilies } from './refreshTokens.js';
 
 const secret = new TextEncoder().encode(env.JWT_SECRET);
 const ISSUER = 'stokd';
@@ -83,11 +83,13 @@ export async function dropSessionCutoff(address: string): Promise<void> {
 }
 
 /**
- * Ends every session of this wallet issued until now (sign out everywhere, account deletion). A wallet
- * with no users row has nothing to store the cutoff in; its sessions stay valid until they expire.
+ * Ends every session of this wallet issued until now (sign out everywhere, account deletion): every
+ * refresh-token family is revoked, which also stops their access tokens. A wallet with no users row has
+ * nothing to store the cutoff in, so its old 30-day tokens stay valid until they expire.
  * Returns whether a cutoff was stored.
  */
 export async function revokeSessions(address: string): Promise<boolean> {
+  await revokeAllFamilies(address);
   const rows = await db
     .update(schema.users)
     .set({ sessionsValidAfter: new Date() })
