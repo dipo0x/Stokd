@@ -44,11 +44,6 @@ export function dropLegacyTokens() {
   } catch {}
 }
 
-/** Kept for auth.tsx until it stops calling it: the token is a cookie now, so this only clears old storage. */
-export function setToken(_t?: string | null) {
-  dropLegacyTokens();
-}
-
 const signedInHere = () => {
   try {
     return !!localStorage.getItem(ADDRESS_KEY);
