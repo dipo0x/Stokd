@@ -1,0 +1,11 @@
+{
+  // What `pnpm build` compiles into dist/: the server's own code only. tsconfig.json also covers scripts/,
+  // test/ and the config files, so the editor and `pnpm typecheck` check those too.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rootDir": "src",
+    "outDir": "dist"
+  },
+  "include": ["src"]
+}
