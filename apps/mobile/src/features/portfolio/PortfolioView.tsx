@@ -35,7 +35,9 @@ export function PortfolioView({ handle, own }: Props) {
   const insets = useSafeAreaInsets();
   const portfolio = useQuery(queries.portfolio(handle));
   const data = portfolio.data ?? null;
-  const boosts = useQuery(data?.user.address ? queries.walletBoosts(data.user.address) : null);
+  // Someone else's private portfolio: the server sent no money, so none is drawn or asked for.
+  const hidden = !!data?.private && !own;
+  const boosts = useQuery(data?.user.address && !hidden ? queries.walletBoosts(data.user.address) : null);
   // Your own page also lists every stock token actually in the wallet (direct buys and transfers too).
   const wallet = useQuery(own && data?.user.address ? queries.positions(data.user.address) : null);
   const walletPositions = wallet.data?.positions ?? [];
@@ -58,7 +60,7 @@ export function PortfolioView({ handle, own }: Props) {
   const [mode, setMode] = useState<ChartMode>('pnl');
   const [range, setRange] = useState<HistoryRange>('all');
   const [pickNetwork, setPickNetwork] = useState(false);
-  const points = useQuery(data?.user.handle ? queries.portfolioHistory(data.user.handle, range) : null).data ?? null;
+  const points = useQuery(data?.user.handle && !hidden ? queries.portfolioHistory(data.user.handle, range) : null).data ?? null;
   const series = useMemo(() => (points ?? []).map((p) => (mode === 'value' ? p.value : p.value - p.invested)), [points, mode]);
   // The move over the chosen range; all time falls back to the server's P&L before any history exists.
   const rangeLabel = t(RANGE_LABEL[range]);
@@ -107,7 +109,9 @@ export function PortfolioView({ handle, own }: Props) {
           )}
           <View style={{ flexDirection: 'row', gap: 10 }}>
             {own && <GlassIconButton icon="clock" accessibilityLabel={t('portfolio.activity')} onPress={() => router.push('/activity')} />}
-            <GlassIconButton icon="share" accessibilityLabel={t('portfolio.share')} onPress={() => router.push({ pathname: '/share/[handle]', params: { handle } })} />
+            {!hidden && (
+              <GlassIconButton icon="share" accessibilityLabel={t('portfolio.share')} onPress={() => router.push({ pathname: '/share/[handle]', params: { handle } })} />
+            )}
           </View>
         </View>
 
@@ -131,42 +135,54 @@ export function PortfolioView({ handle, own }: Props) {
               <Icon name={copied ? 'check' : 'copy'} size={14} color={copied ? vivid.mint : colors.mute} />
             </Pressable>
             <Text style={styles.facts} numberOfLines={1}>
-              <Fact text={t(totalSquads === 1 ? 'portfolio.facts.squads.one' : 'portfolio.facts.squads.other')} count={totalSquads} />
-              {'   '}
-              <Fact text={t(holdings.length === 1 ? 'portfolio.facts.stocks.one' : 'portfolio.facts.stocks.other')} count={holdings.length} />
-              {data ? `   ${t('portfolio.since', { date: memberSince(data.user.joinedAt) })}` : ''}
+              {!hidden && (
+                <>
+                  <Fact text={t(totalSquads === 1 ? 'portfolio.facts.squads.one' : 'portfolio.facts.squads.other')} count={totalSquads} />
+                  {'   '}
+                  <Fact text={t(holdings.length === 1 ? 'portfolio.facts.stocks.one' : 'portfolio.facts.stocks.other')} count={holdings.length} />
+                  {'   '}
+                </>
+              )}
+              {data ? t('portfolio.since', { date: memberSince(data.user.joinedAt) }) : ''}
             </Text>
+            {own && data?.private && <Text style={styles.facts}>{t('portfolio.privateOwn')}</Text>}
           </View>
         </View>
         <View style={[styles.rule, { marginHorizontal: 20, marginTop: 22 }]} />
 
-        <View style={styles.hero}>
-          <Text style={styles.heroValue}>
-            {whole}
-            <Text style={styles.heroCents}>.{cents}</Text>
-          </Text>
-          <View style={styles.pnlRow}>
-            {change !== null && (
-              <Text style={[styles.pnlText, { color: up ? colors.up : colors.down }]}>
-                {up ? '+' : '−'}
-                {money(Math.abs(change))}
+        {hidden ? (
+          <Text style={[styles.emptyText, { marginTop: 28 }]}>{t('portfolio.private')}</Text>
+        ) : (
+          <>
+            <View style={styles.hero}>
+              <Text style={styles.heroValue}>
+                {whole}
+                <Text style={styles.heroCents}>.{cents}</Text>
               </Text>
+              <View style={styles.pnlRow}>
+                {change !== null && (
+                  <Text style={[styles.pnlText, { color: up ? colors.up : colors.down }]}>
+                    {up ? '+' : '−'}
+                    {money(Math.abs(change))}
+                  </Text>
+                )}
+                <Text style={styles.pnlNote}>{t('portfolio.pnlNote', { mode: mode === 'pnl' ? t('portfolio.pnl') : t('portfolio.balance'), range: rangeLabel })}</Text>
+              </View>
+            </View>
+
+            <View style={{ marginTop: 18 }}>
+              <HistoryChart series={series} />
+            </View>
+            <HistoryControls mode={mode} onMode={setMode} range={range} onRange={setRange} />
+
+            {holdings.length > 1 && totalInvested > 0 && (
+              <View style={styles.allocBar}>
+                {holdings.map((h) => (
+                  <View key={h.stock} style={{ flex: Math.max(Number(h.invested), 1), backgroundColor: allocColor(h.symbol) }} />
+                ))}
+              </View>
             )}
-            <Text style={styles.pnlNote}>{t('portfolio.pnlNote', { mode: mode === 'pnl' ? t('portfolio.pnl') : t('portfolio.balance'), range: rangeLabel })}</Text>
-          </View>
-        </View>
-
-        <View style={{ marginTop: 18 }}>
-          <HistoryChart series={series} />
-        </View>
-        <HistoryControls mode={mode} onMode={setMode} range={range} onRange={setRange} />
-
-        {holdings.length > 1 && totalInvested > 0 && (
-          <View style={styles.allocBar}>
-            {holdings.map((h) => (
-              <View key={h.stock} style={{ flex: Math.max(Number(h.invested), 1), backgroundColor: allocColor(h.symbol) }} />
-            ))}
-          </View>
+          </>
         )}
 
         {own && (
@@ -187,45 +203,49 @@ export function PortfolioView({ handle, own }: Props) {
           </View>
         )}
 
-        <BoostVault boosts={boosts.data?.boosts ?? []} />
+        {!hidden && (
+          <>
+            <BoostVault boosts={boosts.data?.boosts ?? []} />
 
-        <Text style={styles.h2}>
-          {positionsBefore}
-          <Text style={{ color: colors.mute }}>{t('portfolio.positions.count', { count: holdings.length })}</Text>
-          {positionsAfter}
-        </Text>
-        {error && !data ? (
-          <Text accessibilityRole="button" onPress={load} style={styles.note}>
-            {t('portfolio.loadFail')}
-          </Text>
-        ) : holdings.length === 0 ? (
-          <Text style={styles.emptyText}>{data ? t('portfolio.empty') : t('common.loading')}</Text>
-        ) : (
-          holdings.map((h, i) => {
-            const ticker = (h.symbol ?? '?').replace(/c$/, '');
-            const spark = sparkOf.get(h.stock.toLowerCase()) ?? null;
-            return (
-              <Pressable
-                key={h.stock}
-                accessibilityRole="button"
-                onPress={() => router.push({ pathname: '/stock/[address]', params: { address: h.stock } })}
-                style={({ pressed }) => [styles.holding, i > 0 && styles.holdingRule, pressed && { opacity: 0.7 }]}
-              >
-                <TickerBadge ticker={ticker} size={42} icon={iconOf(h.stock)} />
-                <View style={styles.holdingText}>
-                  <Text style={styles.holdingName}>{h.symbol ?? t('home.stockFallback')}</Text>
-                  <Text style={styles.holdingNote}>
-                    {t(h.squads === 1 ? 'portfolio.holding.one' : 'portfolio.holding.other', { shares: formatShares(h.shares, h.decimals), count: h.squads })}
-                  </Text>
-                </View>
-                {spark && spark.length > 1 && <Sparkline data={spark} width={54} height={26} fill={false} />}
-                <View style={styles.holdingRight}>
-                  <Text style={styles.holdingValue}>{localMoneyUnits(h.invested)}</Text>
-                  <Text style={styles.holdingNote}>{t('portfolio.invested')}</Text>
-                </View>
-              </Pressable>
-            );
-          })
+            <Text style={styles.h2}>
+              {positionsBefore}
+              <Text style={{ color: colors.mute }}>{t('portfolio.positions.count', { count: holdings.length })}</Text>
+              {positionsAfter}
+            </Text>
+            {error && !data ? (
+              <Text accessibilityRole="button" onPress={load} style={styles.note}>
+                {t('portfolio.loadFail')}
+              </Text>
+            ) : holdings.length === 0 ? (
+              <Text style={styles.emptyText}>{data ? t('portfolio.empty') : t('common.loading')}</Text>
+            ) : (
+              holdings.map((h, i) => {
+                const ticker = (h.symbol ?? '?').replace(/c$/, '');
+                const spark = sparkOf.get(h.stock.toLowerCase()) ?? null;
+                return (
+                  <Pressable
+                    key={h.stock}
+                    accessibilityRole="button"
+                    onPress={() => router.push({ pathname: '/stock/[address]', params: { address: h.stock } })}
+                    style={({ pressed }) => [styles.holding, i > 0 && styles.holdingRule, pressed && { opacity: 0.7 }]}
+                  >
+                    <TickerBadge ticker={ticker} size={42} icon={iconOf(h.stock)} />
+                    <View style={styles.holdingText}>
+                      <Text style={styles.holdingName}>{h.symbol ?? t('home.stockFallback')}</Text>
+                      <Text style={styles.holdingNote}>
+                        {t(h.squads === 1 ? 'portfolio.holding.one' : 'portfolio.holding.other', { shares: formatShares(h.shares, h.decimals), count: h.squads })}
+                      </Text>
+                    </View>
+                    {spark && spark.length > 1 && <Sparkline data={spark} width={54} height={26} fill={false} />}
+                    <View style={styles.holdingRight}>
+                      <Text style={styles.holdingValue}>{localMoneyUnits(h.invested)}</Text>
+                      <Text style={styles.holdingNote}>{t('portfolio.invested')}</Text>
+                    </View>
+                  </Pressable>
+                );
+              })
+            )}
+          </>
         )}
 
         {own && (
