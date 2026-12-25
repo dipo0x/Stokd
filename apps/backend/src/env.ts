@@ -48,9 +48,9 @@ const schema = z.object({
    * and a PIN can't be re-hashed without the digits, so changing it stops every PIN hashed with it. Unset, a key
    * derived from JWT_SECRET is used, which ties the PINs to JWT_SECRET.
    */
-  PIN_PEPPER: z.string().min(32, 'PIN_PEPPER must be at least 32 characters').optional(),
+  PIN_PEPPER: optionalString.refine((v) => v === undefined || v.length >= 32, 'PIN_PEPPER must be at least 32 characters'),
   /** Signs the access tokens agents (MCP clients) get. Unset: a key derived from JWT_SECRET. Changing it signs agents out for at most an hour. */
-  AGENT_TOKEN_SECRET: z.string().min(32, 'AGENT_TOKEN_SECRET must be at least 32 characters').optional(),
+  AGENT_TOKEN_SECRET: optionalString.refine((v) => v === undefined || v.length >= 32, 'AGENT_TOKEN_SECRET must be at least 32 characters'),
   /**
    * Whether the old 30-day session tokens still work. On by default: app builds from before refresh tokens
    * (and a website tab opened before the switch) send no X-Stokd-Client header and only know that token.
