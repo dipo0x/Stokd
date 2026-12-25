@@ -344,6 +344,8 @@ export async function userRoutes(app: FastifyInstance) {
       // The ranked list is cached for a minute per size (limitParam, 1 to 100): drop every size, so a portfolio
       // made private leaves it now rather than after one more stale answer.
       await Promise.all(Array.from({ length: 100 }, (_, i) => drop(`users:recommended:${i + 1}`)));
+      // Each stock's named holders (cached a minute) are refreshed on their next view.
+      await forget('stock:holders:');
       return { public: portfolioPublic };
     });
 
