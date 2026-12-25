@@ -169,6 +169,13 @@
       "when": 1795000001700,
       "tag": "0023_pin_resets",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1795000001800,
+      "tag": "0024_portfolio_privacy",
+      "breakpoints": true
     }
   ]
 }
