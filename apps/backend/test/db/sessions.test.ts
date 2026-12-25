@@ -338,6 +338,14 @@ describe('response headers', () => {
     expect((await app.inject({ method: 'POST', url: '/auth/logout', headers: mobile })).headers['cache-control']).toBe('no-store');
   });
 
+  it('marks every answer to a signed-in request private, no-store', async () => {
+    const s = await signInMobile();
+    expect((await me(s.token)).headers['cache-control']).toBe('private, no-store');
+    const { jar } = await signInWeb();
+    const res = await app.inject({ method: 'GET', url: '/v1/me', headers: { cookie: `stokd_at=${jar.stokd_at}` } });
+    expect(res.headers['cache-control']).toBe('private, no-store');
+  });
+
   it('answers an unexpected error without a stack trace', async () => {
     const res = await app.inject({ method: 'POST', url: '/auth/refresh', headers: { ...mobile, 'content-type': 'application/json' }, payload: '{"refreshToken":' });
     expect(res.statusCode).toBe(400);
