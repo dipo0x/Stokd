@@ -8,7 +8,10 @@ export class ApiError extends Error {
   }
 }
 
-const TOKEN_KEY = 'stokd:token';
+/** Keys where older builds of this site kept the session token. Deleted on load (dropLegacyTokens), never read. */
+const LEGACY_TOKEN_KEYS = ['stokd:token'];
+/** Set while this browser is signed in (auth.tsx). Not a credential: only says there's a session worth renewing. */
+const ADDRESS_KEY = 'stokd:address';
 /** Fired on window when the API rejects the saved session, so the auth state can sign out everywhere. */
 export const SESSION_ENDED = 'stokd:session-ended';
 /**
@@ -17,7 +20,6 @@ export const SESSION_ENDED = 'stokd:session-ended';
  */
 export const RESTRICTED = 'stokd:restricted';
 export type RestrictedDetail = { code: string; message: string; path: string };
-let token: string | null = null;
 /** Goes up every time this browser's session changes (sign-in, sign-out), so caches tied to a session can tell. */
 let epoch = 0;
 export const sessionEpoch = () => epoch;
@@ -25,61 +27,98 @@ export const bumpSessionEpoch = () => {
   epoch++;
 };
 
-/** Seconds-since-epoch expiry from the session JWT's payload; null when it can't be read. */
-function expiryOf(jwt: string): number | null {
-  try {
-    const part = jwt.split('.')[1];
-    if (!part) return null;
-    const json = JSON.parse(atob(part.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(part.length / 4) * 4, '=')));
-    return typeof json.exp === 'number' ? json.exp : null;
-  } catch {
-    return null;
-  }
-}
-
 /**
- * The session token. It lives in localStorage (the API takes a Bearer header, not a cookie), so an expired or
- * unreadable one is dropped here rather than sent: the server would reject it anyway.
+ * The session lives in two HttpOnly cookies the API sets (stokd_at, stokd_rt): no script here can read them, so
+ * nothing in localStorage or sessionStorage holds a credential. Every request goes with `credentials: 'include'`
+ * and `X-Stokd-Client: web`, which the API's CSRF check requires on writes. No Authorization header, ever.
  */
-export function getToken() {
-  if (!token) {
-    try {
-      token = localStorage.getItem(TOKEN_KEY);
-    } catch {}
-  }
-  if (token) {
-    const exp = expiryOf(token);
-    if (exp == null || exp * 1000 <= Date.now()) setToken(null);
-  }
-  return token;
-}
-export function setToken(t: string | null) {
-  if (t !== token) bumpSessionEpoch();
-  token = t;
+const CLIENT = { 'x-stokd-client': 'web' };
+
+/** Deletes any token an older build of this site left in storage. */
+export function dropLegacyTokens() {
   try {
-    if (t) localStorage.setItem(TOKEN_KEY, t);
-    else localStorage.removeItem(TOKEN_KEY);
+    for (const key of LEGACY_TOKEN_KEYS) {
+      localStorage.removeItem(key);
+      sessionStorage.removeItem(key);
+    }
   } catch {}
 }
 
-export async function request<T>(path: string, init: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
-  const headers: Record<string, string> = {};
-  const t = getToken();
-  if (t) headers.authorization = `Bearer ${t}`;
+/** Kept for auth.tsx until it stops calling it: the token is a cookie now, so this only clears old storage. */
+export function setToken(_t?: string | null) {
+  dropLegacyTokens();
+}
+
+const signedInHere = () => {
+  try {
+    return !!localStorage.getItem(ADDRESS_KEY);
+  } catch {
+    return false;
+  }
+};
+
+type Refreshed = { ok: true; address: string } | { ok: false; rejected: boolean; status: number };
+let refreshing: Promise<Refreshed> | null = null;
+
+/**
+ * Spends the refresh cookie for a new pair. One refresh at a time in this tab (callers share it) and across tabs
+ * (a Web Lock): every tab sends the same cookie, and the API treats a refresh token used twice as stolen and signs
+ * the session out. Behind the lock, a second tab sends the cookie the first one just received.
+ */
+export function refreshSession(): Promise<Refreshed> {
+  if (!refreshing) {
+    const run = async (): Promise<Refreshed> => {
+      try {
+        const res = await fetch(`${API_URL}/auth/refresh`, { method: 'POST', credentials: 'include', headers: CLIENT });
+        const json = await res.json().catch(() => null);
+        if (res.ok && typeof json?.address === 'string') return { ok: true, address: json.address };
+        return { ok: false, rejected: res.status === 401 || res.status === 403, status: res.status };
+      } catch {
+        return { ok: false, rejected: false, status: 0 };
+      }
+    };
+    const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+    const pending: Promise<Refreshed> = locks ? locks.request('stokd:refresh', run) : run();
+    refreshing = pending.finally(() => {
+      refreshing = null;
+    });
+  }
+  return refreshing;
+}
+
+const endSession = () => {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(SESSION_ENDED));
+};
+
+/** Sign-in, refresh and sign-out routes: a 401 there answers what was sent (a wrong email code), not a dead session. */
+const isAuthPath = (path: string) => path.startsWith('/v1/auth/') || path.startsWith('/auth/');
+
+export async function request<T>(
+  path: string,
+  init: { method?: string; body?: unknown; signal?: AbortSignal } = {},
+  retried = false,
+): Promise<T> {
+  const headers: Record<string, string> = { ...CLIENT };
   if (init.body !== undefined) headers['content-type'] = 'application/json';
   const res = await fetch(`${API_URL}${path}`, {
     method: init.method ?? 'GET',
     headers,
+    credentials: 'include',
     body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
     signal: init.signal,
   });
   if (res.status === 204) return undefined as T;
   const json = await res.json().catch(() => null);
-  // Not for /v1/auth/*: there a 401 is the answer to what was typed (a wrong or expired email code), not a dead session.
-  if (res.status === 401 && t && !path.startsWith('/v1/auth/')) {
-    // The saved session is no longer accepted (expired, revoked, secret rotated): forget it.
-    setToken(null);
-    if (typeof window !== 'undefined') window.dispatchEvent(new Event(SESSION_ENDED));
+  if (res.status === 401 && !isAuthPath(path) && signedInHere()) {
+    // The 15-minute access cookie ran out (or was revoked): renew once, then try again. If the renewal is
+    // refused, the session is over and the app goes back to sign-in. A network failure keeps the session.
+    if (!retried) {
+      const r = await refreshSession();
+      if (r.ok) return request<T>(path, init, true);
+      if (r.rejected) endSession();
+    } else {
+      endSession();
+    }
   }
   if (res.status === 451 && typeof window !== 'undefined') {
     const detail: RestrictedDetail = { code: json?.error ?? 'region_restricted', message: json?.message ?? `Request failed (${res.status})`, path };
@@ -336,12 +375,12 @@ export type BoostGrant = {
 // ---------------------------------------------------------------- calls
 type Api = {
   nonceMessage: (address: string) => Promise<{ message: string }>;
-  verify: (message: string, signature: string) => Promise<Session & { token: string }>;
-  refresh: () => Promise<{ token: string; address: string }>;
+  verify: (message: string, signature: string) => Promise<Session & { token?: string }>;
+  refresh: () => Promise<{ token?: string; address: string }>;
   passkeyLoginOptions: () => Promise<{ challenge: string; rpId: string; timeout?: number; userVerification?: UserVerificationRequirement }>;
-  passkeyLoginVerify: (response: unknown) => Promise<Session & { token: string }>;
+  passkeyLoginVerify: (response: unknown) => Promise<Session & { token?: string }>;
   pairStart: () => Promise<{ id: string; secret: string; link: string; expiresAt: string }>;
-  pairClaim: (id: string, secret: string) => Promise<{ status: 'pending' | 'expired' | 'declined' } | ({ status: 'approved'; token: string } & Session)>;
+  pairClaim: (id: string, secret: string) => Promise<{ status: 'pending' | 'expired' | 'declined' } | ({ status: 'approved'; token?: string } & Session)>;
   /** Ends every session of this wallet, on every device. */
   logout: () => Promise<void>;
   me: () => Promise<User>;
@@ -422,13 +461,19 @@ type Api = {
 export const api: Api = {
   nonceMessage: (address: string) => request<{ message: string }>(`/v1/auth/nonce?address=${address}`),
   verify: (message: string, signature: string) =>
-    request<Session & { token: string }>('/v1/auth/verify', { method: 'POST', body: { message, signature } }),
-  refresh: () => request<{ token: string; address: string }>('/v1/auth/refresh', { method: 'POST' }),
+    request<Session & { token?: string }>('/v1/auth/verify', { method: 'POST', body: { message, signature } }),
+  // Through the shared, locked refresh (never two refreshes with one cookie). 401: the session is over.
+  refresh: async () => {
+    const r = await refreshSession();
+    if (r.ok) return { address: r.address };
+    throw new ApiError(r.rejected ? 401 : r.status, r.rejected ? 'session_revoked' : 'offline', 'Could not renew the session');
+  },
   passkeyLoginOptions: () => request('/v1/auth/passkey/login/options', { method: 'POST', body: {} }),
   passkeyLoginVerify: (response: unknown) => request('/v1/auth/passkey/login/verify', { method: 'POST', body: { response } }),
   pairStart: () => request('/v1/auth/pair/start', { method: 'POST', body: {} }),
   pairClaim: (id: string, secret: string) => request(`/v1/auth/pair/${encodeURIComponent(id)}/claim`, { method: 'POST', body: { secret } }),
-  logout: () => request<void>('/v1/auth/logout', { method: 'POST' }),
+  // Ends this browser's session (its refresh family) and clears the cookies. Sign out everywhere is /v1/auth/logout.
+  logout: () => request<void>('/auth/logout', { method: 'POST' }),
   me: () => request<{ user: User }>('/v1/me').then((r) => r.user),
   /** Whether a handle is free (GET /v1/handles/:handle). */
   handleFree: (handle: string, signal?: AbortSignal) =>
