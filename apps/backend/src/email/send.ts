@@ -6,28 +6,34 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 
 import { and, eq, inArray } from 'drizzle-orm';
 
+import { keyFor, sharedLegacyKey } from '../auth/keys.js';
 import { db, schema } from '../db/client.js';
 import { env } from '../env.js';
 import type { Ctx, Mail } from './templates.js';
 
 export const emailEnabled = Boolean(env.RESEND_API_KEY);
 
-const secret = () => env.JWT_SECRET;
 const b64 = (s: string) => Buffer.from(s).toString('base64url');
+const unsubMac = (key: Buffer, userId: string) => createHmac('sha256', key).update(`unsub:${userId}`).digest();
 
 /** A signed, non-expiring token that can only switch one user's email off. */
 export function unsubscribeToken(userId: string) {
-  const mac = createHmac('sha256', secret()).update(`unsub:${userId}`).digest('base64url');
-  return `${b64(userId)}.${mac}`;
+  return `${b64(userId)}.${unsubMac(keyFor('unsubscribe'), userId).toString('base64url')}`;
 }
 
 export function readUnsubscribeToken(token: string): string | null {
   const [id, mac] = token.split('.');
   if (!id || !mac) return null;
   const userId = Buffer.from(id, 'base64url').toString();
-  const want = createHmac('sha256', secret()).update(`unsub:${userId}`).digest();
   const got = Buffer.from(mac, 'base64url');
-  return got.length === want.length && timingSafeEqual(got, want) ? userId : null;
+  // Links already sent never expire and were signed with JWT_SECRET itself: they keep working. All one can do is
+  // switch that person's email off.
+  return [keyFor('unsubscribe'), sharedLegacyKey()].some((key) => {
+    const want = unsubMac(key, userId);
+    return got.length === want.length && timingSafeEqual(got, want);
+  })
+    ? userId
+    : null;
 }
 
 export const unsubscribeUrl = (userId: string) =>
