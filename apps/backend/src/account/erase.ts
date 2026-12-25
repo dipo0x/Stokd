@@ -7,6 +7,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
+import { keyFor } from '../auth/keys.js';
 import { dropSessionCutoff } from '../auth/session.js';
 import { db, schema } from '../db/client.js';
 import { sendAccountDeletedEmail } from '../email/deletedMail.js';
@@ -25,7 +26,7 @@ type Bound = { id: string; address: string; email: string | null };
  * and it stops working early if the email on the account changes.
  */
 const mac = (u: Bound, exp: number) =>
-  createHmac('sha256', env.JWT_SECRET).update(`acct-delete:v1:${u.id}:${exp}:${u.address}:${u.email ?? ''}`).digest();
+  createHmac('sha256', keyFor('account-delete')).update(`acct-delete:v1:${u.id}:${exp}:${u.address}:${u.email ?? ''}`).digest();
 
 export function deleteToken(u: Bound, now = Date.now()): string {
   const exp = Math.floor(now / 1000) + DELETE_LINK_TTL_S;
