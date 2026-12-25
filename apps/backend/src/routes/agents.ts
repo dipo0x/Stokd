@@ -22,6 +22,7 @@ import { requireAuth } from '../auth/session.js';
 import { publicClient } from '../chain/client.js';
 import { verifySpendPermission } from '../chain/spendPermission.js';
 import { db, schema } from '../db/client.js';
+import { keyFor } from '../auth/keys.js';
 import { assertCanTrade } from '../geo/eligibility.js';
 import { env } from '../env.js';
 import { addressString, HttpError, parse } from '../http.js';
@@ -33,7 +34,8 @@ export const RESOURCE_METADATA_URL = `${API}/.well-known/oauth-protected-resourc
 const CODE_TTL_MS = 5 * 60 * 1000;
 const ACCESS_TTL = '1h';
 const ACCESS_TTL_S = 3600;
-const secret = new TextEncoder().encode(env.JWT_SECRET);
+/** Its own key (AGENT_TOKEN_SECRET), never JWT_SECRET: an agent token can't be a session token, by key as well as by claims. */
+const secret = keyFor('agent-token');
 
 /** PKCE S256 challenges are base64url SHA-256 (43 chars); RFC 7636 allows 43-128 of these characters. */
 const pkceChallenge = z.string().regex(/^[A-Za-z0-9_-]{43,128}$/);
