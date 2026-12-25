@@ -25,6 +25,7 @@ import {
   type KyberRouteSummary,
 } from './kyber.js';
 import type { Router } from './routeCheck.js';
+import { checkVeloraBuild, VELORA_ROUTER } from './velora.js';
 
 export type { Router } from './routeCheck.js';
 
@@ -39,7 +40,7 @@ const NETWORK = 8453;
  * is refused before it ever reaches a wallet. A new router version must be changed here on purpose.
  * KyberSwap's router is pinned the same way in kyber.ts (KYBER_ROUTER).
  */
-const ROUTER = '0x6a000f20005980200259b80c5102003040001068';
+const ROUTER = VELORA_ROUTER;
 const USDC_DECIMALS = 6;
 
 export type Side = 'buy' | 'sell';
@@ -164,7 +165,24 @@ async function buildVelora(o: SwapOpts & { user: Address }) {
   if (tx.to?.toLowerCase() !== ROUTER || priceRoute.tokenTransferProxy?.toLowerCase() !== ROUTER || BigInt(tx.value ?? '0') !== 0n) {
     throw unavailable('The swap router answered with an unexpected contract. Nothing was sent.');
   }
-  return { quote, spender: priceRoute.tokenTransferProxy, to: tx.to, data: tx.data };
+  // The calldata itself: these tokens, this amount, paid to `user`, and no looser than the quote (1 bp of grace
+  // for Velora rounding its minimum differently).
+  const out = BigInt(priceRoute.destAmountAfterFee ?? priceRoute.destAmount);
+  let checked;
+  try {
+    checked = checkVeloraBuild(tx.data, {
+      srcToken: src,
+      dstToken: dest,
+      amountIn: o.amountIn,
+      receiver: o.user,
+      minOut: (out * BigInt(10_000 - o.slippageBps - 1)) / 10_000n,
+    });
+  } catch (err) {
+    log.error({ err: (err as Error).message }, 'Velora build failed the safety check');
+    throw unavailable('The swap router answered with something unexpected. Nothing was sent.');
+  }
+  // Exactly what the router will enforce, so the apps' guard and a signed floor compare like with like.
+  return { quote: { ...quote, minOut: checked.minOut.toString() }, spender: priceRoute.tokenTransferProxy, to: tx.to, data: tx.data };
 }
 
 // ---------------------------------------------------------------- KyberSwap
