@@ -12,8 +12,8 @@ import { Icon, type IconName } from '@/components/Icon';
 import { LogoMark } from '@/components/LogoMark';
 import { OptionSheet } from '@/components/OptionSheet';
 import { dollars } from '@/features/home/numbers';
-import { requestAccountDeletion } from '@/lib/api';
-import { useQuery } from '@/lib/cache';
+import { requestAccountDeletion, setPortfolioPublic } from '@/lib/api';
+import { setCached, useQuery } from '@/lib/cache';
 import { countryByCode, flagOf } from '@/lib/countries';
 import { openResidence, useTradeGate } from '@/lib/eligibility';
 import { CURRENCIES, localMoneyUnits, setCurrency, useCurrency } from '@/lib/currency';
@@ -146,6 +146,20 @@ export function SettingsScreen() {
     void saveAlertPrefs(next, { [key]: value }).then(() => syncPush({ ask: value }));
   };
 
+  // Shown at once, saved on the server, and put back if that fails.
+  const portfolioPublic = user?.portfolioPublic ?? true;
+  const setPublic = (value: boolean) => {
+    if (!user) return;
+    Haptics.selectionAsync();
+    setCached('me', { ...user, portfolioPublic: value });
+    setPortfolioPublic(value)
+      .then(() => portfolio.refresh())
+      .catch((err) => {
+        setCached('me', { ...user, portfolioPublic: !value });
+        Alert.alert(tr('settings.publicPortfolio'), err instanceof Error ? err.message : tr('settings.tryAgain'));
+      });
+  };
+
   const copy = async () => {
     if (!user) return;
     await Clipboard.setStringAsync(user.address);
@@ -271,6 +285,13 @@ export function SettingsScreen() {
             note={residenceNote}
             value={residence.eligibility?.country ? (countryByCode(residence.eligibility.country)?.name ?? residence.eligibility.country) : undefined}
             onPress={() => openResidence()}
+          />
+          <Row
+            icon="users"
+            color={tint.indigo}
+            title={t('settings.publicPortfolio')}
+            note={t(portfolioPublic ? 'settings.publicPortfolio.on' : 'settings.publicPortfolio.off')}
+            right={<Switch value={portfolioPublic} disabled={!user} onValueChange={setPublic} trackColor={TRACK} />}
             last
           />
         </Group>
