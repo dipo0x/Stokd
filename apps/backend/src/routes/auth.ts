@@ -21,6 +21,7 @@ import { z } from 'zod';
 
 import { issueSession, requireAuth, revokeSessions, revokedSince } from '../auth/session.js';
 import { startSession } from '../auth/signIn.js';
+import { clearSessionCookies } from '../auth/cookies.js';
 import { publicClient } from '../chain/client.js';
 import { marketClient } from '../chain/market.js';
 import { db, schema } from '../db/client.js';
@@ -144,6 +145,7 @@ export async function authRoutes(app: FastifyInstance) {
   app.post('/v1/auth/logout', { preHandler: requireAuth, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
     const revoked = await revokeSessions(req.address);
     req.log.info({ revoked }, 'signed out everywhere');
+    clearSessionCookies(reply);
     return reply.code(204).send();
   });
 
