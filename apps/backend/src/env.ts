@@ -41,7 +41,16 @@ const schema = z.object({
 
   DATABASE_URL: z.string().url(),
 
+  /** Signs session tokens, and nothing else (auth/keys.ts gives every other job its own key). */
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
+  /**
+   * Peppers account PINs (auth/pin.ts). Set it, and keep it: four digits are only safe while this stays secret,
+   * and a PIN can't be re-hashed without the digits, so changing it stops every PIN hashed with it. Unset, a key
+   * derived from JWT_SECRET is used, which ties the PINs to JWT_SECRET.
+   */
+  PIN_PEPPER: z.string().min(32, 'PIN_PEPPER must be at least 32 characters').optional(),
+  /** Signs the access tokens agents (MCP clients) get. Unset: a key derived from JWT_SECRET. Changing it signs agents out for at most an hour. */
+  AGENT_TOKEN_SECRET: z.string().min(32, 'AGENT_TOKEN_SECRET must be at least 32 characters').optional(),
   /**
    * Whether the old 30-day session tokens still work. On by default: app builds from before refresh tokens
    * (and a website tab opened before the switch) send no X-Stokd-Client header and only know that token.
