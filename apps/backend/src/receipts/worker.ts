@@ -3,8 +3,9 @@
  * buyer's Base wallet (schema.ts). Started by the API process; off unless EAS_ATTESTER_KEY and EAS_SCHEMA_UID
  * are set.
  *
- * Before attesting, the worker checks both legs itself: the Base payment transaction succeeded, and the Solana
- * delivery transaction is finalized and moved the token to the buyer. The amount, decimals, recipient and time
+ * Before attesting, the worker checks both legs itself: the Base payment transaction succeeded and moved the
+ * order's USDC out of the buyer's own wallet, and the Solana delivery transaction is finalized and moved the
+ * token to the buyer. The amount, decimals, recipient and time
  * in the receipt come from that Solana transaction, not from the quote.
  *
  * Never twice for one order:
@@ -37,8 +38,9 @@ import { publicActionsL2 } from 'viem/op-stack';
 
 import { db, schema, sqlClient } from '../db/client.js';
 import { env, log as rootLog } from '../env.js';
+import { BASE_USDC } from '../market/dex.js';
 import { alchemyRpcUrl, solanaRpc } from '../providers/alchemy.js';
-import { attestedUid, backoffSeconds, bumpedFees, CLAIM_SQL, deliveryTx, DUE_SQL, hashList, nextStep, readDelivery, type DueRow, type SolanaTx } from './logic.js';
+import { attestedUid, backoffSeconds, bumpedFees, CLAIM_SQL, deliveryTx, DUE_SQL, hashList, nextStep, readDelivery, usdcPaidBy, type DueRow, type SolanaTx } from './logic.js';
 import { attestArgs, decodeReceipt, EAS_ADDRESS, easAbi, encodeReceipt, RECEIPT_SCHEMA_UID, SCHEMA_REGISTRY_ADDRESS, schemaRegistryAbi } from './schema.js';
 
 const log = rootLog.child({ mod: 'receipts' });
@@ -309,6 +311,10 @@ async function buildReceipt(ctx: Ctx, order: DueRow) {
   const paid = await ctx.client.getTransactionReceipt({ hash: order.base_tx as Hex }).catch(() => null);
   if (!paid) throw new Later('Base payment not found yet', 60);
   if (paid.status !== 'success') throw new Error('the Base payment transaction reverted');
+  // The payment must be this buyer's own: their wallet sent at least the order's USDC in that transaction.
+  // Otherwise anyone could pin someone else's payment to an order and get a receipt for it.
+  const sent = usdcPaidBy(paid.logs, order.address, BASE_USDC);
+  if (sent < BigInt(order.amount_in)) throw new Later(`payment check: the buyer's wallet sent ${sent} of ${order.amount_in} USDC units in that transaction`, 3600);
 
   const res = await fetch(await solanaRpc(), {
     method: 'POST',
