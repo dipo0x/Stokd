@@ -154,6 +154,10 @@ export async function buildServer() {
     const path = req.url.split('?')[0] ?? '';
     if (path.startsWith('/auth/') || path.startsWith('/v1/auth/') || reply.hasHeader('set-cookie')) {
       reply.header('cache-control', 'no-store');
+    } else if (!reply.hasHeader('cache-control') && (req.headers.authorization || req.headers.cookie?.includes('stokd_'))) {
+      // Anything answered for a signed-in person (profile, positions, statements) is theirs alone: no shared cache
+      // (Cloudflare, a proxy) may keep it and hand it to the next caller of the same URL.
+      reply.header('cache-control', 'private, no-store');
     }
   });
 
