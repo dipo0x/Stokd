@@ -2,14 +2,15 @@ import { cached, getText } from './fetch.js';
 
 export type NewsItem = { title: string; source: string | null; url: string; publishedAt: string };
 
+// &amp; last: decoded first, "&amp;lt;" (a literal "&lt;" in the feed) would turn into "<".
 const decode = (s: string) =>
   s
     .replace(/<!\[CDATA\[(.*?)\]\]>/gs, '$1')
-    .replace(/&amp;/g, '&')
     .replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'")
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
     .trim();
 
 const tag = (xml: string, name: string) => {
