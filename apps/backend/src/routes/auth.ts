@@ -27,6 +27,8 @@ import { marketClient } from '../chain/market.js';
 import { db, schema } from '../db/client.js';
 import { env } from '../env.js';
 import { addressParam, HttpError, parse } from '../http.js';
+import { requestMeta } from '../security/device.js';
+import { recordSecurityEvent } from '../security/events.js';
 import { toUser } from './users.js';
 
 const NONCE_TTL_MS = 10 * 60 * 1000;
@@ -144,6 +146,7 @@ export async function authRoutes(app: FastifyInstance) {
   // row has nowhere to keep the cutoff; its tokens run to expiry, and the client forgets its copy.
   app.post('/v1/auth/logout', { preHandler: requireAuth, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
     const revoked = await revokeSessions(req.address);
+    await recordSecurityEvent(req.address, 'signed_out_everywhere', requestMeta(req));
     req.log.info({ revoked }, 'signed out everywhere');
     clearSessionCookies(reply);
     return reply.code(204).send();
