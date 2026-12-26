@@ -8,7 +8,7 @@
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
-import { and, eq, gt, isNull, lt } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, lt } from 'drizzle-orm';
 
 import { drop, fresh } from '../cache.js';
 import { db, schema } from '../db/client.js';
@@ -26,18 +26,30 @@ const expiry = () => new Date(Date.now() + REFRESH_TTL_SECONDS * 1000);
 
 export type Issued = { familyId: string; refreshToken: string; address: string };
 
+/** What a sign-in was made on and from where (security/device.ts), kept with the family for the device list. */
+export type FamilyMeta = { device: string; country: string | null };
+
 /** Starts a new family for this wallet (a sign-in) and returns its first refresh token. */
-export async function startFamily(address: string): Promise<Issued> {
+export async function startFamily(address: string, meta?: FamilyMeta): Promise<Issued> {
   const familyId = randomUUID();
   const refreshToken = newToken();
   const lower = address.toLowerCase();
-  await db.insert(refreshTokens).values({ familyId, address: lower, tokenHash: hashRefreshToken(refreshToken), expiresAt: expiry() });
+  await db.insert(refreshTokens).values({
+    familyId,
+    address: lower,
+    tokenHash: hashRefreshToken(refreshToken),
+    expiresAt: expiry(),
+    device: meta?.device ?? null,
+    country: meta?.country ?? null,
+    signedInAt: new Date(),
+  });
   // Opportunistic sweep, like the SIWE nonces: rows past expiry can never be used again.
   await db.delete(refreshTokens).where(lt(refreshTokens.expiresAt, new Date()));
   return { familyId, refreshToken, address: lower };
 }
 
-export type Rotated = ({ ok: true } & Issued) | { ok: false; reason: 'unknown' | 'expired' | 'revoked' | 'reused' };
+/** On a reuse, `address` says whose session was copied, so they can be told. */
+export type Rotated = ({ ok: true } & Issued) | { ok: false; reason: 'unknown' | 'expired' | 'revoked' | 'reused'; address?: string };
 
 /**
  * Spends a refresh token and returns its successor. `cutoff` gives the wallet's sign-out-everywhere time
@@ -49,7 +61,7 @@ export async function rotate(presented: string, cutoff: (address: string) => Pro
   if (row.revokedAt) return { ok: false, reason: 'revoked' };
   if (row.usedAt) {
     await revokeFamily(row.familyId);
-    return { ok: false, reason: 'reused' };
+    return { ok: false, reason: 'reused', address: row.address };
   }
   if (row.expiresAt.getTime() <= Date.now()) return { ok: false, reason: 'expired' };
   const after = await cutoff(row.address);
@@ -66,11 +78,20 @@ export async function rotate(presented: string, cutoff: (address: string) => Pro
     .returning({ id: refreshTokens.id });
   if (claimed.length === 0) {
     await revokeFamily(row.familyId);
-    return { ok: false, reason: 'reused' };
+    return { ok: false, reason: 'reused', address: row.address };
   }
 
   const refreshToken = newToken();
-  await db.insert(refreshTokens).values({ familyId: row.familyId, address: row.address, tokenHash: hashRefreshToken(refreshToken), expiresAt: expiry() });
+  await db.insert(refreshTokens).values({
+    familyId: row.familyId,
+    address: row.address,
+    tokenHash: hashRefreshToken(refreshToken),
+    expiresAt: expiry(),
+    // The family is still the same sign-in on the same device.
+    device: row.device,
+    country: row.country,
+    signedInAt: row.signedInAt ?? row.createdAt,
+  });
   return { ok: true, familyId: row.familyId, refreshToken, address: row.address };
 }
 
@@ -110,4 +131,45 @@ export async function familyLive(familyId: string): Promise<boolean> {
     });
     return !!row;
   });
+}
+
+export type LiveSession = { familyId: string; device: string | null; country: string | null; signedInAt: Date; lastActiveAt: Date };
+
+/**
+ * The signed-in devices of this wallet (Settings > Security): one entry per live family, from its newest token.
+ * That token was issued at the family's last refresh, so it tells when the device was last active (to within the
+ * 15-minute access token).
+ */
+export async function listSessions(address: string): Promise<LiveSession[]> {
+  const rows = await db
+    .select()
+    .from(refreshTokens)
+    .where(
+      and(
+        eq(refreshTokens.address, address.toLowerCase()),
+        isNull(refreshTokens.usedAt),
+        isNull(refreshTokens.revokedAt),
+        gt(refreshTokens.expiresAt, new Date()),
+      ),
+    )
+    .orderBy(desc(refreshTokens.createdAt))
+    .limit(100);
+  return rows.map((r) => ({
+    familyId: r.familyId,
+    device: r.device,
+    country: r.country,
+    signedInAt: r.signedInAt ?? r.createdAt,
+    lastActiveAt: r.createdAt,
+  }));
+}
+
+/** Signs out one device of this wallet. False when the family isn't this wallet's (or never existed). */
+export async function revokeOwnFamily(address: string, familyId: string): Promise<boolean> {
+  const owned = await db.query.refreshTokens.findFirst({
+    columns: { id: true },
+    where: and(eq(refreshTokens.familyId, familyId), eq(refreshTokens.address, address.toLowerCase())),
+  });
+  if (!owned) return false;
+  await revokeFamily(familyId);
+  return true;
 }
