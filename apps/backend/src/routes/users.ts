@@ -4,7 +4,6 @@ import { erc20Abi, type Address } from 'viem';
 import { z } from 'zod';
 
 import { hashPin, MAX_PIN_TRIES, pinMatches, pinNeedsRehash } from '../auth/pin.js';
-import { notifyUsers } from '../push/expo.js';
 import { requireAuth, viewerAddress } from '../auth/session.js';
 import { publicClient } from '../chain/client.js';
 import { marketClient } from '../chain/market.js';
@@ -17,6 +16,9 @@ import { residenceBlocked } from '../geo/eligibility.js';
 import { readEmailProof } from './emailAuth.js';
 import { watchWallets } from '../market/walletWatch.js';
 import { HttpError, handleParam, limitParam, parse } from '../http.js';
+import { alertAccount } from '../security/alerts.js';
+import { requestMeta } from '../security/device.js';
+import { recordSecurityEvent } from '../security/events.js';
 
 /**
  * Tokenized stocks are Reg S: no US persons. A blocked country of residence (geo/eligibility.ts, one list for
@@ -341,6 +343,9 @@ export async function userRoutes(app: FastifyInstance) {
       const { public: portfolioPublic } = parse(z.object({ public: z.boolean() }).strict(), req.body);
       const user = await currentUser(req.address);
       await db.update(schema.users).set({ portfolioPublic, updatedAt: new Date() }).where(eq(schema.users.id, user.id));
+      if (portfolioPublic !== user.portfolioPublic) {
+        await recordSecurityEvent(req.address, portfolioPublic ? 'portfolio_public' : 'portfolio_private', requestMeta(req));
+      }
       // The ranked list is cached for a minute per size (limitParam, 1 to 100): drop every size, so a portfolio
       // made private leaves it now rather than after one more stale answer.
       await Promise.all(Array.from({ length: 100 }, (_, i) => drop(`users:recommended:${i + 1}`)));
@@ -368,13 +373,11 @@ export async function userRoutes(app: FastifyInstance) {
         .set({ pinHash: await hashPin(pin), pinTries: 0, updatedAt: new Date() })
         .where(eq(schema.users.id, user.id))
         .returning({ pinHash: schema.users.pinHash, pinTries: schema.users.pinTries });
-      // A new PIN only needs the session, so the person hears about every change and can act on one they didn't make.
-      if (user.pinHash) {
-        await notifyUsers(`pin:${user.id}:${Date.now()}`, [user.id], {
-          title: 'Your Stokd PIN was changed',
-          body: 'If this wasn’t you, contact Stokd support.',
-        }).catch((err) => req.log.warn({ err }, 'PIN change push failed'));
-      }
+      // A new PIN only needs the session, so the person hears about every change (push and email) and can act on
+      // one they didn't make.
+      const meta = requestMeta(req);
+      await recordSecurityEvent(req.address, user.pinHash ? 'pin_changed' : 'pin_set', meta);
+      if (user.pinHash) alertAccount(req.address, 'pin_changed', meta, `${user.id}:${Date.now()}`);
       return pinState(row!);
     });
 
@@ -427,7 +430,11 @@ export async function userRoutes(app: FastifyInstance) {
       if (!cleared) {
         const now = await currentUser(req.address);
         if (now.pinTries > 0) throw new HttpError(429, 'pin_reset_wait', 'Wrong tries were already cleared today. Enter your PIN, or set a new one.');
+        return reply.code(204).send();
       }
+      const meta = requestMeta(req);
+      await recordSecurityEvent(req.address, 'pin_tries_reset', meta);
+      alertAccount(req.address, 'pin_tries_reset', meta, `${user.id}:${Date.now()}`);
       return reply.code(204).send();
     });
 
