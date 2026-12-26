@@ -113,14 +113,21 @@ describe('clearing wrong tries without the PIN', () => {
     expect((await verify('4821')).json()).toEqual({ ok: true, left: 5 });
   });
 
-  it('tells the person when an existing PIN is changed, not when the first one is set', async () => {
-    pushes.length = 0;
+  it('tells the person when an existing PIN is changed, not when the first one is set, and logs both', async () => {
+    const pinPushes = () => pushes.filter((k) => k.startsWith('security:pin_changed:'));
+    const kinds = async () =>
+      (await pg.query<{ kind: string }>(`select kind from security_events where address = $1 and kind like 'pin_%' order by created_at`, [WALLET])).rows.map((r) => r.kind);
+    const before = pinPushes().length;
     await app.inject({ method: 'PUT', url: '/v1/me/pin', headers: auth, payload: { pin: '1357' } });
-    expect(pushes).toHaveLength(1);
-    expect(pushes[0]).toMatch(/^pin:/);
+    await vi.waitFor(() => expect(pinPushes()).toHaveLength(before + 1));
     await pg.query(`update users set pin_hash = null where address = $1`, [WALLET]);
     await app.inject({ method: 'PUT', url: '/v1/me/pin', headers: auth, payload: { pin: '2468' } });
-    expect(pushes).toHaveLength(1);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(pinPushes()).toHaveLength(before + 1);
+    expect((await kinds()).slice(-2)).toEqual(['pin_changed', 'pin_set']);
+    // Clearing wrong tries with Face ID is logged and alerted too.
+    expect((await kinds())).toContain('pin_tries_reset');
+    await vi.waitFor(() => expect(pushes.some((k) => k.startsWith('security:pin_tries_reset:'))).toBe(true));
   });
 });
 
