@@ -61,6 +61,10 @@ envVarGroups:
         sync: false
       - key: DATABASE_URL
         sync: false
+      # The schema owner, used only to run migrations on start; DATABASE_URL can then be the row-only stokd_app
+      # role (apps/backend/DATABASE.md, "Least privilege"). Unset: migrations use DATABASE_URL.
+      - key: MIGRATION_DATABASE_URL
+        sync: false
 
 services:
   - type: web
