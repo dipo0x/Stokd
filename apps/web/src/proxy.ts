@@ -22,6 +22,13 @@ const WALLET = ['https://keys.coinbase.com', 'https://rpc.wallet.coinbase.com', 
 /** Stock logos (Coinbase's tokenized-stock metadata, and the xStocks issuer's for stocks bought on Solana) and the "Get the app" QR code. */
 const IMAGES = ['https://metadata.coinbase.com', 'https://xstocks-metadata.backed.fi', 'https://api.qrserver.com'];
 
+/**
+ * Where browsers report what the policy blocked (apps/backend/src/routes/cspReport.ts logs each one). A blocked
+ * script on a page is how a tampered deploy or a poisoned dependency would show itself, so the reports are the
+ * site's tripwire. Old browsers read report-uri; current ones report-to, named in the Reporting-Endpoints header.
+ */
+const REPORT_URL = `${origin(API_URL)}/v1/security/csp-report`;
+
 export function csp(nonce: string) {
   return [
     `default-src 'self'`,
@@ -40,6 +47,7 @@ export function csp(nonce: string) {
     `form-action 'self'`,
     `frame-ancestors 'none'`,
     ...(isDev ? [] : ['upgrade-insecure-requests']),
+    ...(origin(API_URL) ? [`report-uri ${REPORT_URL}`, 'report-to csp'] : []),
   ].join('; ');
 }
 
@@ -53,6 +61,7 @@ export function proxy(request: NextRequest) {
 
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set('Content-Security-Policy', policy);
+  if (origin(API_URL)) response.headers.set('Reporting-Endpoints', `csp="${REPORT_URL}"`);
   return response;
 }
 
