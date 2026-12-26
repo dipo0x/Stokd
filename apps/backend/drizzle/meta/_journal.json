@@ -176,6 +176,13 @@
       "when": 1795000001800,
       "tag": "0024_portfolio_privacy",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1795000001900,
+      "tag": "0025_security_center",
+      "breakpoints": true
     }
   ]
 }
