@@ -13,6 +13,7 @@ import { LoadError } from '@/components/LoadError';
 import { applyTheme, savedTheme, THEME_ICONS, THEMES, type ThemeChoice } from '@/components/ThemeToggle';
 import { Skel } from '@/components/ui';
 import { ResidenceLine } from '@/components/Residence';
+import { SecuritySettings } from '@/components/SecuritySettings';
 import { api, ApiError, type PushPrefs } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { short, usdc } from '@/lib/format';
@@ -20,10 +21,13 @@ import { LOCALES, useI18n, useT, type Key } from '@/lib/i18n';
 import { countryByCode } from '@/lib/countries';
 import { avatarIds, avatars, type AvatarId } from '@/lib/avatarArt';
 
-type Tab = 'account' | 'prefs' | 'agents';
-const TABS: Record<Tab, Key> = { account: 'settings.tab.account', prefs: 'settings.tab.prefs', agents: 'settings.tab.agents' };
+type Tab = 'account' | 'security' | 'prefs' | 'agents';
+const TABS: Record<Tab, Key> = { account: 'settings.tab.account', security: 'settings.tab.security', prefs: 'settings.tab.prefs', agents: 'settings.tab.agents' };
 
-/** Account, preferences and connected AI apps. The tab is in the URL hash so a link can open one directly. */
+/**
+ * Account, security, preferences and connected AI apps. The tab is in the URL hash so a link can open one directly
+ * (the security alert emails open /settings#security).
+ */
 export default function SettingsPage() {
   const { t } = useI18n();
   const [tab, setTab] = useState<Tab>('account');
@@ -48,6 +52,7 @@ export default function SettingsPage() {
       {/* Keyed by tab, so each switch replays the cards rising in. */}
       <div key={tab} className="set-panel">
         {tab === 'account' && <Account />}
+        {tab === 'security' && <SecuritySettings />}
         {tab === 'prefs' && <Preferences />}
         {tab === 'agents' && <Agents />}
       </div>
@@ -55,7 +60,7 @@ export default function SettingsPage() {
   );
 }
 
-const TAB_ICONS: Record<Tab, string> = { account: 'user', prefs: 'sliders', agents: 'plug' };
+const TAB_ICONS: Record<Tab, string> = { account: 'user', security: 'shield', prefs: 'sliders', agents: 'plug' };
 
 /**
  * A row of choices with one pill that slides to the picked one (the tabs, and the theme). The pill is measured from
