@@ -17,6 +17,8 @@ import { unlockWithBiometrics } from '@/lib/unlock';
 import { isUserCancel, sendBaseCalls, walletAddress } from '@/lib/wallet';
 import { colors, fonts, tracking } from '@/theme';
 
+import { addressRisk, grouped, rememberSent, sentBefore } from './addressCheck';
+
 /** USDC on Base mainnet. A withdrawal always leaves from the real wallet, whatever network squads run on. */
 const USDC = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
 
@@ -31,10 +33,22 @@ export function toUnits(text: string): bigint | null {
 const plain = (units: bigint) => (Number(units) / 1e6).toFixed(6).replace(/\.?0+$/, '');
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 
+/** Asks with two buttons; resolves true for `yes`. A destructive `yes` is drawn in red and is never the default. */
+const ask = (title: string, body: string, yes: string, destructive = false) =>
+  new Promise<boolean>((resolve) =>
+    Alert.alert(title, body, [
+      { text: tr('common.cancel'), style: 'cancel', onPress: () => resolve(false) },
+      { text: yes, style: destructive ? 'destructive' : 'default', onPress: () => resolve(true) },
+    ], { cancelable: true, onDismiss: () => resolve(false) }),
+  );
+
 /**
  * Withdraw: send USDC from the wallet on this phone to any address on Base (an exchange, another wallet).
  * Amount, address, a plain warning that transfers can't be undone, then Face ID. It's an ordinary USDC
  * transfer from your own wallet; Stokd never holds or relays the money.
+ *
+ * Against address poisoning (addressCheck.ts): the confirmation shows the whole address in groups of four, a first
+ * withdrawal to an address says so, and one that only looks like an address used before is stopped with a warning.
  */
 export function Withdraw() {
   const t = useT();
@@ -66,17 +80,19 @@ export function Withdraw() {
   const confirm = async () => {
     if (!ready || units === null) return;
     const recipient = getAddress(dest);
-    // One last look before Face ID, because a transfer can't be pulled back.
-    const ok = await new Promise<boolean>((resolve) =>
-      Alert.alert(tr('withdraw.checkTitle'), tr('withdraw.checkBody', { amount: dollars(units.toString()), to: short(recipient) }), [
-        { text: tr('common.cancel'), style: 'cancel', onPress: () => resolve(false) },
-        { text: tr('withdraw.confirm'), onPress: () => resolve(true) },
-      ]),
-    );
+    const risk = addressRisk(recipient, await sentBefore());
+    if (risk.kind === 'lookalike') {
+      const anyway = await ask(tr('withdraw.lookalikeTitle'), tr('withdraw.lookalikeBody', { like: grouped(getAddress(risk.like)) }), tr('withdraw.lookalikeSend'), true);
+      if (!anyway) return;
+    }
+    // One last look before Face ID, at every character, because a transfer can't be pulled back.
+    const body = tr('withdraw.checkBody', { amount: dollars(units.toString()), to: grouped(recipient) }) + (risk.kind === 'known' ? '' : `\n\n${tr('withdraw.checkNew')}`);
+    const ok = await ask(tr('withdraw.checkTitle'), body, tr('withdraw.confirm'));
     if (!ok || !(await unlockWithBiometrics())) return;
     setBusy(true);
     try {
       await sendBaseCalls([{ to: USDC, data: encodeFunctionData({ abi: erc20Abi, functionName: 'transfer', args: [recipient, units] }) }]);
+      await rememberSent(recipient);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       void balance.refresh();
       Alert.alert(tr('withdraw.doneTitle'), tr('withdraw.doneBody', { amount: dollars(units.toString()), to: short(recipient) }));
