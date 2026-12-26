@@ -775,6 +775,40 @@ export function fetchPortfolio(handle: string, opts: ReadOptions = {}) {
   return request<Portfolio>(`/v1/users/${encodeURIComponent(handle)}/portfolio`, opts);
 }
 
+/** One entry of the account activity log (Settings > Security). `kind` is the backend's SecurityEventKind. */
+export type SecurityEvent = { id: string; kind: string; device: string | null; country: string | null; detail: string | null; createdAt: string };
+/** One signed-in device. `current`: this phone. */
+export type SignedInSession = { id: string; device: string | null; country: string | null; signedInAt: string; lastActiveAt: string; current: boolean };
+
+/** The account activity log, newest first; `before` (an entry's createdAt) pages back. */
+export function fetchSecurityEvents(before?: string) {
+  return request<{ events: SecurityEvent[]; next: string | null }>(`/v1/me/security/events${before ? `?before=${encodeURIComponent(before)}` : ''}`);
+}
+
+/** Every device signed in to this account. */
+export function fetchSessions() {
+  return request<{ sessions: SignedInSession[] }>('/v1/me/sessions');
+}
+
+/** Signs out one other device at once. */
+export function signOutSession(id: string) {
+  return request<void>(`/v1/me/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+/** Lock my account: every device signed out (this one too) and every AI app cut off. */
+export function lockAccount() {
+  return request<{ locked: true; agentsCut: number }>('/v1/me/lock', { method: 'POST', body: {} });
+}
+
+/** The anti-phishing code every Stokd email carries, or null. */
+export function fetchAntiPhishingCode() {
+  return request<{ code: string | null }>('/v1/me/anti-phishing-code');
+}
+
+export function setAntiPhishingCode(code: string | null) {
+  return request<{ code: string | null }>('/v1/me/anti-phishing-code', { method: 'PUT', body: { code } });
+}
+
 /** Asks for the account to be deleted. Nothing is deleted: Stokd emails the person to confirm. Returns the masked address. */
 export async function requestAccountDeletion() {
   return request<{ sent: true; to: string }>('/v1/me/delete-request', { method: 'POST' });
