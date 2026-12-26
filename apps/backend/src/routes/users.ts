@@ -98,9 +98,9 @@ export async function userRoutes(app: FastifyInstance) {
     const rows = await db
       .select()
       .from(schema.users)
-      // `_` is a LIKE wildcard; escape it so "a_b" means exactly that.
-      // Plain LIKE (the prefix is already lowercase [a-z0-9_]) so the text_pattern_ops index applies.
-      .where(like(schema.users.handle, `${prefix.replace(/_/g, '\\_')}%`))
+      // LIKE's wildcards and its escape character are escaped, so "a_b" means exactly that (the prefix is already
+      // [a-z0-9_], so only `_` can occur; the rest is belt and braces). Plain LIKE so the text_pattern_ops index applies.
+      .where(like(schema.users.handle, `${prefix.replace(/[\\%_]/g, '\\$&')}%`))
       .orderBy(asc(schema.users.handle))
       .limit(limit);
     return { users: rows.map(toPublicUser) };
