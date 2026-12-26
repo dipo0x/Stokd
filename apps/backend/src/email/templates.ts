@@ -166,7 +166,10 @@ export function weeklyDigest(
 export function withAntiPhishing(mail: Mail, code: string | null | undefined): Mail {
   if (!code) return mail;
   const banner = `<div style="background:${C.bg};padding:14px 16px 0;text-align:center;font:400 12px ${FONT};color:${C.mute}">Your Stokd anti-phishing code: <strong style="font-weight:800;letter-spacing:0.08em;color:${C.gold}">${esc(code)}</strong></div>`;
-  const html = /<body[^>]*>/i.test(mail.html) ? mail.html.replace(/<body[^>]*>/i, (open) => open + banner) : banner + mail.html;
+  // A plain search, no regex, so no input can make it slow.
+  const start = mail.html.toLowerCase().indexOf('<body');
+  const end = start < 0 ? -1 : mail.html.indexOf('>', start);
+  const html = end < 0 ? banner + mail.html : mail.html.slice(0, end + 1) + banner + mail.html.slice(end + 1);
   return { ...mail, html, text: `Your Stokd anti-phishing code: ${code}\n\n${mail.text}` };
 }
 
