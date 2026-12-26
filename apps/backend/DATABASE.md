@@ -44,6 +44,33 @@ Budget: `DB_POOL_MAX` x (API replicas + 1 worker) must stay well under the serve
 (`src/db/migrate.ts`) with no statement timeout and a 5 s lock timeout, so a migration that cannot get a
 lock fails instead of stalling live traffic; re-run it.
 
+## Least privilege: two database roles
+
+The app should not connect as the schema owner. With one role for both, any query the app could be tricked into
+running could also `DROP`, `ALTER` or `TRUNCATE` tables. Split them:
+
+| Variable | Role | Can |
+|---|---|---|
+| `MIGRATION_DATABASE_URL` | the schema owner (`neondb_owner` on Neon) | everything; used only by `src/db/migrate.ts` on start |
+| `DATABASE_URL` | `stokd_app` | `SELECT`, `INSERT`, `UPDATE`, `DELETE` on rows; no `UPDATE` on `security_events`; no DDL, no `TRUNCATE`, no roles |
+
+Set it up once:
+
+1. Create the role with SQL, as the owner (`scripts/db-app-role.sql`, steps in its header). Use SQL, not the Neon
+   console: roles made in the console join `neon_superuser`. Generate the password with `openssl rand -hex 32` and
+   put it straight into Render. Never paste it in chat, a ticket or a commit.
+2. In Render, set `MIGRATION_DATABASE_URL` to the current owner URL, then change `DATABASE_URL` to the same URL with
+   `stokd_app` and its password.
+3. Deploy. Migrations keep running as the owner on every start, and later migrations' tables get the app's grants
+   by default (`ALTER DEFAULT PRIVILEGES`).
+
+Checked against Postgres 17: as `stokd_app`, reads and writes work, while `DROP TABLE`, `TRUNCATE`, `ALTER TABLE`,
+`CREATE TABLE`, `CREATE ROLE`, `UPDATE security_events` and reading `drizzle.__drizzle_migrations` are all refused.
+
+On the free plan the owner URL still sits in the same environment, because migrations run on start. This split
+protects against a steered query (SQL injection), not against someone who can run code on the server. For that,
+move migrations to a pre-deploy step or CI on a paid plan, and drop `MIGRATION_DATABASE_URL` from the runtime.
+
 ## Migration 0010_db_hardening
 
 Adds indexes for the hot queries, CHECK constraints on amounts and seat counts, a unique email,
