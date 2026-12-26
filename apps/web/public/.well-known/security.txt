@@ -1,0 +1,6 @@
+# Found a security problem in Stokd? Please tell us privately before anyone else (RFC 9116).
+Contact: https://github.com/dipo0x/Stokd/security/advisories/new
+Policy: https://github.com/dipo0x/Stokd/security/policy
+Preferred-Languages: en
+Canonical: https://www.stokdapp.xyz/.well-known/security.txt
+Expires: 2027-12-31T23:59:59.000Z
