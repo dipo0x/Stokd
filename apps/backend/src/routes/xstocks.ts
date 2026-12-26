@@ -10,7 +10,9 @@ import { db, schema } from '../db/client.js';
 import { assertCanTrade } from '../geo/eligibility.js';
 import { assertBuyingOpen } from '../market/session.js';
 import { HttpError, parse, uintString } from '../http.js';
-import { notifyUsers } from '../push/expo.js';
+import { alertAccount } from '../security/alerts.js';
+import { requestMeta } from '../security/device.js';
+import { recordSecurityEvent } from '../security/events.js';
 import { withReceipts } from '../receipts/index.js';
 import { buildBuy, holdings, listXStocks, ordersFor, quoteBuy, relayStatus, xstockByMint } from '../xstocks/index.js';
 
@@ -99,12 +101,12 @@ export async function xstockRoutes(app: FastifyInstance) {
         .where(and(eq(schema.users.id, user.id), previous ? eq(schema.users.solanaAddress, previous) : isNull(schema.users.solanaAddress)))
         .returning({ id: schema.users.id });
       if (moved.length === 0) throw new HttpError(409, 'solana_changed', 'The linked Solana address just changed. Try again.');
-      if (previous) {
-        await notifyUsers(`solana:${user.id}:${body.address}`, [user.id], {
-          title: 'Solana address changed',
-          body: `Stocks you buy now go to ${body.address.slice(0, 4)}…${body.address.slice(-4)}. If this wasn’t you, contact support.`,
-        }).catch((err) => req.log.warn({ err }, 'solana relink push failed'));
-      }
+      // Logged and alerted, first link included: an account with none linked yet (a website-only user) is exactly
+      // where a stolen session could point future deliveries at the thief's own key.
+      const kind = previous ? 'solana_changed' : 'solana_linked';
+      const meta = requestMeta(req);
+      await recordSecurityEvent(req.address, kind, meta, body.address);
+      alertAccount(req.address, kind, meta, `${user.id}:${body.address}`, body.address);
       return { address: body.address };
     });
 
