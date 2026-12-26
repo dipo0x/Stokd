@@ -127,6 +127,10 @@ export async function request<T>(
 /** `portfolioPublic`: whether others can see this account's portfolio. Absent from servers before the setting: public. */
 export type User = { id: string; address: string; handle: string | null; avatar: string | null; country: string | null; createdAt: string; portfolioPublic?: boolean };
 export type Session = { address: string; user: User | null };
+/** One entry of the account activity log (Settings > Security). `kind` is the backend's SecurityEventKind. */
+export type SecurityEvent = { id: string; kind: string; device: string | null; country: string | null; detail: string | null; createdAt: string };
+/** One signed-in device. `current`: the one making this request. */
+export type SignedInSession = { id: string; device: string | null; country: string | null; signedInAt: string; lastActiveAt: string; current: boolean };
 export type PublicUser = { address: string; handle: string | null; avatar: string | null };
 
 /** Where a stock trades on Base (DexScreener's deepest USDC pool). */
@@ -410,6 +414,12 @@ type Api = {
   allowanceSwap: (id: string, stock: string, amount: string) => Promise<{ quote: SwapQuote; swapData: string; minOut: string; salt: string; deadline: string; signature: string }>;
   agents: () => Promise<AgentsView>;
   revokeAgent: (id: string) => Promise<void>;
+  securityEvents: (before?: string) => Promise<{ events: SecurityEvent[]; next: string | null }>;
+  sessions: () => Promise<{ sessions: SignedInSession[] }>;
+  signOutSession: (id: string) => Promise<void>;
+  lockAccount: () => Promise<{ locked: true; agentsCut: number }>;
+  antiPhishingCode: () => Promise<{ code: string | null }>;
+  setAntiPhishingCode: (code: string | null) => Promise<{ code: string | null }>;
   saveAgentLimits: (body: { perTrade: string; daily: string; permission: unknown }) => Promise<{ saved: true }>;
   clearAgentLimits: () => Promise<void>;
   oauthClient: (clientId: string, redirectUri: string) => Promise<{ name: string; redirectHost: string }>;
@@ -513,6 +523,12 @@ export const api: Api = {
   allowanceSwap: (id: string, stock: string, amount: string) => request<{ quote: SwapQuote; swapData: string; minOut: string; salt: string; deadline: string; signature: string }>(`/v1/allowances/${id}/swap?stock=${stock}&amount=${amount}`),
   agents: () => request<AgentsView>('/v1/me/agents'),
   revokeAgent: (id: string) => request<void>(`/v1/me/agents/${id}`, { method: 'DELETE' }),
+  securityEvents: (before) => request(`/v1/me/security/events${before ? `?before=${encodeURIComponent(before)}` : ''}`),
+  sessions: () => request('/v1/me/sessions'),
+  signOutSession: (id) => request<void>(`/v1/me/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  lockAccount: () => request('/v1/me/lock', { method: 'POST', body: {} }),
+  antiPhishingCode: () => request('/v1/me/anti-phishing-code'),
+  setAntiPhishingCode: (code) => request('/v1/me/anti-phishing-code', { method: 'PUT', body: { code } }),
   saveAgentLimits: (body) => request<{ saved: true }>('/v1/me/agent-limits', { method: 'PUT', body }),
   clearAgentLimits: () => request<void>('/v1/me/agent-limits', { method: 'DELETE' }),
   oauthClient: (clientId: string, redirectUri: string) =>
