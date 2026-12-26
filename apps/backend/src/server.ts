@@ -16,6 +16,7 @@ import { askRoutes } from './routes/ask.js';
 import { authRoutes } from './routes/auth.js';
 import { sessionRoutes } from './routes/sessions.js';
 import { securityRoutes } from './routes/security.js';
+import { cspReportRoutes } from './routes/cspReport.js';
 import { pairingRoutes } from './routes/pairing.js';
 import { passkeyRoutes } from './routes/passkey.js';
 import { emailAuthRoutes } from './routes/emailAuth.js';
@@ -194,6 +195,7 @@ export async function buildServer() {
   await app.register(authRoutes);
   await app.register(sessionRoutes);
   await app.register(securityRoutes);
+  await app.register(cspReportRoutes);
   await app.register(passkeyRoutes);
   await app.register(pairingRoutes);
   await app.register(emailAuthRoutes);
