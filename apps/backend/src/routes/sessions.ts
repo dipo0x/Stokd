@@ -15,10 +15,13 @@ import { z } from 'zod';
 
 import { clearSessionCookies, readCookie, REFRESH_COOKIE } from '../auth/cookies.js';
 import { clientOf, csrfOk } from '../auth/csrf.js';
-import { familyOf, revokeFamily, rotate, startFamily } from '../auth/refreshTokens.js';
+import { familyOf, hashRefreshToken, revokeFamily, rotate, startFamily } from '../auth/refreshTokens.js';
 import { readCutoff, requireAuth, revokedSince } from '../auth/session.js';
 import { deliverTokens } from '../auth/signIn.js';
 import { parse } from '../http.js';
+import { alertAccount } from '../security/alerts.js';
+import { requestMeta } from '../security/device.js';
+import { recordSecurityEvent } from '../security/events.js';
 
 const body = z.object({ refreshToken: z.string().min(20).max(200).optional() }).default({});
 
@@ -49,13 +52,21 @@ export async function sessionRoutes(app: FastifyInstance) {
       if (await revokedSince(req.address, req.sessionIssuedAt)) {
         return reply.code(401).send({ error: 'session_revoked', message: 'This session was signed out. Sign in again.' });
       }
-      return { ...(await deliverTokens(req, reply, await startFamily(req.address))), address: req.address };
+      return { ...(await deliverTokens(req, reply, await startFamily(req.address, requestMeta(req)))), address: req.address };
     }
 
     const rotated = await rotate(presented.token, readCutoff);
     if (!rotated.ok) {
       if (presented.viaCookie) clearSessionCookies(reply);
-      if (rotated.reason === 'reused') req.log.warn({ reason: rotated.reason }, 'refresh token reused: family revoked');
+      if (rotated.reason === 'reused') {
+        req.log.warn({ reason: rotated.reason }, 'refresh token reused: family revoked');
+        // Two parties held one token: someone copied a session. The owner hears about it, and it is in their log.
+        if (rotated.address) {
+          const meta = requestMeta(req);
+          await recordSecurityEvent(rotated.address, 'session_stolen', meta);
+          alertAccount(rotated.address, 'session_stolen', meta, hashRefreshToken(presented.token));
+        }
+      }
       const revoked = rotated.reason === 'reused' || rotated.reason === 'revoked';
       return reply.code(401).send(
         revoked
