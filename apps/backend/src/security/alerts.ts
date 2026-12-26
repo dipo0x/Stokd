@@ -31,52 +31,45 @@ export type AlertKind =
 
 const LOCK_HINT = 'Not you? Lock your account in Settings, Security.';
 
-/** The words of each alert: email title and sentence, and the push body. */
+/** The words of each alert: email title and sentence, and the push body. `where` is whereFrom(meta). */
 export function alertText(kind: AlertKind, where: string, detail?: string | null): { title: string; what: string; push: string } {
-  const on = where ? ` on ${where}` : '';
+  const paren = where ? ` (${where})` : '';
+  const push = `${where ? `${where}. ` : ''}${LOCK_HINT}`;
   switch (kind) {
     case 'sign_in':
-      return { title: 'New sign-in to your Stokd account', what: `Your Stokd account was signed in to${on}.`, push: `Signed in${on}. ${LOCK_HINT}` };
+      return { title: 'New sign-in to your Stokd account', what: `Someone just signed in to your Stokd account${where ? ` from ${where}` : ''}.`, push };
     case 'pin_changed':
-      return { title: 'Your Stokd PIN was changed', what: `The PIN that opens Stokd was changed${on}.`, push: `Changed${on}. ${LOCK_HINT}` };
+      return { title: 'Your Stokd PIN was changed', what: `The PIN that opens Stokd was changed${paren}.`, push };
     case 'pin_tries_reset':
-      return { title: 'Wrong PIN tries were cleared', what: `Wrong PIN tries on your account were cleared with Face ID${on}.`, push: `Cleared${on}. ${LOCK_HINT}` };
+      return { title: 'Wrong PIN tries were cleared', what: `Wrong PIN tries on your account were cleared with Face ID${paren}.`, push };
     case 'solana_linked':
       return {
         title: 'A Solana delivery address was added',
-        what: `Stocks bought on Solana will now be delivered to ${detail ?? 'a new address'}. This was set${on}.`,
-        push: `Set${on}. ${LOCK_HINT}`,
+        what: `Stocks bought on Solana will now be delivered to ${detail ?? 'a new address'}${paren}.`,
+        push,
       };
     case 'solana_changed':
       return {
         title: 'Your Solana delivery address was changed',
-        what: `Stocks bought on Solana will now be delivered to ${detail ?? 'a new address'}. This was changed${on}.`,
-        push: `Changed${on}. ${LOCK_HINT}`,
+        what: `Stocks bought on Solana will now be delivered to ${detail ?? 'a new address'}${paren}.`,
+        push,
       };
     case 'agent_connected':
       return {
         title: `${detail ?? 'An AI app'} was connected to Stokd`,
-        what: `${detail ?? 'An AI app'} can now read your Stokd account. It was approved${on}. You can disconnect it on the Agents page.`,
-        push: `Approved${on}. ${LOCK_HINT}`,
+        what: `${detail ?? 'An AI app'} can now read your Stokd account${paren}. You can disconnect it on the Agents page.`,
+        push,
       };
     case 'account_locked':
       return {
         title: 'Your Stokd account was locked',
-        what: `Every device was signed out and every connected AI app was cut off${on}. Sign in again with your wallet to carry on.`,
+        what: `Every device was signed out and every connected AI app was cut off${paren}. Sign in again with your wallet to carry on.`,
         push: 'Every device was signed out and every AI app was cut off.',
       };
     case 'anti_phishing_set':
-      return {
-        title: 'Your anti-phishing code was changed',
-        what: `Emails from Stokd now show the code at the top of this email. It was changed${on}.`,
-        push: `Changed${on}. ${LOCK_HINT}`,
-      };
+      return { title: 'Your anti-phishing code was changed', what: `Emails from Stokd now show the code at the top of this one${paren}.`, push };
     case 'anti_phishing_removed':
-      return {
-        title: 'Your anti-phishing code was removed',
-        what: `Emails from Stokd no longer show an anti-phishing code. It was removed${on}.`,
-        push: `Removed${on}. ${LOCK_HINT}`,
-      };
+      return { title: 'Your anti-phishing code was removed', what: `Emails from Stokd no longer show an anti-phishing code${paren}.`, push };
     case 'session_stolen':
       return {
         title: 'A Stokd session was signed out for your safety',
