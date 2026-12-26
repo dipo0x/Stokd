@@ -331,6 +331,11 @@ describe('response headers', () => {
     }
   });
 
+  it('limits every route: its own limit where it sets one, the 1000 a minute backstop elsewhere', async () => {
+    expect((await app.inject({ method: 'GET', url: '/health' })).headers['x-ratelimit-limit']).toBe('1000');
+    expect((await app.inject({ method: 'GET', url: '/v1/me/security/events' })).headers['x-ratelimit-limit']).toBe('60');
+  });
+
   it('marks auth responses Cache-Control: no-store', async () => {
     const s = await signInMobile();
     expect((await refreshMobile(s.refreshToken)).headers['cache-control']).toBe('no-store');
