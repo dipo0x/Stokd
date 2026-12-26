@@ -100,6 +100,8 @@ export async function eraseWithToken(token: string): Promise<{ userId: string } 
     await tx.delete(schema.passkeyChallenges).where(eq(schema.passkeyChallenges.address, address));
     // Refresh tokens too: with their rows gone no family is live, so the access tokens stop as well.
     await tx.delete(schema.refreshTokens).where(eq(schema.refreshTokens.address, address));
+    // The account activity log goes with the account (it names devices and countries).
+    await tx.delete(schema.securityEvents).where(eq(schema.securityEvents.address, address));
     await tx.delete(schema.agentConnections).where(eq(schema.agentConnections.address, address));
     await tx.delete(schema.agentLimits).where(eq(schema.agentLimits.address, address));
     await tx.delete(schema.oauthCodes).where(eq(schema.oauthCodes.address, address));
