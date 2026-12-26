@@ -18,6 +18,7 @@
     },
     "android": {
       "package": "xyz.stokd.app",
+      "allowBackup": false,
       "adaptiveIcon": {
         "backgroundColor": "#0C0B0A",
         "foregroundImage": "./assets/android-icon-foreground.png",
