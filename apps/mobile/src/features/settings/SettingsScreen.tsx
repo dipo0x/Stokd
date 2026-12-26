@@ -351,6 +351,7 @@ export function SettingsScreen() {
             note={t('settings.pin.note')}
             onPress={openPinSetup}
           />
+          <Row icon="shield" color={tint.indigo} title={t('security.title')} note={t('security.note')} onPress={() => router.push('/security')} />
           <Row icon="shield" color={tint.orange} title={t('settings.custody')} note={t('settings.custody.note')} />
           <Row icon="bolt" color={tint.green} title={t('status.title')} note={t('status.note')} onPress={() => router.push('/status')} last />
         </Group>
