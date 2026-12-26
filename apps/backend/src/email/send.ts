@@ -9,7 +9,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { keyFor, sharedLegacyKey } from '../auth/keys.js';
 import { db, schema } from '../db/client.js';
 import { env } from '../env.js';
-import type { Ctx, Mail } from './templates.js';
+import { withAntiPhishing, type Ctx, type Mail } from './templates.js';
 
 export const emailEnabled = Boolean(env.RESEND_API_KEY);
 
@@ -41,13 +41,23 @@ export const unsubscribeUrl = (userId: string) =>
 
 type Recipient = { id: string; email: string | null; handle: string | null; emailOptIn: boolean };
 
+/**
+ * The anti-phishing code of the account that uses `to`, if it set one. Every email goes out with it (sign-in codes
+ * included), so a lookup failure stops the send rather than sending one without it.
+ */
+async function antiPhishingCodeOf(to: string): Promise<string | null> {
+  const u = await db.query.users.findFirst({ where: eq(schema.users.email, to.trim().toLowerCase()), columns: { antiPhishingCode: true } });
+  return u?.antiPhishingCode ?? null;
+}
+
 async function post(
   to: string,
-  mail: Mail,
+  plainMail: Mail,
   unsub: string,
   idempotencyKey: string,
   attachments?: { filename: string; content: string }[],
 ) {
+  const mail = withAntiPhishing(plainMail, await antiPhishingCodeOf(to));
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: {
