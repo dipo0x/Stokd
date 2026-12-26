@@ -72,6 +72,13 @@ afterAll(async () => {
 });
 
 const put = (payload: Record<string, string>) => app.inject({ method: 'PUT', url: '/v1/me/solana', headers: auth, payload });
+/** Pushes with this key prefix, once the alert sent after the response has gone (security/alerts.ts). */
+const pushed = async (prefix: string, n: number) => {
+  await vi.waitFor(() => expect(pushes.filter((p) => p.key.startsWith(prefix))).toHaveLength(n));
+  return pushes.filter((p) => p.key.startsWith(prefix));
+};
+const events = async (kind: string) =>
+  (await pg.query<{ detail: string }>(`select detail from security_events where address = $1 and kind = $2`, [WALLET, kind])).rows;
 const linked = async () => (await pg.query<{ solana_address: string | null }>(`select solana_address from users where address = $1`, [WALLET])).rows[0]!.solana_address;
 
 describe('linking a Solana address', () => {
@@ -80,11 +87,13 @@ describe('linking a Solana address', () => {
     expect(await linked()).toBeNull();
   });
 
-  it('links the first address with its own signature, without a push', async () => {
+  it('links the first address with its own signature, logs it and tells the person', async () => {
     const res = await put({ address: first.address, signature: sign(first.secret, link(first.address, WALLET)) });
     expect(res.statusCode).toBe(200);
     expect(await linked()).toBe(first.address);
-    expect(pushes).toEqual([]);
+    expect(await events('solana_linked')).toEqual([{ detail: first.address }]);
+    const [push] = await pushed('security:solana_linked:', 1);
+    expect(push!.key).toBe(`security:solana_linked:${push!.userIds[0]}:${first.address}`);
   });
 
   it('links the same address again as a no-op', async () => {
@@ -117,7 +126,8 @@ describe('linking a Solana address', () => {
     });
     expect(res.statusCode).toBe(200);
     expect(await linked()).toBe(second.address);
-    expect(pushes).toHaveLength(1);
-    expect(pushes[0]!.key).toBe(`solana:${pushes[0]!.userIds[0]}:${second.address}`);
+    expect(await events('solana_changed')).toEqual([{ detail: second.address }]);
+    const [push] = await pushed('security:solana_changed:', 1);
+    expect(push!.key).toBe(`security:solana_changed:${push!.userIds[0]}:${second.address}`);
   });
 });
