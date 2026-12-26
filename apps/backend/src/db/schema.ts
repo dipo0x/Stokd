@@ -85,6 +85,8 @@ export const users = pgTable(
     pinResetAt: timestamp({ withTimezone: true }),
     /** Whether others see this person's holdings, amounts and performance. They always see their own. */
     portfolioPublic: boolean().notNull().default(true),
+    /** Shown at the top of every email Stokd sends this person (email/send.ts). An email without it did not come from Stokd. */
+    antiPhishingCode: text(),
     /** Where the profile was first created: the website or the iOS / Android app. Set once, never changed. Null: before this was recorded. */
     signupSource: text(),
     createdAt: createdAt(),
@@ -97,6 +99,7 @@ export const users = pgTable(
     // case-insensitive in practice and is the one `email = $1` lookups can use.
     check('users_signup_source_valid', sql`${t.signupSource} IN ('web', 'ios', 'android')`),
     check('users_email_lower', sql`${t.email} = lower(${t.email})`),
+    check('users_anti_phishing_code_format', sql`${t.antiPhishingCode} ~ '^[A-Za-z0-9]{4,20}$'`),
     uniqueIndex('users_email_unique').on(t.email),
     // Handle prefix search (`handle LIKE 'abc%'`). Handles are lowercase by the format check, so the
     // search needs no ILIKE; text_pattern_ops lets a prefix LIKE use the index under any collation.
@@ -134,12 +137,48 @@ export const refreshTokens = pgTable(
     expiresAt: timestamp({ withTimezone: true }).notNull(),
     usedAt: timestamp({ withTimezone: true }),
     revokedAt: timestamp({ withTimezone: true }),
+    /** What the sign-in was made on ("iPhone app", "Chrome on Mac"), copied onto every token of the family. */
+    device: text(),
+    /** ISO country of the connection that signed in, copied onto every token of the family. */
+    country: text(),
+    /** When the family's sign-in happened (its first token), copied onto every token of the family. */
+    signedInAt: timestamp({ withTimezone: true }),
   },
   (t) => [
     index().on(t.familyId),
     index().on(t.address),
     index().on(t.expiresAt),
     check('refresh_tokens_address_lower', sql`${t.address} = lower(${t.address})`),
+    check('refresh_tokens_device_length', sql`char_length(${t.device}) <= 80`),
+    check('refresh_tokens_country_format', sql`${t.country} ~ '^[A-Z]{2}$'`),
+  ],
+);
+
+/**
+ * The account activity log (Settings > Security): sign-ins, sign-outs, PIN, delivery-address, AI-app and privacy
+ * changes, each with the device and country it came from. Append-only: a trigger refuses every UPDATE. Rows go
+ * with the account (account/erase.ts) or by age (security/events.ts). Keyed by wallet, so a sign-in made before
+ * the profile exists is kept too.
+ */
+export const securityEvents = pgTable(
+  'security_events',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    address: address().notNull(),
+    kind: text().notNull(),
+    device: text(),
+    country: text(),
+    /** A short, non-secret note (the AI app's name, the new delivery address). */
+    detail: text(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index().on(t.address, t.createdAt),
+    check('security_events_address_lower', sql`${t.address} = lower(${t.address})`),
+    check('security_events_kind_format', sql`${t.kind} ~ '^[a-z_]{3,40}$'`),
+    check('security_events_country_format', sql`${t.country} ~ '^[A-Z]{2}$'`),
+    check('security_events_device_length', sql`char_length(${t.device}) <= 80`),
+    check('security_events_detail_length', sql`char_length(${t.detail}) <= 200`),
   ],
 );
 
