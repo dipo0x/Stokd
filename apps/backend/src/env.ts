@@ -2,6 +2,8 @@ import pino from 'pino';
 import { isAddress, type Address } from 'viem';
 import { z } from 'zod';
 
+import { scrubbing } from './logScrub.js';
+
 const optionalAddress = z
   .string()
   .trim()
@@ -234,6 +236,8 @@ export type Env = typeof env;
 export const log = pino({
   level: env.LOG_LEVEL,
   base: { service: 'stokd-backend', pid: process.pid },
+  // Secrets inside text too (an RPC error quoting a keyed URL): logScrub.ts.
+  ...scrubbing,
   redact: {
     paths: [
       'authorization',
