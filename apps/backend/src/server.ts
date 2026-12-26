@@ -44,6 +44,7 @@ import { tradeRoutes } from './routes/trade.js';
 import { userRoutes } from './routes/users.js';
 import { residenceRoutes } from './routes/residence.js';
 import { clientIp } from './clientIp.js';
+import { scrubbing } from './logScrub.js';
 
 const TRUST_PROXY_HOPS = env.TRUST_PROXY_HOPS;
 
@@ -70,7 +71,10 @@ export async function buildServer() {
         ],
         censor: '[redacted]',
       },
+      // Secrets inside text too (an RPC error quoting a keyed URL): logScrub.ts.
+      formatters: scrubbing.formatters,
       serializers: {
+        err: scrubbing.serializers.err,
         // Fastify's default request fields, with the value of any `t` query parameter hidden: the
         // unsubscribe and account-deletion links carry their signed token there.
         req: (req: { method: string; url: string; host?: string; ip?: string; socket?: { remotePort?: number } }) => ({
