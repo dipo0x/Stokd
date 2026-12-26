@@ -157,3 +157,46 @@ export function weeklyDigest(
     text: plain('Your week on Stokd', `Portfolio ${usd(d.value)}${change ? ` (${change})` : ''}`, d.openSquads.map((s) => `${s.symbol} squad: ${s.seatsTaken}/${s.seats} seats`).join('\n') || 'No squads filling right now.', env.APP_URL, DISCLAIMER, unsubText(c.unsubscribeUrl)),
   };
 }
+
+/**
+ * Puts the person's anti-phishing code at the very top of an email (Settings > Security), as exchanges do: an email
+ * that claims to be from Stokd but lacks the code they chose did not come from Stokd. Works on every email this
+ * server sends, branded layout or not, by inserting right after <body>. No code: the email is unchanged.
+ */
+export function withAntiPhishing(mail: Mail, code: string | null | undefined): Mail {
+  if (!code) return mail;
+  const banner = `<div style="background:${C.bg};padding:14px 16px 0;text-align:center;font:400 12px ${FONT};color:${C.mute}">Your Stokd anti-phishing code: <strong style="font-weight:800;letter-spacing:0.08em;color:${C.gold}">${esc(code)}</strong></div>`;
+  const html = /<body[^>]*>/i.test(mail.html) ? mail.html.replace(/<body[^>]*>/i, (open) => open + banner) : banner + mail.html;
+  return { ...mail, html, text: `Your Stokd anti-phishing code: ${code}\n\n${mail.text}` };
+}
+
+/** "26 Dec 2026, 14:05 UTC". */
+const utc = (d: Date) =>
+  `${d.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC' })} UTC`;
+
+/**
+ * Something changed in how this account is protected (a new sign-in, a PIN change, a new delivery address, an AI
+ * app connected). Sent whether or not the person takes other Stokd email: it is about their own account.
+ */
+export function securityAlert(
+  c: Ctx,
+  d: { title: string; what: string; device: string | null; place: string | null; when: Date },
+): Mail {
+  const rows: [string, string][] = [];
+  if (d.device) rows.push(['Device', d.device]);
+  if (d.place) rows.push(['Location', d.place]);
+  rows.push(['Time', utc(d.when)]);
+  const notYou =
+    'If this was you, there is nothing to do. If it wasn’t, open Stokd, go to Settings, then Security, and tap Lock my account: every device is signed out and every connected AI app is cut off at once.';
+  const url = `${env.APP_URL}/settings#security`;
+  return {
+    subject: d.title,
+    html: layout({
+      preheader: d.what,
+      title: d.title,
+      body: p(hi(c)) + p(esc(d.what)) + facts(rows) + p(dim(esc(notYou))),
+      cta: { label: 'Review account security', url },
+    }),
+    text: plain(d.title, d.what, rows.map(([k, v]) => `${k}: ${v}`).join('\n'), notYou, url),
+  };
+}
