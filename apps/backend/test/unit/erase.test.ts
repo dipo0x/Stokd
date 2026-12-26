@@ -129,7 +129,7 @@ describe('eraseWithToken', () => {
     expect(ops[0]).toBe('select'); // the row, locked
     expect(ops.slice(1, 3)).toEqual(['update', 'insert']); // sessions_valid_after, revoked_wallets
     expect(ops.at(-1)).toBe('delete'); // users
-    expect(ops.filter((o) => o === 'delete').length).toBe(8); // passkeys, passkey challenges, refresh tokens, agents, limits, oauth codes, email codes, users
+    expect(ops.filter((o) => o === 'delete').length).toBe(9); // passkeys, passkey challenges, refresh tokens, security events, agents, limits, oauth codes, email codes, users
   });
 
   it('drops the cached session cutoff and emails the confirmation to the account’s address', async () => {
@@ -144,7 +144,7 @@ describe('eraseWithToken', () => {
     lockedRow = [{ id: user.id, address: user.address, email: null }];
     expect(await eraseWithToken(deleteToken(noEmail))).toEqual({ userId: user.id });
     expect(sendAccountDeletedEmail).toHaveBeenCalledWith(null);
-    expect(ops.filter((o) => o === 'delete').length).toBe(7);
+    expect(ops.filter((o) => o === 'delete').length).toBe(8);
   });
 
   it('does nothing for a link whose MAC no longer matches the row (email changed)', async () => {
