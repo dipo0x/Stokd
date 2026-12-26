@@ -26,6 +26,9 @@ import { keyFor } from '../auth/keys.js';
 import { assertCanTrade } from '../geo/eligibility.js';
 import { env } from '../env.js';
 import { addressString, HttpError, parse } from '../http.js';
+import { alertAccount } from '../security/alerts.js';
+import { requestMeta } from '../security/device.js';
+import { recordSecurityEvent } from '../security/events.js';
 
 const API = env.API_PUBLIC_URL.replace(/\/$/, '');
 export const MCP_RESOURCE = `${API}/mcp`;
@@ -54,6 +57,16 @@ const tokenBody = z.discriminatedUnion('grant_type', [
 
 const sha = (v: string) => createHash('sha256').update(v).digest('hex');
 const token = (bytes = 32) => randomBytes(bytes).toString('base64url');
+
+/** Cuts off every AI app connected to this wallet (Lock my account). Returns how many were connected. */
+export async function revokeAllAgents(address: string): Promise<number> {
+  const rows = await db
+    .update(schema.agentConnections)
+    .set({ revokedAt: new Date() })
+    .where(and(eq(schema.agentConnections.address, address.toLowerCase()), isNull(schema.agentConnections.revokedAt)))
+    .returning({ id: schema.agentConnections.id });
+  return rows.length;
+}
 
 /** The address agents spend through, or null when buying is switched off on this server. */
 export const agentSpender: Address | null = (() => {
@@ -305,6 +318,11 @@ export async function agentRoutes(app: FastifyInstance) {
       codeChallenge: b.code_challenge,
       expiresAt: new Date(Date.now() + CODE_TTL_MS),
     });
+    // Approving an AI app hands it the account to read (and, with limits signed, to buy within): logged and alerted
+    // like a sign-in, under the name the app registered with.
+    const meta = requestMeta(req);
+    await recordSecurityEvent(req.address, 'agent_connected', meta, found.client.name);
+    alertAccount(req.address, 'agent_connected', meta, sha(code), found.client.name);
     const target = new URL(b.redirect_uri);
     target.searchParams.set('code', code);
     if (b.state) target.searchParams.set('state', b.state);
@@ -413,10 +431,12 @@ export async function agentRoutes(app: FastifyInstance) {
 
     authed.delete('/v1/me/agents/:id', async (req, reply) => {
       const { id } = parse(z.object({ id: z.string().uuid() }), req.params);
-      await db
+      const gone = await db
         .update(schema.agentConnections)
         .set({ revokedAt: new Date() })
-        .where(and(eq(schema.agentConnections.id, id), eq(schema.agentConnections.address, req.address)));
+        .where(and(eq(schema.agentConnections.id, id), eq(schema.agentConnections.address, req.address), isNull(schema.agentConnections.revokedAt)))
+        .returning({ name: schema.agentConnections.clientName });
+      if (gone[0]) await recordSecurityEvent(req.address, 'agent_disconnected', requestMeta(req), gone[0].name);
       return reply.code(204).send();
     });
 
