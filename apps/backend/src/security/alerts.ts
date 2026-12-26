@@ -26,6 +26,7 @@ export type AlertKind =
   | 'agent_connected'
   | 'account_locked'
   | 'anti_phishing_set'
+  | 'anti_phishing_removed'
   | 'session_stolen';
 
 const LOCK_HINT = 'Not you? Lock your account in Settings, Security.';
@@ -69,6 +70,12 @@ export function alertText(kind: AlertKind, where: string, detail?: string | null
         title: 'Your anti-phishing code was changed',
         what: `Emails from Stokd now show the code at the top of this email. It was changed${on}.`,
         push: `Changed${on}. ${LOCK_HINT}`,
+      };
+    case 'anti_phishing_removed':
+      return {
+        title: 'Your anti-phishing code was removed',
+        what: `Emails from Stokd no longer show an anti-phishing code. It was removed${on}.`,
+        push: `Removed${on}. ${LOCK_HINT}`,
       };
     case 'session_stolen':
       return {
