@@ -130,9 +130,13 @@ export async function buildServer() {
     limitRedis?.disconnect();
   });
 
-  // Off by default; sensitive routes opt in with `config: { rateLimit: { max, timeWindow } }`. Counted per client IP.
+  // Every route is limited, counted per client IP: sensitive routes set their own tighter limit with
+  // `config: { rateLimit: { max, timeWindow } }`, and the rest get a generous backstop, so no endpoint can be
+  // hammered without bound (scraping, brute force through a route someone forgot to limit, cheap floods).
   await app.register(rateLimit, {
-    global: false,
+    global: true,
+    max: 1000,
+    timeWindow: '1 minute',
     keyGenerator: clientIp,
     store: failSafeStore(limitRedis, `stokd:rl:${env.SQUAD_CHAIN_ID}:`),
     errorResponseBuilder: (_req, ctx) => ({
